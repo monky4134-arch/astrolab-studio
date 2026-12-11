@@ -18,7 +18,7 @@ from engine.proc_utils import install_silent_subprocess_patch, silent_popen_kwar
 from engine.sketch_animator import render_whiteboard_sketch
 from engine.svg_puppet import HOST_PROFILE, build_stage_html, get_guest_info, normalize_guest_id
 from engine.voice import synthesize_voice
-from tools.gen_sfx import generate_default_sfx
+from tools.gen_sfx import generate_ambient_space_music, generate_default_sfx
 
 install_silent_subprocess_patch()
 
@@ -323,14 +323,72 @@ class LivePuppetTrack:
         }
 
 
+def _build_caption_timeline(text: str, speak_start: float, speak_end: float, words_per_chunk: int = 6) -> list[dict]:
+    """Build character-weighted word & chunk timings for crisp animated broadcast captions."""
+    words = [w for w in text.split() if w]
+    if not words or speak_end <= speak_start:
+        return []
+    weights = [max(2, len(re.sub(r"[^A-Za-z0-9]", "", w))) for w in words]
+    total_w = sum(weights)
+    dur = speak_end - speak_start
+    word_spans: list[tuple[float, float, str]] = []
+    cur = speak_start
+    for w, wt in zip(words, weights):
+        w_dur = dur * (wt / total_w)
+        word_spans.append((cur, cur + w_dur, w))
+        cur += w_dur
+
+    chunks: list[dict] = []
+    for i in range(0, len(word_spans), words_per_chunk):
+        grp = word_spans[i : i + words_per_chunk]
+        chunks.append({
+            "start": grp[0][0],
+            "end": grp[-1][1],
+            "words": [g[2] for g in grp],
+            "spans": [(g[0], g[1]) for g in grp],
+        })
+    return chunks
+
+
+def _get_caption_at(chunks: list[dict], t: float) -> tuple[list[str], int]:
+    for ch in chunks:
+        if ch["start"] <= t <= ch["end"] + 0.08:
+            active = 0
+            for idx, (ws, we) in enumerate(ch["spans"]):
+                if t >= ws:
+                    active = idx
+            return ch["words"], active
+    return [], -1
+
+
+def _probe_duration(ffmpeg_exe: str, media_path: Path) -> float:
+    """Get exact media duration in seconds using ffmpeg stderr parsing (no external ffprobe needed)."""
+    proc = subprocess.run(
+        [ffmpeg_exe, "-i", str(media_path)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        **silent_popen_kwargs(),
+    )
+    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr or "")
+    if not m:
+        return 3.0
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+
+
 def merge_project_clips(
     base_dir: Path,
     project_name: str,
     include_overlays: bool = False,
+    bg_music_enabled: bool = True,
+    bg_music_path: str = "",
+    bg_music_volume: float = 0.16,
+    smooth_transitions: bool = True,
 ) -> Path:
     """
     1-Click Merge: stitches all rendered .mp4 clips in output/<project_name>/clips/
-    (sorted #01, #02, ...) into output/<project_name>/full_video.mp4 via FFmpeg in seconds.
+    (sorted #00 title card, #01, #02, ...) into output/<project_name>/full_video.mp4
+    with optional smooth crossfade transitions + auto-ducked Ambient Space Documentary music bed.
     """
     out_root = base_dir / "output" / project_name
     clips_dir = out_root / "clips"
@@ -343,22 +401,171 @@ def merge_project_clips(
     if not mp4s:
         raise FileNotFoundError(f"No rendered non-overlay .mp4 clips found in {clips_dir}")
 
-    concat_txt = temp_dir / "concat_list.txt"
-    concat_txt.write_text(
-        "\n".join(f"file '{p.resolve().as_posix()}'" for p in mp4s),
-        encoding="utf-8",
-    )
-    full_out = out_root / "full_video.mp4"
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-    subprocess.run(
-        [ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(full_out)],
-        check=True,
+    stitched_tmp = temp_dir / "stitched_raw.mp4"
+    full_out = out_root / "full_video.mp4"
+
+    # Step A: Stitch video + audio (smooth 0.22s crossfade transitions if enabled and >1 clip)
+    used_xfade = False
+    if smooth_transitions and len(mp4s) > 1:
+        try:
+            fade_d = 0.22
+            durs = [_probe_duration(ffmpeg_exe, p) for p in mp4s]
+            if all(d > fade_d + 0.35 for d in durs):
+                inputs: list[str] = []
+                for p in mp4s:
+                    inputs += ["-i", str(p)]
+                v_filters: list[str] = []
+                a_filters: list[str] = []
+                cur_v = "[0:v]"
+                cur_a = "[0:a]"
+                offset = durs[0] - fade_d
+                for i in range(1, len(mp4s)):
+                    v_out = f"[v{i}]" if i < len(mp4s) - 1 else "[vout]"
+                    a_out = f"[a{i}]" if i < len(mp4s) - 1 else "[aout]"
+                    v_filters.append(f"{cur_v}[{i}:v]xfade=transition=fade:duration={fade_d:.2f}:offset={max(0.0, offset):.3f}{v_out}")
+                    a_filters.append(f"{cur_a}[{i}:a]acrossfade=d={fade_d:.2f}:c1=tri:c2=tri{a_out}")
+                    cur_v, cur_a = v_out, a_out
+                    offset += durs[i] - fade_d
+                fc = ";".join(v_filters + a_filters)
+                cmd = [
+                    ffmpeg_exe, "-y", *inputs,
+                    "-filter_complex", fc,
+                    "-map", "[vout]", "-map", "[aout]",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "20",
+                    "-c:a", "aac", "-b:a", "192k",
+                    str(stitched_tmp),
+                ]
+                subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
+                used_xfade = True
+        except Exception as exc:
+            print(f"[Studio] Crossfade fallback to fast concat ({exc})")
+
+    if not used_xfade:
+        concat_txt = temp_dir / "concat_list.txt"
+        concat_txt.write_text(
+            "\n".join(f"file '{p.resolve().as_posix()}'" for p in mp4s),
+            encoding="utf-8",
+        )
+        subprocess.run(
+            [ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(stitched_tmp)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            **silent_popen_kwargs(),
+        )
+
+    # Step B: Mix continuous auto-ducked Ambient Space Music Bed if enabled
+    music_file: Path | None = None
+    if bg_music_enabled:
+        if bg_music_path and Path(bg_music_path).exists():
+            music_file = Path(bg_music_path)
+        else:
+            music_file = generate_ambient_space_music(base_dir / "assets" / "music")
+
+    if music_file and music_file.exists():
+        vol = max(0.03, min(0.50, float(bg_music_volume)))
+        # Sidechain-compress music whenever voice speaks so narration stays crystal clear
+        fc_music = (
+            f"[1:a]volume={vol:.3f}[bgm_raw];"
+            f"[0:a]asplit=2[voice_main][voice_sc];"
+            f"[bgm_raw][voice_sc]sidechaincompress=threshold=0.02:ratio=5:attack=40:release=380[bgm_ducked];"
+            f"[voice_main][bgm_ducked]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[a_final]"
+        )
+        cmd_mix = [
+            ffmpeg_exe, "-y",
+            "-i", str(stitched_tmp),
+            "-stream_loop", "-1", "-i", str(music_file),
+            "-filter_complex", fc_music,
+            "-map", "0:v", "-map", "[a_final]",
+            "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "192k",
+            "-shortest",
+            str(full_out),
+        ]
+        subprocess.run(cmd_mix, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
+        stitched_tmp.unlink(missing_ok=True)
+    else:
+        if full_out.exists():
+            full_out.unlink()
+        stitched_tmp.replace(full_out)
+
+    print(f"[Studio] Merged {len(mp4s)} clips into {full_out} (xfade={used_xfade}, music={bool(music_file)})")
+    return full_out
+
+
+def _render_title_card_clip(
+    page,
+    ffmpeg_exe: str,
+    sfx_dir: Path,
+    temp_dir: Path,
+    out_file: Path,
+    title_text: str,
+    subtitle_text: str,
+    duration: float = 2.6,
+) -> Path:
+    """Render a 2.6s animated cosmic documentary intro title card clip (clip_00_title_card.mp4)."""
+    # Build subtle cinematic intro audio (cosmic_boom + sparkle)
+    n_samples = int(44100 * duration)
+    wav_intro = temp_dir / "title_card_audio.wav"
+    import wave as _wave
+    with _wave.open(str(wav_intro), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(44100)
+        wf.writeframes((np.zeros(n_samples, dtype=np.int16)).tobytes())
+
+    layers = [AudioFileClip(str(wav_intro))]
+    open_clips = list(layers)
+    boom = _find_audio(sfx_dir, "cosmic_boom")
+    if boom:
+        bc = AudioFileClip(str(boom)).volumex(0.65)
+        open_clips.append(bc)
+        layers.append(bc.set_start(0.08))
+    spark = _find_audio(sfx_dir, "sparkle")
+    if spark:
+        sc = AudioFileClip(str(spark)).volumex(0.55)
+        open_clips.append(sc)
+        layers.append(sc.set_start(0.45))
+
+    wav_mix = temp_dir / "clip_00_title_mix.wav"
+    CompositeAudioClip(layers).set_duration(duration).write_audiofile(str(wav_mix), fps=44100, logger=None)
+    for oc in open_clips:
+        oc.close()
+
+    total_frames = int(math.ceil(duration * FPS))
+    ffmpeg_cmd = [
+        ffmpeg_exe, "-y",
+        "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(FPS), "-i", "-",
+        "-i", str(wav_mix),
+        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_file),
+    ]
+    proc = subprocess.Popen(
+        ffmpeg_cmd,
+        stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         **silent_popen_kwargs(),
     )
-    print(f"[Studio] Merged {len(mp4s)} clips into {full_out}")
-    return full_out
+    for f_idx in range(total_frames):
+        t = f_idx / FPS
+        payload = {
+            "t": t,
+            "duration": duration,
+            "mode": "title_card",
+            "title_badge": "ASTROLAB DOCUMENTARIES",
+            "title_text": title_text.upper(),
+            "title_subtitle": subtitle_text,
+        }
+        page.evaluate("window.applyFrame", payload)
+        proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+    if proc.stdin:
+        proc.stdin.close()
+    proc.wait()
+    if proc.returncode != 0:
+        raise RuntimeError("ffmpeg failed on title card clip")
+    return out_file
 
 
 def render_project_clips(
@@ -373,6 +580,13 @@ def render_project_clips(
     director_instructions: str = "",
     default_guest: str = "dr_nova",
     show_nameplates: bool = True,
+    show_captions: bool = True,
+    include_title_card: bool = False,
+    episode_title: str = "",
+    episode_subtitle: str = "Astrophysics & Astronomy Explained",
+    bg_music_enabled: bool = True,
+    bg_music_path: str = "",
+    smooth_transitions: bool = True,
     progress_cb: Callable[[float, str], None] | None = None,
 ) -> list[Path]:
     """Render selected (or all) clips in V7 AstroLab Studio."""
@@ -491,7 +705,7 @@ def render_project_clips(
         })
 
     # Step 2: Render frames (whiteboard_sketch runs natively; other modes via Headless Chromium -> ffmpeg)
-    needs_browser = any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
+    needs_browser = include_title_card or any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
     try:
         browser = None
         page = None
@@ -504,6 +718,23 @@ def render_project_clips(
             page.wait_for_timeout(150)
 
         try:
+            # Optional Documentary Episode Title Card Opener (clip_00_title_card.mp4)
+            if include_title_card and page is not None:
+                tc_title = (episode_title or project_name.replace("_", " ")).strip() or "EXPLORING THE COSMOS"
+                tc_out = clips_dir / "clip_00_title_card.mp4"
+                if progress_cb:
+                    progress_cb(0.08, f"Rendering Documentary Title Card ({tc_title})...")
+                _render_title_card_clip(
+                    page=page,
+                    ffmpeg_exe=ffmpeg_exe,
+                    sfx_dir=sfx_dir,
+                    temp_dir=temp_dir,
+                    out_file=tc_out,
+                    title_text=tc_title,
+                    subtitle_text=episode_subtitle or "Astrophysics & Astronomy Explained",
+                )
+                rendered_paths.append(tc_out)
+                print(f"[Studio] Rendered title card {tc_out}")
             for step_i, prep in enumerate(prepared):
                 idx = prep["idx"]
                 clip_cfg = prep["cfg"]
@@ -603,11 +834,20 @@ def render_project_clips(
                         body = " ".join(words[4:14])
                         raw_wb_text = f"[[{title}]]\n{body}" if body else f"[[{title}]]"
 
+                clean_spoken = _strip_stage_directions(clip_cfg.get("text") or "")
+                caption_chunks = (
+                    _build_caption_timeline(clean_spoken, 0.10, max(0.35, duration - 0.15))
+                    if show_captions and not is_transparent
+                    else []
+                )
+                prop_icon = (clip_cfg.get("prop_icon") or "").strip()
+
                 for f_idx in range(total_frames):
                     t = f_idx / FPS
                     rel_t = max(0.0, t - 0.10)
                     speaking_now = 0.10 <= t < (duration - 0.15)
                     mouth_shape = get_mouth_shape_at(cues, rel_t) if speaking_now else "closed"
+                    cap_words, cap_active_idx = _get_caption_at(caption_chunks, t) if caption_chunks else ([], -1)
 
                     doc_em = clip_cfg.get("doc_emotion", "neutral")
                     fr_em = clip_cfg.get("friend_emotion", "neutral")
@@ -686,6 +926,10 @@ def render_project_clips(
                         "nameplate_name": np_profile["name"],
                         "nameplate_role": np_profile["role"],
                         "nameplate_accent": np_profile.get("accent", "#E9C46A"),
+                        "prop_icon": prop_icon,
+                        "show_captions": bool(show_captions),
+                        "caption_words": cap_words,
+                        "caption_active_idx": cap_active_idx,
                         "whiteboard_text": wb_text,
                         "whiteboard_media_uri": wb_media_uri,
                         "board_revealed": board_revealed,
@@ -729,7 +973,14 @@ def render_project_clips(
     # Handle Export Mode
     if export_mode in ("full_only", "both"):
         try:
-            full_path = merge_project_clips(base_dir, project_name, include_overlays=False)
+            full_path = merge_project_clips(
+                base_dir,
+                project_name,
+                include_overlays=False,
+                bg_music_enabled=bg_music_enabled,
+                bg_music_path=bg_music_path,
+                smooth_transitions=smooth_transitions,
+            )
             if export_mode == "full_only":
                 for p in rendered_paths:
                     if p != full_path and "floating_overlay" not in p.name:

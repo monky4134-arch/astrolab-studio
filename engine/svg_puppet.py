@@ -90,6 +90,7 @@ GUEST_CAST = {
 GUEST_IDS = list(GUEST_CAST.keys())
 GUEST_LABELS = [GUEST_CAST[gid]["label"] for gid in GUEST_IDS]
 GUEST_LABEL_TO_ID = {GUEST_CAST[gid]["label"]: gid for gid in GUEST_IDS}
+PROP_ICONS = ["", "idea", "alert", "black_hole", "rocket", "clock", "atom", "mind_blown"]
 
 
 def normalize_guest_id(raw: str | None, fallback: str = "dr_nova") -> str:
@@ -791,6 +792,58 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
   #np_role {{
     font-size: 20px; font-weight: 500; color: #CBD5E1; margin-top: 3px; letter-spacing: 0.4px;
   }}
+  /* Animated Broadcast Captions (Bottom-Center, never overlaps lower-third nameplate) */
+  #caption_bar {{
+    position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%);
+    max-width: 960px; padding: 13px 28px;
+    background: rgba(14, 20, 34, 0.86);
+    border: 2.5px solid rgba(250, 247, 242, 0.22);
+    border-radius: 14px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 34px; font-weight: 800; line-height: 1.25;
+    color: #FAF7F2; text-align: center; letter-spacing: 0.2px;
+    display: none; z-index: 28;
+  }}
+  .cap-word {{ display: inline-block; margin: 0 4px; color: #E2E8F0; }}
+  .cap-word.active {{
+    color: #FFE66D; transform: scale(1.08);
+    text-shadow: 0 2px 12px rgba(255, 230, 109, 0.45);
+  }}
+  /* Pop-up Fun Visual Cue Badge above Active Speaker */
+  #prop_popup {{
+    position: absolute; width: 152px; height: 152px;
+    display: none; align-items: center; justify-content: center;
+    background: #FFFDF7; border: 6px solid #1E1E24; border-radius: 50%;
+    box-shadow: 0 12px 26px rgba(20, 16, 12, 0.24);
+    z-index: 26; transform-origin: center bottom;
+  }}
+  /* Cosmic Documentary Episode Title Card */
+  #title_card_layer {{
+    position: absolute; inset: 0; width: 1920px; height: 1080px;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 42%, #24365C 0%, #121B31 58%, #080C17 100%);
+    z-index: 40; font-family: "Segoe UI", Arial, sans-serif; text-align: center;
+    padding: 80px;
+  }}
+  #tc_badge {{
+    font-size: 24px; font-weight: 800; letter-spacing: 5px; color: #E9C46A;
+    border: 2px solid rgba(233, 196, 106, 0.55); border-radius: 999px;
+    padding: 8px 26px; margin-bottom: 28px; text-transform: uppercase;
+    background: rgba(233, 196, 106, 0.10);
+  }}
+  #tc_title {{
+    font-size: 84px; font-weight: 900; color: #FAF7F2; letter-spacing: -1px;
+    line-height: 1.1; max-width: 1440px;
+    text-shadow: 0 8px 34px rgba(0, 0, 0, 0.45);
+  }}
+  #tc_rule {{
+    width: 180px; height: 6px; border-radius: 99px; background: #E9C46A;
+    margin: 28px auto;
+  }}
+  #tc_sub {{
+    font-size: 34px; font-weight: 500; color: #CBD5E1; max-width: 1180px; line-height: 1.35;
+  }}
   .puppet {{ position: absolute; width: 740px; height: 740px; }}
   #fg_tea_table {{
     position: absolute; inset: 0; width: 1920px; height: 1080px;
@@ -947,7 +1000,7 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
       <rect width="1920" height="1080" fill="url(#cosmic_spot)"/>
       <rect width="1920" height="1080" fill="url(#nebula_glow)"/>
       <!-- Twinkling starfield -->
-      <g fill="#FAF7F2">
+      <g id="space_stars" fill="#FAF7F2">
         <circle cx="165" cy="140" r="3" opacity="0.85"/>
         <circle cx="320" cy="210" r="2.2" opacity="0.65"/>
         <circle cx="490" cy="115" r="3.5" opacity="0.9"/>
@@ -962,7 +1015,7 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
         <circle cx="1765" cy="720" r="2.5" opacity="0.6"/>
       </g>
       <!-- Faint distant ringed planet silhouette -->
-      <g transform="translate(1590, 240)" opacity="0.24">
+      <g id="space_planet" transform="translate(1590, 240)" opacity="0.24">
         <ellipse cx="0" cy="0" rx="115" ry="28" transform="rotate(-16)" fill="none" stroke="#E9C46A" stroke-width="6"/>
         <circle cx="0" cy="0" r="54" fill="#3B5B92"/>
       </g>
@@ -1021,16 +1074,136 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
         <div id="np_role">Space Documentary Host</div>
       </div>
     </div>
+
+    <!-- Pop-up Visual Cue Icon -->
+    <div id="prop_popup"></div>
+
+    <!-- Animated Broadcast Captions -->
+    <div id="caption_bar"></div>
+
+    <!-- Documentary Episode Title Card -->
+    <div id="title_card_layer">
+      <svg style="position:absolute;inset:0;width:1920px;height:1080px;pointer-events:none" viewBox="0 0 1920 1080">
+        <g id="tc_stars" fill="#FAF7F2">
+          <circle cx="210" cy="180" r="3.5" opacity="0.85"/>
+          <circle cx="430" cy="120" r="2.5" opacity="0.65"/>
+          <circle cx="720" cy="160" r="3" opacity="0.75"/>
+          <circle cx="1290" cy="140" r="3.5" opacity="0.85" fill="#E9C46A"/>
+          <circle cx="1540" cy="210" r="2.8" opacity="0.7"/>
+          <circle cx="1720" cy="340" r="3.2" opacity="0.8"/>
+          <circle cx="280" cy="820" r="3" opacity="0.65"/>
+          <circle cx="1630" cy="850" r="3.5" opacity="0.75" fill="#E9C46A"/>
+        </g>
+        <g id="tc_planet" transform="translate(1540, 250)" opacity="0.34">
+          <ellipse cx="0" cy="0" rx="150" ry="36" transform="rotate(-18)" fill="none" stroke="#E9C46A" stroke-width="7"/>
+          <circle cx="0" cy="0" r="70" fill="#3B5B92"/>
+        </g>
+      </svg>
+      <div id="tc_badge">ASTROLAB DOCUMENTARIES</div>
+      <div id="tc_title">EXPLORING THE COSMOS</div>
+      <div id="tc_rule"></div>
+      <div id="tc_sub">Astrophysics &amp; Astronomy Explained</div>
+    </div>
   </div>
 <script>
 {PUPPET_JS_ENGINE}
 
 function formatHighlights(text) {{
-  return text.replace(/\[\[([^\]]+)\]\]/g, '<span class="wb-hl">$1</span>');
+  return text.replace(/\\[\\[([^\\]]+)\\]\\]/g, '<span class="wb-hl">$1</span>');
+}}
+
+function renderPropIconSVG(kind) {{
+  if (kind === "idea") {{
+    return `<svg width="106" height="106" viewBox="0 0 100 100">
+      <g stroke="#1E1E24" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="50" y1="8" x2="50" y2="17" stroke="#E9C46A"/>
+        <line x1="18" y1="22" x2="25" y2="29" stroke="#E9C46A"/>
+        <line x1="82" y1="22" x2="75" y2="29" stroke="#E9C46A"/>
+        <path d="M 32 52 C 28 36 38 22 50 22 C 62 22 72 36 68 52 C 64 60 60 64 59 72 L 41 72 C 40 64 36 60 32 52 Z" fill="#FFE66D"/>
+        <rect x="41" y="72" width="18" height="10" rx="3" fill="#CBD5E1"/>
+        <path d="M 44 82 L 56 82 L 53 89 L 47 89 Z" fill="#64748B"/>
+      </g>
+    </svg>`;
+  }}
+  if (kind === "alert") {{
+    return `<svg width="106" height="106" viewBox="0 0 100 100">
+      <g stroke="#1E1E24" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="42" y="14" width="16" height="46" rx="8" fill="#E63946"/>
+        <circle cx="50" cy="76" r="9.5" fill="#E63946"/>
+      </g>
+    </svg>`;
+  }}
+  if (kind === "black_hole") {{
+    return `<svg width="106" height="106" viewBox="0 0 100 100">
+      <ellipse cx="50" cy="52" rx="42" ry="14" transform="rotate(-16 50 52)" fill="none" stroke="#F4A261" stroke-width="8"/>
+      <circle cx="50" cy="50" r="22" fill="#0B101D" stroke="#E9C46A" stroke-width="5"/>
+      <path d="M 14 60 Q 50 74 86 44" fill="none" stroke="#FFE66D" stroke-width="5" stroke-linecap="round"/>
+    </svg>`;
+  }}
+  if (kind === "rocket") {{
+    return `<svg width="106" height="106" viewBox="0 0 100 100">
+      <g transform="rotate(28 50 50)" stroke="#1E1E24" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 50 12 C 64 26 66 52 62 70 L 38 70 C 34 52 36 26 50 12 Z" fill="#FAF7F2"/>
+        <path d="M 38 56 L 24 72 L 38 70 Z" fill="#E76F51"/>
+        <path d="M 62 56 L 76 72 L 62 70 Z" fill="#E76F51"/>
+        <circle cx="50" cy="40" r="9" fill="#4CC9F0"/>
+        <path d="M 42 72 Q 50 92 58 72 Z" fill="#F4A261"/>
+      </g>
+    </svg>`;
+  }}
+  if (kind === "clock") {{
+    return `<svg width="106" height="106" viewBox="0 0 100 100">
+      <g stroke="#1E1E24" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="50" cy="52" r="34" fill="#E8EEF7"/>
+        <line x1="50" y1="52" x2="50" y2="30"/>
+        <line x1="50" y1="52" x2="68" y2="58" stroke="#E76F51"/>
+        <circle cx="50" cy="52" r="4.5" fill="#1E1E24"/>
+      </g>
+    </svg>`;
+  }}
+  if (kind === "atom") {{
+    return `<svg width="106" height="106" viewBox="0 0 100 100">
+      <ellipse cx="50" cy="50" rx="38" ry="15" transform="rotate(30 50 50)" fill="none" stroke="#3B5B92" stroke-width="5"/>
+      <ellipse cx="50" cy="50" rx="38" ry="15" transform="rotate(-30 50 50)" fill="none" stroke="#3B5B92" stroke-width="5"/>
+      <ellipse cx="50" cy="50" rx="38" ry="15" transform="rotate(90 50 50)" fill="none" stroke="#4CC9F0" stroke-width="5"/>
+      <circle cx="50" cy="50" r="10" fill="#E9C46A" stroke="#1E1E24" stroke-width="4"/>
+    </svg>`;
+  }}
+  if (kind === "mind_blown") {{
+    return `<svg width="106" height="106" viewBox="0 0 100 100">
+      <polygon points="50,8 61,32 88,24 72,48 92,66 64,66 60,92 44,70 18,78 30,52 12,34 38,34"
+               fill="#FFE66D" stroke="#E76F51" stroke-width="5.5" stroke-linejoin="round"/>
+      <circle cx="50" cy="50" r="10" fill="#E63946"/>
+    </svg>`;
+  }}
+  return "";
 }}
 
 window.applyFrame = function(frame) {{
   const mode = frame.mode || "two_shot";
+  const tNow = frame.t || 0;
+
+  // Documentary Title Card Opener Mode
+  const tcLayer = document.getElementById("title_card_layer");
+  if (mode === "title_card") {{
+    if (tcLayer) {{
+      tcLayer.style.display = "flex";
+      const fadeIn = Math.max(0, Math.min(1, tNow / 0.45));
+      const fadeOut = frame.duration ? Math.max(0, Math.min(1, (frame.duration - tNow) / 0.40)) : 1.0;
+      const alpha = Math.min(fadeIn, fadeOut);
+      tcLayer.style.opacity = alpha.toFixed(3);
+      document.getElementById("tc_badge").textContent = frame.title_badge || "ASTROLAB DOCUMENTARIES";
+      document.getElementById("tc_title").textContent = frame.title_text || "EXPLORING THE COSMOS";
+      document.getElementById("tc_sub").textContent = frame.title_subtitle || "Astrophysics & Astronomy Explained";
+      const tcPlanet = document.getElementById("tc_planet");
+      if (tcPlanet) {{
+        tcPlanet.setAttribute("transform", `translate(${{(1540 - tNow * 14).toFixed(1)}}, ${{(250 + Math.sin(tNow * 1.4) * 10).toFixed(1)}})`);
+      }}
+    }}
+    return;
+  }} else if (tcLayer) {{
+    tcLayer.style.display = "none";
+  }}
   const bgAliases = {{
     "vanilla_tea_room": "observatory_lounge",
     "cozy_tea_room": "observatory_lounge",
@@ -1173,29 +1346,86 @@ window.applyFrame = function(frame) {{
     }}
   }}
 
+  // Living Ambient Motion: Twinkling stars & drifting planet in deep_space_stage
+  if (bg === "deep_space_stage") {{
+    const starGroup = document.getElementById("space_stars");
+    if (starGroup) {{
+      const stars = starGroup.querySelectorAll("circle");
+      stars.forEach((st, i) => {{
+        const tw = 0.42 + 0.52 * (0.5 + 0.5 * Math.sin(tNow * (2.2 + (i % 4) * 0.7) + i * 1.3));
+        st.setAttribute("opacity", tw.toFixed(2));
+      }});
+    }}
+    const pl = document.getElementById("space_planet");
+    if (pl) {{
+      const px = 1590 + Math.sin(tNow * 0.45) * 14;
+      const py = 240 + Math.cos(tNow * 0.6) * 8;
+      pl.setAttribute("transform", `translate(${{px.toFixed(1)}}, ${{py.toFixed(1)}})`);
+    }}
+  }}
+
   const docDx = frame.doc_dx || 0;
   const frDx = frame.friend_dx || 0;
+  const holoBob = isHolo ? Math.sin(tNow * 2.8) * 11.0 : 0.0;
   if (isOverlay || mode === "solo_focus") {{
     const isDoc = frame.speaker === "doc";
     docEl.style.display = isDoc ? "block" : "none";
     friendEl.style.display = isDoc ? "none" : "block";
     docEl.style.left = `${{(590 + docDx).toFixed(1)}}px`; docEl.style.top = "190px";
-    friendEl.style.left = `${{(590 + frDx).toFixed(1)}}px`; friendEl.style.top = "190px";
+    friendEl.style.left = `${{(590 + frDx).toFixed(1)}}px`; friendEl.style.top = `${{(190 + holoBob).toFixed(1)}}px`;
   }} else if (isWB) {{
     docEl.style.display = "block";
     friendEl.style.display = "block";
     docEl.style.left = `${{(-40 + docDx).toFixed(1)}}px`;  docEl.style.top = "315px";
-    friendEl.style.left = `${{(1220 + frDx).toFixed(1)}}px`; friendEl.style.top = "315px";
+    friendEl.style.left = `${{(1220 + frDx).toFixed(1)}}px`; friendEl.style.top = `${{(315 + holoBob).toFixed(1)}}px`;
   }} else if (isTea) {{
     docEl.style.display = "block";
     friendEl.style.display = "block";
     docEl.style.left = "375px"; docEl.style.top = "220px";
-    friendEl.style.left = "805px"; friendEl.style.top = "220px";
+    friendEl.style.left = "805px"; friendEl.style.top = `${{(220 + holoBob).toFixed(1)}}px`;
   }} else {{
     docEl.style.display = "block";
     friendEl.style.display = "block";
     docEl.style.left = `${{(230 + docDx).toFixed(1)}}px`; docEl.style.top = "270px";
-    friendEl.style.left = `${{(950 + frDx).toFixed(1)}}px`; friendEl.style.top = "270px";
+    friendEl.style.left = `${{(950 + frDx).toFixed(1)}}px`; friendEl.style.top = `${{(270 + holoBob).toFixed(1)}}px`;
+  }}
+
+  // Pop-up Visual Cue Icon (spring bounce near active speaker)
+  const popup = document.getElementById("prop_popup");
+  if (popup) {{
+    const pk = frame.prop_icon || "";
+    if (!isOverlay && pk && tNow >= 0.25) {{
+      popup.style.display = "flex";
+      popup.innerHTML = renderPropIconSVG(pk);
+      const sp = Math.min(1.0, (tNow - 0.25) / 0.24);
+      const bounce = sp < 0.7 ? (sp / 0.7) * 1.12 : (1.12 - ((sp - 0.7) / 0.3) * 0.12);
+      const floatY = Math.sin(tNow * 3.4) * 5.0;
+      const activeEl = frame.speaker === "doc" ? docEl : friendEl;
+      const baseLeft = parseFloat(activeEl.style.left || "590");
+      const baseTop = parseFloat(activeEl.style.top || "220");
+      const px = frame.speaker === "doc" ? baseLeft + 520 : baseLeft + 65;
+      const py = Math.max(52, baseTop - 36 + floatY);
+      popup.style.left = `${{px.toFixed(1)}}px`;
+      popup.style.top = `${{py.toFixed(1)}}px`;
+      popup.style.transform = `scale(${{bounce.toFixed(3)}})`;
+    }} else {{
+      popup.style.display = "none";
+    }}
+  }}
+
+  // Animated Broadcast Captions (word-by-word highlight)
+  const capBar = document.getElementById("caption_bar");
+  if (capBar) {{
+    const capWords = frame.caption_words || [];
+    const capIdx = frame.caption_active_idx ?? -1;
+    if (!isOverlay && frame.show_captions && capWords.length > 0) {{
+      capBar.style.display = "block";
+      capBar.innerHTML = capWords.map((w, i) =>
+        `<span class="cap-word${{i === capIdx ? " active" : ""}}">${{w}}</span>`
+      ).join(" ");
+    }} else {{
+      capBar.style.display = "none";
+    }}
   }}
 
   frame.doc.showShadow = !isOverlay && !isTea;

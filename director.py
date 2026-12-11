@@ -31,7 +31,11 @@ SYSTEM_PROMPT = """You are an expert astrophysics & astronomy YouTube documentar
     * "friend"     : Sam (Curious Space Enthusiast)
     * "aria_ai"    : A.R.I.A. (Cosmic AI Hologram)
 
-Split the user's raw script and instructions into a JSON array of distinct clips (typically 1-2 sentences per clip).
+Split the user's raw script and instructions into a JSON array of distinct clips (typically 1-2 sentences per clip, 4-7 seconds each).
+Apply the AstroLab Edutainment Documentary Formula:
+1. HOOK: Open clip #1 with high visual energy ("solo_focus" on "deep_space_stage" or lively "two_shot") + a punchy prop_icon and sfx ("cosmic_boom" or "whoosh").
+2. VISUAL RHYTHM: Never keep the exact same mode/framing for more than 2 consecutive clips; alternate naturally between interview ("two_shot"), board callouts ("whiteboard_ref"), full-screen diagrams ("whiteboard_sketch"), and dramatic/funny punchlines ("solo_focus").
+3. PLAYFUL LEARNING: Use expressive emotions ("playful", "shocked", "laughing", "confused", "skeptical") and sprinkle pop-up visual icons ("prop_icon") on key reveals, analogies, and mind-blowing numbers.
 Vary the visual "mode" across clips so the video is dynamic and balanced:
 - "two_shot": host and guest in the observatory lounge (default for documentary interview dialogue & back-and-forth)
 - "solo_focus": single character framed cleanly on the deep space stage for dramatic cosmic reveals, thought experiments, or punchlines
@@ -51,7 +55,8 @@ Each clip MUST be a JSON object with these exact keys:
 - "friend_arm": same options
 - "whiteboard_text": ALWAYS populate concise Title + 1-3 short bullet points whenever mode is "whiteboard_ref" or "whiteboard_sketch" (or background is a board). Wrap key astrophysics terms, constants, or equations in double brackets like [[Event Horizon]] or [[300,000 km/s]] for yellow highlighter sweeps. Leave "" on observatory lounge / deep space dialogue clips.
 - "sketch_prompt": ONLY populate when mode is "whiteboard_sketch" (leave "" for all other modes). Write a concise, clear image-generation prompt describing a minimalist black-ink physics/astrophysics textbook line-art diagram on a pure white (#FFFFFF) background with clean pointer arrows, orbital/vector lines, and short legible labels matching this clip's explanation.
-- "sfx": "" | "pop" | "whoosh" | "ding"
+- "sfx": "" | "pop" | "whoosh" | "ding" | "cosmic_boom" | "sparkle" | "sci_fi_blip" | "chalk" | "boing" (use "cosmic_boom" for mind-blowing cosmic reveals, "sparkle" for awe/ideas, "sci_fi_blip" for A.R.I.A., "chalk" for physics_chalkboard, "boing" for funny reactions)
+- "prop_icon": "" | "idea" | "alert" | "black_hole" | "rocket" | "clock" | "atom" | "mind_blown" (optional playful pop-up badge near the speaker on ~30-40% of clips to reinforce concepts visually)
 - "camera": "auto_speaker_focus" | "none" | "slow_zoom_in" | "focus_speaker" | "zoom_to_board"
 - "move_action": "none" | "walk_to_board" | "step_forward" | "step_back" (use "walk_to_board" when Astro transitions to explain on "whiteboard_ref")
 - "board_reveal_delay": number in seconds (e.g., 1.5 if camera is "zoom_to_board", else 0)
@@ -216,6 +221,10 @@ def _normalize_clips(clips: list[dict], force_all_sketch: bool = False) -> list[
         valid_guests = {"", "dr_nova", "commander", "prof_orion", "eng_lyra", "friend", "aria_ai"}
         if guest_raw not in valid_guests:
             guest_raw = ""
+        prop_raw = _coerce_str(c.get("prop_icon"), "").strip().lower()
+        valid_props = {"", "idea", "alert", "black_hole", "rocket", "clock", "atom", "mind_blown"}
+        if prop_raw not in valid_props:
+            prop_raw = ""
         clean_text = strip_stage_directions(_coerce_str(c.get("text"), ""))
         wb_text = _coerce_str(c.get("whiteboard_text"), "").strip()
         if mode in ("whiteboard_ref", "whiteboard_sketch") and not wb_text:
@@ -245,6 +254,7 @@ def _normalize_clips(clips: list[dict], force_all_sketch: bool = False) -> list[
                 "sketch_prompt": sketch_prompt,
                 "board_reveal_delay": _coerce_float(c.get("board_reveal_delay"), 0.0),
                 "sfx": _coerce_str(c.get("sfx"), "").strip(),
+                "prop_icon": prop_raw,
                 "camera": _coerce_str(c.get("camera"), "auto_speaker_focus").strip() or "auto_speaker_focus",
                 "move_action": _coerce_str(c.get("move_action"), "none").strip() or "none",
                 "sketch_style": _coerce_str(c.get("sketch_style"), "diagram").strip() or "diagram",
@@ -495,6 +505,37 @@ def _offline_parse(raw_script: str | None, instructions: str | None = "") -> lis
             camera = "auto_speaker_focus"
             move_action = "none"
 
+        # Auto-infer playful pop-up visual cue icon & rich cosmic/fun SFX
+        prop_icon = ""
+        if any(k in low for k in ("black hole", "event horizon", "singularity", "spaghett")):
+            prop_icon = "black_hole"
+        elif any(k in low for k in ("rocket", "spacecraft", "ship", "launch", "orbit", "mars")):
+            prop_icon = "rocket"
+        elif any(k in low for k in ("time", "clock", "second", "year", "relativity", "slow")):
+            prop_icon = "clock"
+        elif any(k in low for k in ("atom", "neutron", "proton", "quantum", "fusion", "electron")):
+            prop_icon = "atom"
+        elif any(k in low for k in ("imagine", "idea", "think", "analogy", "like a")):
+            prop_icon = "idea"
+        elif "!" in text and any(k in low for k in ("billion", "million", "trillion", "exploded", "crazy", "insane", "wait")):
+            prop_icon = "mind_blown"
+
+        sfx = ""
+        if guest_id == "aria_ai" and speaker == "friend":
+            sfx = "sci_fi_blip"
+        elif mode == "whiteboard_ref" and bg == "physics_chalkboard":
+            sfx = "chalk"
+        elif mode in ("whiteboard_ref", "whiteboard_sketch"):
+            sfx = "pop"
+        elif prop_icon == "black_hole":
+            sfx = "cosmic_boom"
+        elif prop_icon == "idea":
+            sfx = "sparkle"
+        elif prop_icon == "mind_blown":
+            sfx = "boing"
+        elif idx == 0:
+            sfx = "whoosh"
+
         clips.append(
             {
                 "mode": mode,
@@ -503,7 +544,7 @@ def _offline_parse(raw_script: str | None, instructions: str | None = "") -> lis
                 "guest": guest_id,
                 "show_nameplate": True,
                 "text": text,
-                "doc_emotion": "neutral",
+                "doc_emotion": "playful" if idx == 0 else "neutral",
                 "friend_emotion": "skeptical" if speaker == "friend" else "neutral",
                 "doc_arm": "explain_open" if speaker == "doc" else "rest",
                 "friend_arm": "shrug" if speaker == "friend" else "hip",
@@ -512,7 +553,8 @@ def _offline_parse(raw_script: str | None, instructions: str | None = "") -> lis
                 "sketch_video": "",
                 "sketch_prompt": _default_sketch_prompt(text, wb_text) if mode == "whiteboard_sketch" else "",
                 "board_reveal_delay": 1.0 if camera == "zoom_to_board" else 0.0,
-                "sfx": "pop" if mode in ("whiteboard_ref", "whiteboard_sketch") else "",
+                "sfx": sfx,
+                "prop_icon": prop_icon,
                 "camera": camera,
                 "move_action": move_action,
                 "sketch_style": "diagram",
