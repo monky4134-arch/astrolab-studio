@@ -542,36 +542,38 @@ def _render_title_card_clip(
         "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_file),
     ]
-    proc = subprocess.Popen(
-        ffmpeg_cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        **silent_popen_kwargs(),
-    )
-    for f_idx in range(total_frames):
-        t = f_idx / FPS
-        payload = {
-            "t": t,
-            "duration": duration,
-            "mode": "title_card",
-            "title_badge": "ASTROLAB DOCUMENTARIES",
-            "title_text": title_text.upper(),
-            "title_subtitle": subtitle_text,
-        }
-        page.evaluate("window.applyFrame", payload)
-        try:
-            proc.stdin.write(page.screenshot(type="jpeg", quality=94))
-        except BrokenPipeError:
-            break
-    if proc.stdin:
-        try:
-            proc.stdin.close()
-        except OSError:
-            pass
-    _, err_bytes = proc.communicate()
+    err_log_path = temp_dir / "ffmpeg_title_err.log"
+    with open(err_log_path, "wb") as err_f:
+        proc = subprocess.Popen(
+            ffmpeg_cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=err_f,
+            **silent_popen_kwargs(),
+        )
+        for f_idx in range(total_frames):
+            t = f_idx / FPS
+            payload = {
+                "t": t,
+                "duration": duration,
+                "mode": "title_card",
+                "title_badge": "ASTROLAB DOCUMENTARIES",
+                "title_text": title_text.upper(),
+                "title_subtitle": subtitle_text,
+            }
+            page.evaluate("window.applyFrame", payload)
+            try:
+                proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+            except BrokenPipeError:
+                break
+        if proc.stdin:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+        proc.wait()
     if proc.returncode != 0:
-        err_tail = (err_bytes or b"").decode("utf-8", errors="replace").strip()[-300:]
+        err_tail = err_log_path.read_text(encoding="utf-8", errors="replace").strip()[-300:]
         raise RuntimeError(f"ffmpeg failed on title card clip: {err_tail}")
     return out_file
 
@@ -812,11 +814,13 @@ def render_project_clips(
                         "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_file),
                     ]
 
+                err_log_path = temp_dir / f"ffmpeg_clip_{idx + 1:02d}_err.log"
+                err_f = open(err_log_path, "wb")
                 proc = subprocess.Popen(
                     ffmpeg_cmd,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
+                    stderr=err_f,
                     **silent_popen_kwargs(),
                 )
                 raw_bg = clip_cfg.get("background") or ("astro_whiteboard" if mode == "whiteboard_ref" else "observatory_lounge")
@@ -970,9 +974,10 @@ def render_project_clips(
                         proc.stdin.close()
                     except OSError:
                         pass
-                _, err_bytes = proc.communicate()
+                proc.wait()
+                err_f.close()
                 if proc.returncode != 0:
-                    err_tail = (err_bytes or b"").decode("utf-8", errors="replace").strip()[-300:]
+                    err_tail = err_log_path.read_text(encoding="utf-8", errors="replace").strip()[-300:]
                     raise RuntimeError(f"ffmpeg failed on {out_file.name}: {err_tail}")
 
                 rendered_paths.append(out_file)
