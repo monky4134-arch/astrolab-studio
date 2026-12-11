@@ -1,0 +1,610 @@
+"""
+Standalone AI Director (director.py) for AstroLab Studio (v7).
+- Loads GEMINI_API_KEY and optional GEMINI_MODEL from .env using python-dotenv
+- Dynamically discovers available generateContent models via Gemini models.list API
+- Prefers fast high-quota flash/flash-lite models with 75s timeout and thinkingBudget=0
+- Cleanly separates whiteboard_ref (text + [[highlights]]) from whiteboard_sketch (diagram only)
+- Emits ready-to-copy sketch_prompt entries in Live Log for every whiteboard_sketch clip
+- Never forces all clips to whiteboard_sketch on multi-clip scripts
+- Strips all parenthetical/bracketed stage directions from spoken text
+"""
+import json
+import os
+import re
+from pathlib import Path
+
+import requests
+from dotenv import load_dotenv
+
+from engine.gemini_keys import get_key_pool
+
+HTTP_TIMEOUT_SECONDS = 75
+MODELS_LIST_TIMEOUT = 20
+
+SYSTEM_PROMPT = """You are an expert astrophysics & astronomy YouTube video director for a faceless 2D doodle channel (AstroLab Studio) featuring two characters:
+- "doc" (displayed as Astro): calm, knowledgeable astrophysicist with round glasses and a ringed-atom badge
+- "friend": curious, skeptical, humorous sidekick
+
+Split the user's raw script and instructions into a JSON array of distinct clips (typically 1-2 sentences per clip).
+Vary the visual "mode" across clips so the video is dynamic and balanced:
+- "two_shot": both characters seated in the observatory lounge (default for normal dialogue & back-and-forth banter)
+- "solo_focus": single character framed cleanly on the deep space stage for dramatic cosmic reveals, thought experiments, or Friend's funniest punchlines
+- "whiteboard_ref": whiteboard or physics chalkboard with key astrophysics terms, numbers, equations, and [[highlighted]] bullet points + characters (use this for normal text/equation explanations that do NOT need a drawn diagram!)
+- "whiteboard_sketch": FULL-SCREEN animated hand-drawn physics/astronomy diagram (hides both characters; use ONLY for visual orbits, black holes, spacetime curvature, stellar evolution, wave spectra, or cosmic mechanisms that truly need to be drawn — typically 3 to 5 clips in a 20-clip episode, NOT every clip!)
+- "floating_overlay": single active character on green screen / transparent overlay
+
+Each clip MUST be a JSON object with these exact keys:
+- "mode": "two_shot" | "whiteboard_ref" | "whiteboard_sketch" | "solo_focus" | "floating_overlay" (NEVER output "whiteboard_reference"; use "whiteboard_ref" for text+highlights and "whiteboard_sketch" ONLY for drawn diagrams!)
+- "background": "observatory_lounge" | "astro_whiteboard" | "star_map_board" | "physics_chalkboard" | "deep_space_stage"
+- "speaker": "doc" | "friend" (use "doc" for Astro/Prof/Physicist lines, and "friend" for Friend lines)
+- "text": ONLY the clean spoken words. NEVER include stage directions in parentheses/brackets like (smiling) or [shocked], and NEVER include literal laughter like "Ha ha ha".
+- "doc_emotion": "neutral" | "playful" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
+- "friend_emotion": "neutral" | "playful" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
+- "doc_arm": "rest" | "explain_open" | "both_hands_open" | "point_up" | "point_friend" | "hip" | "shrug" | "fist" | "wave" | "hands_on_head" | "facepalm" | "scratch_head"
+- "friend_arm": same options
+- "whiteboard_text": ALWAYS populate concise Title + 1-3 short bullet points whenever mode is "whiteboard_ref" or "whiteboard_sketch" (or background is a board). Wrap key astrophysics terms, constants, or equations in double brackets like [[Event Horizon]] or [[300,000 km/s]] for yellow highlighter sweeps. Leave "" on observatory lounge / deep space dialogue clips.
+- "sketch_prompt": ONLY populate when mode is "whiteboard_sketch" (leave "" for all other modes). Write a concise, clear image-generation prompt describing a minimalist black-ink physics/astrophysics textbook line-art diagram on a pure white (#FFFFFF) background with clean pointer arrows, orbital/vector lines, and short legible labels matching this clip's explanation.
+- "sfx": "" | "pop" | "whoosh" | "ding"
+- "camera": "auto_speaker_focus" | "none" | "slow_zoom_in" | "focus_speaker" | "zoom_to_board"
+- "move_action": "none" | "walk_to_board" | "step_forward" | "step_back" (use "walk_to_board" when Astro transitions to explain on "whiteboard_ref")
+- "board_reveal_delay": number in seconds (e.g., 1.5 if camera is "zoom_to_board", else 0)
+- "overlay_format": "green_screen"
+
+Return ONLY a valid JSON array."""
+
+EXCLUDED_MODEL_SUBSTRINGS = (
+    "embedding",
+    "imagen",
+    "veo",
+    "tts",
+    "audio",
+    "robotics",
+    "aqa",
+    "vision",
+    "image",
+    "lyria",
+    "deep-research",
+)
+
+_DIAGRAM_CUES = (
+    "diagram", "orbit", "black hole", "event horizon", "spacetime", "gravity",
+    "curvature", "supernova", "neutron star", "pulsar", "accretion", "singularity",
+    "galaxy", "redshift", "wavelength", "spectrum", "doppler", "fusion", "core",
+    "nebula", "quasar", "wormhole", "eclipse", "parallax", "telescope", "lensing",
+    "relativity", "quantum", "photon", "electron", "magnetic field", "solar wind",
+    "exoplanet", "lagrange", "trajectory", "flowchart", "mechanism", "cross-section",
+    "vector", "diagram", "cycle", "evolution",
+)
+
+_HIGHLIGHT_FACT_CUES = (
+    "light-year", "light year", "billion", "million", "kelvin", "celsius",
+    "km/s", "speed of light", "nasa", "jwst", "hubble", "einstein", "hawking",
+    "mass", "density", "gravity", "percent", "parsec", "au", "solar mass",
+    "discovered", "observed", "equation", "radius",
+)
+
+
+def _coerce_str(val: object, default: str = "") -> str:
+    """Safely coerce None or non-string values to str."""
+    if val is None:
+        return default
+    return str(val)
+
+
+def _coerce_float(val: object, default: float = 0.0) -> float:
+    """Safely coerce None or non-numeric values to float."""
+    if val is None or val == "":
+        return default
+    try:
+        return float(val)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+
+
+def strip_stage_directions(text: str | None) -> str:
+    """Remove any parenthetical (...) or bracketed [...] stage directions from spoken text."""
+    safe_text = _coerce_str(text, "")
+    cleaned = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]\s*", " ", safe_text)
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
+
+def _wants_whiteboard_sketch(instructions: str) -> bool:
+    low = (instructions or "").lower()
+    return any(
+        tok in low
+        for tok in (
+            "whiteboard_sketch",
+            "whiteboard sketch",
+            "hand-drawn sketch",
+            "hand drawn sketch",
+            "sketch animation",
+            "sketch mode",
+            "diagram",
+        )
+    )
+
+
+def _wants_all_clips_sketch(instructions: str, clip_count: int) -> bool:
+    """Only force ALL clips to whiteboard_sketch if it's a single clip or explicitly requested."""
+    if not _wants_whiteboard_sketch(instructions):
+        return False
+    if clip_count <= 1:
+        return True
+    low = (instructions or "").lower()
+    return any(
+        tok in low
+        for tok in ("all clips", "every clip", "1 single clip", "single clip", "entire script as 1")
+    )
+
+
+def _default_sketch_prompt(text: str, whiteboard_text: str = "") -> str:
+    clean_wb = re.sub(r"\[\[([^\]]+)\]\]", r"\1", (whiteboard_text or "")).strip()
+    topic = clean_wb or (text or "astrophysics mechanism diagram").strip()[:160]
+    return (
+        f"Minimalist black-ink astrophysics and physics textbook line-art diagram explaining {topic}, "
+        "on a pure solid white (#FFFFFF) background, 16:9 horizontal layout, crisp clean vector strokes, "
+        "clear orbital/vector arrows and short uppercase English labels, zero gray background shading, zero gradients."
+    )
+
+
+def _extract_highlight_board_text(text: str) -> str:
+    """Extract a clean short title + [[highlighted]] key phrase from a spoken Astro line."""
+    clean = strip_stage_directions(text)
+    if not clean:
+        return "[[COSMIC FACT]]"
+    # Pick capitalized medical/notable phrases or numbers first
+    terms = re.findall(r"\b(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}|\d+(?:\.\d+)?%?)\b", clean)
+    stop = {"The", "This", "That", "When", "Into", "From", "Instead", "Normally", "Every", "After", "First", "Second", "Third", "Once", "Within", "Imagine", "One", "Think"}
+    picked = [t for t in terms if t not in stop][:2]
+    words = clean.split()
+    snippet = " ".join(words[:10]).rstrip(".,;:")
+    if picked:
+        hl = " • ".join(f"[[{p}]]" for p in picked)
+        return f"{hl}\n- {snippet}"
+    return f"[[KEY POINT]]\n- {snippet}"
+
+
+def _normalize_clips(clips: list[dict], force_all_sketch: bool = False) -> list[dict]:
+    valid_modes = {"two_shot", "whiteboard_ref", "whiteboard_sketch", "solo_focus", "floating_overlay"}
+    valid_bgs = {"observatory_lounge", "astro_whiteboard", "star_map_board", "physics_chalkboard", "deep_space_stage"}
+    bg_aliases = {
+        "vanilla_tea_room": "observatory_lounge",
+        "cozy_tea_room": "observatory_lounge",
+        "vanilla_whiteboard": "astro_whiteboard",
+        "whiteboard_studio": "astro_whiteboard",
+        "cork_evidence_board": "star_map_board",
+        "doctor_office": "star_map_board",
+        "slate_gray_board": "physics_chalkboard",
+        "vanilla_minimal_stage": "deep_space_stage",
+        "dramatic_stage": "deep_space_stage",
+    }
+    normalized = []
+    for c in clips:
+        if not isinstance(c, dict):
+            continue
+        mode = _coerce_str(c.get("mode"), "two_shot").strip().lower() or "two_shot"
+        if mode in ("sketch", "whiteboard sketch", "hand_drawn_sketch", "hand-drawn sketch"):
+            mode = "whiteboard_sketch"
+        elif mode == "whiteboard_reference":
+            mode = "whiteboard_sketch" if force_all_sketch else "whiteboard_ref"
+        if mode not in valid_modes:
+            mode = "whiteboard_sketch" if force_all_sketch else "two_shot"
+        if force_all_sketch:
+            mode = "whiteboard_sketch"
+
+        raw_bg = _coerce_str(c.get("background"), "").strip()
+        bg = bg_aliases.get(raw_bg, raw_bg)
+        if bg not in valid_bgs:
+            if mode in ("whiteboard_ref", "whiteboard_sketch"):
+                bg = "astro_whiteboard"
+            elif mode == "solo_focus":
+                bg = "deep_space_stage"
+            else:
+                bg = "observatory_lounge"
+        elif mode == "whiteboard_sketch":
+            bg = "astro_whiteboard"
+
+        speaker_raw = _coerce_str(c.get("speaker"), "doc").strip().lower()
+        clean_text = strip_stage_directions(_coerce_str(c.get("text"), ""))
+        wb_text = _coerce_str(c.get("whiteboard_text"), "").strip()
+        if mode in ("whiteboard_ref", "whiteboard_sketch") and not wb_text:
+            wb_text = _extract_highlight_board_text(clean_text)
+
+        sketch_prompt = _coerce_str(c.get("sketch_prompt"), "").strip()
+        if mode == "whiteboard_sketch" and not sketch_prompt:
+            sketch_prompt = _default_sketch_prompt(clean_text, wb_text)
+        elif mode != "whiteboard_sketch":
+            sketch_prompt = ""
+
+        normalized.append(
+            {
+                "mode": mode,
+                "background": bg,
+                "speaker": "friend" if speaker_raw == "friend" else "doc",
+                "text": clean_text,
+                "doc_emotion": _coerce_str(c.get("doc_emotion"), "neutral").strip() or "neutral",
+                "friend_emotion": _coerce_str(c.get("friend_emotion"), "neutral").strip() or "neutral",
+                "doc_arm": _coerce_str(c.get("doc_arm"), "explain_open").strip() or "explain_open",
+                "friend_arm": _coerce_str(c.get("friend_arm"), "hip").strip() or "hip",
+                "whiteboard_text": wb_text,
+                "whiteboard_image": _coerce_str(c.get("whiteboard_image"), "").strip(),
+                "sketch_video": _coerce_str(c.get("sketch_video"), "").strip(),
+                "sketch_prompt": sketch_prompt,
+                "board_reveal_delay": _coerce_float(c.get("board_reveal_delay"), 0.0),
+                "sfx": _coerce_str(c.get("sfx"), "").strip(),
+                "camera": _coerce_str(c.get("camera"), "auto_speaker_focus").strip() or "auto_speaker_focus",
+                "move_action": _coerce_str(c.get("move_action"), "none").strip() or "none",
+                "sketch_style": _coerce_str(c.get("sketch_style"), "diagram").strip() or "diagram",
+                "show_hand": bool(True if c.get("show_hand") is None else c.get("show_hand")),
+                "reveal_color": bool(True if c.get("reveal_color") is None else c.get("reveal_color")),
+                "overlay_format": _coerce_str(c.get("overlay_format"), "green_screen").strip() or "green_screen",
+            }
+        )
+    return normalized
+
+
+def _rank_model(name: str) -> tuple:
+    """Rank fast, high-quota flash-lite and flash models highest."""
+    lower = name.lower()
+    is_flash = "flash" in lower
+    is_lite = "lite" in lower
+    is_preview_or_exp = ("preview" in lower) or ("exp" in lower)
+
+    m = re.search(r"gemini-(\d+(?:\.\d+)?)", lower)
+    version = float(m.group(1)) if m else 0.0
+
+    # Prefer stable 2.5+ flash-lite first (highest free quota & fastest JSON), then flash
+    is_25_plus_lite = is_flash and is_lite and version >= 2.5 and not is_preview_or_exp
+    is_25_plus_flash = is_flash and not is_lite and version >= 2.5 and not is_preview_or_exp
+
+    return (
+        1 if is_25_plus_lite else 0,
+        1 if is_25_plus_flash else 0,
+        1 if is_flash else 0,
+        version,
+        0 if is_preview_or_exp else 1,
+        name,
+    )
+
+
+def get_available_gemini_models(base_dir: Path | None = None) -> list[str]:
+    """
+    Query Gemini models.list(), filter for generateContent models (excluding
+    embedding, imagen, veo, tts, audio, robotics, etc.), and rank fast flash models first.
+    """
+    base = base_dir or Path(__file__).resolve().parent
+    pool = get_key_pool(base)
+    if not pool.has_keys():
+        return []
+
+    url = "https://generativelanguage.googleapis.com/v1beta/models"
+    try:
+        def _list(api_key: str) -> list[dict]:
+            resp = requests.get(url, params={"key": api_key, "pageSize": 100}, timeout=MODELS_LIST_TIMEOUT)
+            if not resp.ok:
+                raise RuntimeError(f"models.list failed ({resp.status_code})")
+            return resp.json().get("models", [])
+        raw_models = pool.execute_with_failover(_list)
+    except Exception:
+        return []
+
+    models: list[str] = []
+    for item in raw_models:
+        if not isinstance(item, dict):
+            continue
+        methods = item.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+        raw_name = _coerce_str(item.get("name"), "")
+        short_name = raw_name.replace("models/", "").strip()
+        lower = short_name.lower()
+        if not lower.startswith("gemini"):
+            continue
+        if any(bad in lower for bad in EXCLUDED_MODEL_SUBSTRINGS):
+            continue
+        models.append(short_name)
+
+    models.sort(key=_rank_model, reverse=True)
+    return models
+
+
+class _EmptyResponseError(RuntimeError):
+    """Raised when Gemini returns an empty response (e.g., safety/token stop or missing text)."""
+
+
+def _call_gemini(prompt: str, api_key: str, model: str) -> list[dict]:
+    """Call Gemini REST API with 75s timeout, JSON mode, and thinkingBudget=0 for fast output."""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    payload = {
+        "contents": [{"parts": [{"text": f"{SYSTEM_PROMPT}\n\n{prompt}"}]}],
+        "generationConfig": {
+            "temperature": 0.35,
+            "responseMimeType": "application/json",
+            "thinkingConfig": {"thinkingBudget": 0},
+        },
+    }
+    resp = requests.post(url, params={"key": api_key}, json=payload, timeout=HTTP_TIMEOUT_SECONDS)
+    if resp.status_code == 400 and "thinking" in (getattr(resp, "text", None) or "").lower():
+        payload["generationConfig"].pop("thinkingConfig", None)
+        resp = requests.post(url, params={"key": api_key}, json=payload, timeout=HTTP_TIMEOUT_SECONDS)
+    if not resp.ok:
+        try:
+            err_msg = _coerce_str(resp.json().get("error", {}).get("message"), (getattr(resp, "text", None) or "")[:300])
+        except Exception:
+            err_msg = (getattr(resp, "text", None) or "")[:300]
+        raise RuntimeError(f"Gemini API error ({resp.status_code}) on model '{model}': {err_msg}")
+
+    data = resp.json() or {}
+    candidates = data.get("candidates") or []
+    if not candidates:
+        block_reason = (data.get("promptFeedback") or {}).get("blockReason") or "NO_CANDIDATES"
+        raise _EmptyResponseError(f"Gemini model '{model}' returned no candidates (finish_reason={block_reason}).")
+
+    cand = candidates[0] if isinstance(candidates[0], dict) else {}
+    finish_reason = _coerce_str(cand.get("finishReason"), "UNKNOWN")
+    content = cand.get("content") or {}
+    parts = content.get("parts") or []
+    raw_text = "".join(_coerce_str(p.get("text"), "") for p in parts if isinstance(p, dict)).strip()
+    if not raw_text:
+        raw_text = (getattr(cand, "text", None) or _coerce_str(cand.get("text"), "")).strip()
+
+    if not raw_text:
+        raise _EmptyResponseError(
+            f"Gemini model '{model}' returned empty text (finish_reason={finish_reason})."
+        )
+
+    parsed = json.loads(raw_text)
+    if not isinstance(parsed, list) or len(parsed) == 0:
+        raise _EmptyResponseError(
+            f"Gemini model '{model}' returned an empty or non-array JSON response (finish_reason={finish_reason})."
+        )
+    return _normalize_clips(parsed, force_all_sketch=False)
+
+
+def _call_ollama(prompt: str, model: str = "llama3.2") -> list[dict]:
+    url = "http://localhost:11434/api/generate"
+    payload = {
+        "model": model,
+        "prompt": f"{SYSTEM_PROMPT}\n\n{prompt}",
+        "format": "json",
+        "stream": False,
+    }
+    resp = requests.post(url, json=payload, timeout=90)
+    resp.raise_for_status()
+    raw = _coerce_str(resp.json().get("response"), "").strip()
+    start, end = raw.find("["), raw.rfind("]")
+    if start == -1 or end == -1:
+        raise RuntimeError("Ollama did not return a JSON array.")
+    return _normalize_clips(json.loads(raw[start : end + 1]), force_all_sketch=False)
+
+
+def _offline_parse(raw_script: str | None, instructions: str | None = "") -> list[dict]:
+    """
+    Smart local rule-based splitter that produces a realistic mix of:
+      - two_shot (tea room banter)
+      - solo_focus (punchy Friend reactions / reveals)
+      - whiteboard_ref (key factual Doc lines with [[highlighted]] text)
+      - whiteboard_sketch (ONLY ~20% / up to 4-5 longest visual Doc explanations)
+    Only assigns whiteboard_sketch to all clips when it's a single clip or explicitly requested.
+    """
+    safe_script = _coerce_str(raw_script, "")
+    safe_inst = _coerce_str(instructions, "")
+    lines = [ln.strip() for ln in safe_script.strip().splitlines() if ln.strip()]
+    if not lines:
+        return []
+
+    parsed_lines: list[tuple[str, str]] = []
+    for idx, line in enumerate(lines):
+        speaker = "doc" if idx % 2 == 0 else "friend"
+        text = line
+        m = re.match(r"^(astro|prof|professor|physicist|doc|doctor|friend)\s*:\s*(.+)$", line, re.IGNORECASE)
+        if m:
+            speaker = "friend" if m.group(1).lower() == "friend" else "doc"
+            text = m.group(2).strip()
+        parsed_lines.append((speaker, strip_stage_directions(text)))
+
+    force_all = _wants_all_clips_sketch(safe_inst, len(parsed_lines))
+    prefer_sketch = _wants_whiteboard_sketch(safe_inst)
+
+    # Pick a balanced subset of Doc explanation lines for whiteboard_sketch
+    sketch_indices: set[int] = set()
+    if force_all:
+        sketch_indices = set(range(len(parsed_lines)))
+    elif prefer_sketch and len(parsed_lines) > 1:
+        target_sketches = min(5, max(1, round(len(parsed_lines) * 0.20)))
+        scored_doc: list[tuple[int, int]] = []
+        for idx, (spk, txt) in enumerate(parsed_lines):
+            if spk != "doc":
+                continue
+            low = txt.lower()
+            cue_hits = sum(1 for cue in _DIAGRAM_CUES if cue in low)
+            score = cue_hits * 40 + min(len(txt), 280)
+            scored_doc.append((score, idx))
+        scored_doc.sort(reverse=True)
+        for _score, idx in scored_doc:
+            if len(sketch_indices) >= target_sketches:
+                break
+            # Prefer spacing diagrams apart so we don't stack them back-to-back
+            if any(abs(idx - chosen) <= 1 for chosen in sketch_indices) and len(scored_doc) > target_sketches + 2:
+                continue
+            sketch_indices.add(idx)
+
+    clips: list[dict] = []
+    ref_count = 0
+    for idx, (speaker, text) in enumerate(parsed_lines):
+        low = text.lower()
+        if idx in sketch_indices:
+            mode = "whiteboard_sketch"
+            bg = "astro_whiteboard"
+            wb_text = _extract_highlight_board_text(text)
+            camera = "none"
+            move_action = "none"
+        elif speaker == "doc" and ref_count < 4 and (
+            idx == 0 or any(cue in low for cue in _HIGHLIGHT_FACT_CUES)
+        ) and idx not in sketch_indices:
+            mode = "whiteboard_ref"
+            bg = "physics_chalkboard" if ref_count % 2 == 1 else "astro_whiteboard"
+            wb_text = _extract_highlight_board_text(text)
+            camera = "zoom_to_board" if idx > 0 else "auto_speaker_focus"
+            move_action = "walk_to_board" if idx > 0 else "none"
+            ref_count += 1
+        elif speaker == "friend" and (idx % 3 == 1 or "?" in text or "!" in text) and len(text) < 170:
+            mode = "solo_focus"
+            bg = "deep_space_stage"
+            wb_text = ""
+            camera = "focus_speaker"
+            move_action = "none"
+        else:
+            mode = "two_shot"
+            bg = "observatory_lounge"
+            wb_text = ""
+            camera = "auto_speaker_focus"
+            move_action = "none"
+
+        clips.append(
+            {
+                "mode": mode,
+                "background": bg,
+                "speaker": speaker,
+                "text": text,
+                "doc_emotion": "neutral",
+                "friend_emotion": "skeptical" if speaker == "friend" else "neutral",
+                "doc_arm": "explain_open" if speaker == "doc" else "rest",
+                "friend_arm": "shrug" if speaker == "friend" else "hip",
+                "whiteboard_text": wb_text,
+                "whiteboard_image": "",
+                "sketch_video": "",
+                "sketch_prompt": _default_sketch_prompt(text, wb_text) if mode == "whiteboard_sketch" else "",
+                "board_reveal_delay": 1.0 if camera == "zoom_to_board" else 0.0,
+                "sfx": "pop" if mode in ("whiteboard_ref", "whiteboard_sketch") else "",
+                "camera": camera,
+                "move_action": move_action,
+                "sketch_style": "diagram",
+                "show_hand": True,
+                "reveal_color": True,
+                "overlay_format": "green_screen",
+            }
+        )
+    return _normalize_clips(clips, force_all_sketch=force_all)
+
+
+def _log_mode_summary_and_sketch_prompts(clips: list[dict], log) -> None:
+    counts: dict[str, int] = {}
+    for c in clips:
+        m = c.get("mode", "two_shot")
+        counts[m] = counts.get(m, 0) + 1
+    summary = ", ".join(f"{k}={v}" for k, v in counts.items())
+    log(f"[Director] Mode breakdown: {summary}")
+
+    sketch_clips = [(i + 1, c) for i, c in enumerate(clips) if c.get("mode") == "whiteboard_sketch"]
+    if sketch_clips:
+        log(f"[Director] === {len(sketch_clips)} Diagram Prompt(s) for Manual Board Media ===")
+        for num, c in sketch_clips:
+            prompt_txt = c.get("sketch_prompt") or _default_sketch_prompt(c.get("text", ""), c.get("whiteboard_text", ""))
+            log(f"[Sketch Prompt #{num:02d}] {prompt_txt}")
+
+
+def generate_clips(
+    raw_script: str | None,
+    instructions: str | None = "",
+    backend: str = "gemini",
+    base_dir: Path | None = None,
+    model_choice: str | None = "Auto (Latest Flash)",
+    log_cb=None,
+) -> tuple[list[dict], str]:
+    """
+    Generate structured clips from raw script + director instructions.
+    Dynamically discovers available Gemini models and auto-retries or falls back cleanly.
+    """
+    log = log_cb or print
+    base = base_dir or Path(__file__).resolve().parent
+    load_dotenv(base / ".env", override=True)
+
+    safe_script = _coerce_str(raw_script, "").strip()
+    safe_instructions = _coerce_str(instructions, "").strip()
+    safe_model_choice = _coerce_str(model_choice, "Auto (Latest Flash)").strip() or "Auto (Latest Flash)"
+    safe_backend = _coerce_str(backend, "gemini").strip().lower() or "gemini"
+
+    prompt = (
+        f"RAW SCRIPT:\n{safe_script}\n\n"
+        f"DIRECTOR INSTRUCTIONS:\n{safe_instructions or 'Create a lively, well-paced astrophysics & astronomy explainer with varied modes.'}"
+    )
+
+    line_count = len([ln for ln in safe_script.splitlines() if ln.strip()])
+    force_all = _wants_all_clips_sketch(safe_instructions, line_count)
+
+    if safe_backend == "offline":
+        clips = _offline_parse(safe_script, safe_instructions)
+        _log_mode_summary_and_sketch_prompts(clips, log)
+        return clips, f"Offline Parser: created {len(clips)} clips."
+
+    if safe_backend == "ollama":
+        try:
+            clips = _call_ollama(prompt)
+            if force_all:
+                clips = _normalize_clips(clips, force_all_sketch=True)
+            _log_mode_summary_and_sketch_prompts(clips, log)
+            return clips, f"AI Director (Ollama): generated {len(clips)} clips."
+        except Exception as exc:
+            raise RuntimeError(f"Ollama failed: {exc}") from exc
+
+    pool = get_key_pool(base)
+    if not pool.has_keys():
+        log("[Director] Warning: No Gemini API keys configured; falling back to local rule-based splitter.")
+        clips = _offline_parse(safe_script, safe_instructions)
+        _log_mode_summary_and_sketch_prompts(clips, log)
+        return clips, f"Rule-Based Fallback (No API Key): created {len(clips)} clips."
+
+    available = get_available_gemini_models(base)
+    env_model = _coerce_str(os.environ.get("GEMINI_MODEL"), "").strip()
+
+    if safe_model_choice != "Auto (Latest Flash)":
+        primary_model = safe_model_choice
+    elif env_model:
+        primary_model = env_model
+    elif available:
+        primary_model = available[0]
+    else:
+        log("[Director] Warning: Could not discover Gemini models; falling back to local rule-based splitter.")
+        clips = _offline_parse(safe_script, safe_instructions)
+        _log_mode_summary_and_sketch_prompts(clips, log)
+        return clips, f"Rule-Based Fallback (Model Discovery Failed): created {len(clips)} clips."
+
+    candidates = [primary_model] + [m for m in available if m != primary_model][:3]
+    last_err: Exception | None = None
+    for idx, model_name in enumerate(candidates):
+        try:
+            clips = pool.execute_with_failover(lambda k, m=model_name: _call_gemini(prompt, k, model=m))
+            if force_all:
+                clips = _normalize_clips(clips, force_all_sketch=True)
+            log(f"[Director] Used Gemini model: {model_name}")
+            _log_mode_summary_and_sketch_prompts(clips, log)
+            return clips, f"AI Director ({model_name}): generated {len(clips)} clips."
+        except _EmptyResponseError as empty_err:
+            last_err = empty_err
+            log(f"[Director] Warning: {empty_err}")
+            if idx < len(candidates) - 1:
+                log("[Director] Retrying with next model...")
+                continue
+        except Exception as err:
+            last_err = err
+            err_lower = str(err).lower()
+            is_retryable = isinstance(err, (TimeoutError, requests.exceptions.Timeout)) or any(
+                k in err_lower
+                for k in (
+                    "404", "not found", "deprecated", "no longer available",
+                    "503", "high demand", "429", "quota", "resource_exhausted",
+                    "timed out", "timeout",
+                )
+            )
+            if is_retryable and idx < len(candidates) - 1:
+                log(f"[Director] Warning: Model '{model_name}' failed ({str(err)[:140]}); trying next model...")
+                continue
+            log(f"[Director] Warning: Gemini failed ({str(err)[:160]}); falling back to local rule-based splitter.")
+            break
+
+    log("[Director] Running local rule-based script splitter fallback.")
+    clips = _offline_parse(safe_script, safe_instructions)
+    _log_mode_summary_and_sketch_prompts(clips, log)
+    reason = str(last_err) if last_err else "Gemini unavailable"
+    return clips, f"Rule-Based Fallback ({reason}): created {len(clips)} clips."

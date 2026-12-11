@@ -1,0 +1,301 @@
+"""
+Studio Voice & Audio Mastering Engine (engine/voice.py) for AstroLab Studio.
+Supports 3 TTS backends + automatic SHA-256 caching + Custom Audio override + FFmpeg podcast mastering:
+  1. kokoro     : Offline high-realism CPU TTS via kokoro-onnx (selectable per-character voices)
+  2. gemini_tts : Expressive acting TTS via Gemini 2.5 Flash Preview TTS (Charon / Puck)
+  3. edge_tts   : Natural fallback (en-US-AndrewMultilingualNeural / en-US-BrianMultilingualNeural)
+"""
+import asyncio
+import base64
+import hashlib
+import json
+import re
+import subprocess
+import wave
+from pathlib import Path
+
+import edge_tts
+import imageio_ffmpeg
+import requests
+
+from engine.gemini_keys import get_key_pool
+from engine.proc_utils import silent_popen_kwargs
+
+KOKORO_MODEL_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx"
+KOKORO_VOICES_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin"
+
+GEMINI_VOICES = {
+    "doc": "Charon",
+    "friend": "Puck",
+}
+
+# New default Kokoro voices (replacing old am_michael / am_adam)
+KOKORO_VOICES = {
+    "doc": "bm_george",
+    "friend": "am_puck",
+}
+
+# Curated Kokoro v1.0 English voice catalog for GUI dropdowns
+KOKORO_VOICE_OPTIONS = [
+    "bm_george (UK Male - Warm Astro)",
+    "am_onyx (US Male - Deep Calm)",
+    "am_puck (US Male - Lively Friend)",
+    "am_echo (US Male - Crisp Youthful)",
+    "bm_fable (UK Male - Expressive)",
+    "bm_daniel (UK Male - Clear Narrator)",
+    "bm_lewis (UK Male - Smooth)",
+    "am_fenrir (US Male - Bold)",
+    "am_eric (US Male - Steady)",
+    "am_liam (US Male - Casual)",
+    "am_michael (US Male - Classic)",
+    "am_adam (US Male - Classic)",
+    "af_heart (US Female - Warm)",
+    "af_bella (US Female - Expressive)",
+    "af_nova (US Female - Clear)",
+    "bf_emma (UK Female - Clear)",
+]
+
+EDGE_VOICES = {
+    "doc": {"voice": "en-US-AndrewMultilingualNeural", "rate": "+0%", "pitch": "+0Hz"},
+    "friend": {"voice": "en-US-BrianMultilingualNeural", "rate": "+4%", "pitch": "+0Hz"},
+}
+
+EMOTION_ACTING_PROMPTS = {
+    "neutral": "in a natural, warm, conversational documentary tone",
+    "playful": "in a playful, amused, lighthearted tone",
+    "sarcastic": "in a dry, sarcastic, slightly amused tone",
+    "angry": "in a frustrated, emphatic, slightly angry tone",
+    "shocked": "in a shocked, incredulous, surprised tone",
+    "laughing": "in a cheerful, chuckling, warmly amused tone",
+    "facepalm": "in an exasperated, mildly exhausted tone",
+    "skeptical": "in a skeptical, questioning, curious tone",
+    "confused": "in a puzzled, confused, questioning tone",
+}
+
+MASTERING_FILTER = (
+    "highpass=f=75,"
+    "equalizer=f=150:t=q:w=1.2:g=2,"
+    "equalizer=f=3200:t=q:w=1.2:g=2,"
+    "acompressor=threshold=-18dB:ratio=2.5:attack=15:release=120,"
+    "loudnorm=I=-16:TP=-1.5:LRA=11"
+)
+
+_KOKORO_INSTANCE = None
+
+
+def parse_kokoro_voice_id(label_or_id: str, fallback: str = "bm_george") -> str:
+    """Extract clean Kokoro voice ID (e.g. 'bm_george') from dropdown label."""
+    raw = (label_or_id or "").strip()
+    if not raw:
+        return fallback
+    return raw.split()[0].strip()
+
+
+def strip_stage_directions(text: str) -> str:
+    cleaned = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]\s*", " ", text)
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
+
+def master_audio_ffmpeg(input_path: Path, output_wav: Path) -> Path:
+    """Apply studio podcast FFmpeg mastering chain and output clean 44.1kHz WAV."""
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    cmd = [
+        ffmpeg_exe, "-y",
+        "-i", str(input_path),
+        "-af", MASTERING_FILTER,
+        "-ar", "44100",
+        "-ac", "1",
+        str(output_wav),
+    ]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
+    return output_wav
+
+
+def _ensure_kokoro(base_dir: Path):
+    """Load kokoro-v1.0.int8.onnx and voices-v1.0.bin from tools/kokoro/ (auto-downloads if missing)."""
+    global _KOKORO_INSTANCE
+    if _KOKORO_INSTANCE is not None:
+        return _KOKORO_INSTANCE
+
+    from kokoro_onnx import Kokoro
+
+    kokoro_dir = base_dir / "tools" / "kokoro"
+    kokoro_dir.mkdir(parents=True, exist_ok=True)
+    model_path = kokoro_dir / "kokoro-v1.0.int8.onnx"
+    voices_path = kokoro_dir / "voices-v1.0.bin"
+
+    for url, dest in ((KOKORO_MODEL_URL, model_path), (KOKORO_VOICES_URL, voices_path)):
+        if not dest.exists() or dest.stat().st_size < 10000:
+            print(f"[Voice/Kokoro] Downloading {dest.name} into tools/kokoro/...")
+            tmp_dest = dest.with_suffix(dest.suffix + ".part")
+            with requests.get(url, stream=True, timeout=60) as r:
+                r.raise_for_status()
+                with open(tmp_dest, "wb") as f:
+                    for chunk in r.iter_content(chunk_size=262144):
+                        f.write(chunk)
+            tmp_dest.replace(dest)
+
+    _KOKORO_INSTANCE = Kokoro(str(model_path), str(voices_path))
+    return _KOKORO_INSTANCE
+
+
+def load_channel_profile(base_dir: Path) -> dict:
+    """Load locked channel voice profile from channel_profile.json."""
+    profile_path = base_dir / "channel_profile.json"
+    if profile_path.exists():
+        try:
+            data = json.loads(profile_path.read_text(encoding="utf-8"))
+            chars = data.get("characters", {})
+            for role in ("doc", "friend"):
+                if role in chars and chars[role].get("voice"):
+                    GEMINI_VOICES[role] = chars[role]["voice"]
+            return data
+        except Exception:
+            pass
+    return {"characters": {"doc": {"voice": GEMINI_VOICES["doc"]}, "friend": {"voice": GEMINI_VOICES["friend"]}}}
+
+
+def _synth_gemini_tts(text: str, speaker: str, emotion: str, out_raw_wav: Path, base_dir: Path) -> Path:
+    profile = load_channel_profile(base_dir)
+    tts_model = profile.get("tts_model", "gemini-2.5-flash-preview-tts")
+    voice_name = GEMINI_VOICES.get(speaker, "Charon")
+    style = EMOTION_ACTING_PROMPTS.get(emotion, EMOTION_ACTING_PROMPTS["neutral"])
+    styled_prompt = f"Say the following {style}: {text}"
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{tts_model}:generateContent"
+    payload = {
+        "contents": [{"parts": [{"text": styled_prompt}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": voice_name}
+                }
+            },
+        },
+    }
+
+    def _call(api_key: str) -> bytes:
+        resp = requests.post(url, params={"key": api_key}, json=payload, timeout=60)
+        if not resp.ok:
+            raise RuntimeError(f"Gemini TTS error ({resp.status_code}): {resp.text[:250]}")
+        parts = resp.json()["candidates"][0]["content"]["parts"]
+        inline = next((p["inlineData"] for p in parts if "inlineData" in p), None)
+        if not inline:
+            raise RuntimeError("Gemini TTS returned no audio data.")
+        return base64.b64decode(inline["data"])
+
+    pool = get_key_pool(base_dir)
+    pcm_bytes = pool.execute_with_failover(_call)
+    with wave.open(str(out_raw_wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        wf.writeframes(pcm_bytes)
+    return out_raw_wav
+
+
+def _synth_kokoro(
+    text: str,
+    speaker: str,
+    out_raw_wav: Path,
+    base_dir: Path,
+    voice_override: str | None = None,
+) -> Path:
+    import soundfile as sf
+
+    kokoro = _ensure_kokoro(base_dir)
+    voice_name = parse_kokoro_voice_id(voice_override or "", fallback=KOKORO_VOICES.get(speaker, "bm_george"))
+    lang = "en-gb" if voice_name.startswith(("bm_", "bf_")) else "en-us"
+    speed = 1.04 if speaker == "friend" else 0.98
+    samples, sample_rate = kokoro.create(text, voice=voice_name, speed=speed, lang=lang)
+    sf.write(str(out_raw_wav), samples, sample_rate)
+    return out_raw_wav
+
+
+async def _synth_edge_async(text: str, speaker: str, out_mp3: Path) -> Path:
+    cfg = EDGE_VOICES.get(speaker, EDGE_VOICES["doc"])
+    comm = edge_tts.Communicate(text=text, voice=cfg["voice"], rate=cfg["rate"], pitch=cfg["pitch"])
+    await comm.save(str(out_mp3))
+    return out_mp3
+
+
+def preview_kokoro_voice(voice_label: str, speaker: str, base_dir: Path) -> Path:
+    """Generate a short cached mastered sample WAV so the user can audition Kokoro voices in-app."""
+    voice_id = parse_kokoro_voice_id(voice_label, fallback=KOKORO_VOICES.get(speaker, "bm_george"))
+    sample = (
+        "Near a black hole's event horizon, gravity warps spacetime so strongly that time itself slows to a crawl."
+        if speaker == "doc"
+        else "Wait a minute, are you telling me a single teaspoon of a neutron star weighs billions of tons?"
+    )
+    return synthesize_voice(
+        text=sample,
+        speaker=speaker,
+        emotion="neutral",
+        engine="kokoro",
+        base_dir=base_dir,
+        voice_override=voice_id,
+    )
+
+
+def synthesize_voice(
+    text: str,
+    speaker: str,
+    emotion: str,
+    engine: str,
+    base_dir: Path,
+    custom_audio: str | None = None,
+    voice_override: str | None = None,
+) -> Path:
+    """
+    Generate (or fetch from cache) a studio-mastered WAV for a clip.
+    - If custom_audio is provided and exists, skips TTS and returns a mastered copy.
+    - Otherwise caches by SHA-256(engine, speaker, voice_name, emotion, clean_text) in cache/voice/.
+    """
+    cache_dir = base_dir / "cache" / "voice"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Custom Audio Override per Clip
+    if custom_audio and Path(custom_audio).exists():
+        src = Path(custom_audio)
+        h = hashlib.sha256(f"custom|{src.resolve()}|{src.stat().st_mtime}".encode()).hexdigest()[:16]
+        mastered = cache_dir / f"custom_{h}.wav"
+        if not mastered.exists():
+            master_audio_ffmpeg(src, mastered)
+            print(f"[Voice] Using custom audio: {src.name}")
+        return mastered
+
+    load_channel_profile(base_dir)
+    clean_text = strip_stage_directions(text) or "..."
+    if engine == "gemini_tts":
+        voice_name = (voice_override or GEMINI_VOICES.get(speaker, "Charon")).strip()
+    elif engine == "kokoro":
+        voice_name = parse_kokoro_voice_id(voice_override or "", fallback=KOKORO_VOICES.get(speaker, "bm_george"))
+    else:
+        voice_name = EDGE_VOICES.get(speaker, EDGE_VOICES["doc"])["voice"]
+
+    mode_tag = "final" if engine == "gemini_tts" else f"draft_{engine}"
+    cache_key = hashlib.sha256(f"{speaker}|{voice_name}|{emotion}|{clean_text}|{mode_tag}".encode("utf-8")).hexdigest()[:16]
+    cached_wav = cache_dir / f"{mode_tag}_{speaker}_{voice_name}_{cache_key}.wav"
+    if cached_wav.exists() and cached_wav.stat().st_size > 1000:
+        print(f"[Voice] Cache hit ({engine}/{speaker}/{voice_name}): {cached_wav.name}")
+        return cached_wav
+
+    raw_tmp = cache_dir / f"raw_{cache_key}.wav"
+    try:
+        if engine == "gemini_tts":
+            _synth_gemini_tts(clean_text, speaker, emotion, raw_tmp, base_dir)
+            print(f"[Voice] Generated via gemini_tts ({voice_name}, emotion={emotion})")
+        elif engine == "kokoro":
+            _synth_kokoro(clean_text, speaker, raw_tmp, base_dir, voice_override=voice_name)
+            print(f"[Voice] Generated via kokoro ({voice_name})")
+        else:
+            raw_mp3 = cache_dir / f"raw_{cache_key}.mp3"
+            asyncio.run(_synth_edge_async(clean_text, speaker, raw_mp3))
+            raw_tmp = raw_mp3
+            print(f"[Voice] Generated via edge_tts ({voice_name})")
+
+        master_audio_ffmpeg(raw_tmp, cached_wav)
+        return cached_wav
+    finally:
+        raw_tmp.unlink(missing_ok=True)

@@ -1,0 +1,30 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# Python virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Generated media, caches & temporary outputs
+output/
+cache/
+temp_audio/
+test_output.mp4
+rig_check.png
+
+# Large third-party binaries & model weights (>25-160MB, exceed GitHub limits)
+tools/ImageToSketch-Animation/*.exe
+tools/kokoro/*.onnx
+tools/kokoro/*.bin
+tools/rhubarb/
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

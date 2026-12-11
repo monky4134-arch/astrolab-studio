@@ -1,0 +1,17 @@
+{
+  "channel_name": "AstroLab Studio",
+  "voice_engine": "gemini_tts",
+  "tts_model": "gemini-2.5-flash-preview-tts",
+  "characters": {
+    "doc": {
+      "display_name": "Astro",
+      "voice": "Charon",
+      "persona": "Calm, warm, knowledgeable astrophysicist with round glasses and a ringed-atom badge"
+    },
+    "friend": {
+      "display_name": "Friend",
+      "voice": "Puck",
+      "persona": "Curious, skeptical, energetic, humorous sidekick"
+    }
+  }
+}

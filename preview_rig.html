@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Med Video Agent — V5 SVG Puppet Rig Preview</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f6f6f6; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  .stage { display: flex; gap: 40px; background: #fff; border: 2px solid #222; border-radius: 12px; padding: 20px; }
+  svg { width: 420px; height: 420px; background: #fff; }
+  .controls { margin-top: 16px; display: flex; gap: 12px; flex-wrap: wrap; }
+  button { padding: 8px 14px; border: 2px solid #222; background: #fff; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  button:hover { background: #222; color: #fff; }
+</style>
+</head>
+<body>
+  <h2>V5 Continuous 2D SVG Puppet Rig</h2>
+  <div class="stage">
+    <svg viewBox="0 0 1000 1000">
+  <g id="doc_root">
+    <!-- #legs: planted firmly on the floor -->
+    <g id="doc_legs" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" fill="#111">
+      <path d="M 424 714 C 422 775 416 825 412 872" fill="none"/>
+      <ellipse cx="424" cy="884" rx="23" ry="11" transform="rotate(22 424 884)"/>
+      <path d="M 558 714 C 562 770 558 820 556 866" fill="none"/>
+      <ellipse cx="574" cy="870" rx="24" ry="10" transform="rotate(5 574 870)"/>
+    </g>
+
+    <!-- #arm_left (back/side arm) -->
+    <g id="doc_arm_left_g" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+      <path id="doc_arm_left" d="M 415 446 Q 362 535 346 648" fill="none"/>
+      <g id="doc_hand_left" transform="translate(346, 648)">
+        <ellipse cx="0" cy="14" rx="11" ry="18" fill="#111" stroke="none"/>
+        <ellipse cx="10" cy="6" rx="6" ry="10" fill="#111" stroke="none" transform="rotate(-25 10 6)"/>
+      </g>
+    </g>
+
+    <!-- #torso: continuous white-filled body + stethoscope -->
+    <g id="doc_torso">
+      <path d="M 420 436 C 392 522 375 645 385 692 C 425 724 550 724 592 692 C 605 640 585 515 562 436 Z"
+            fill="#FFFFFF" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Stethoscope -->
+      <g stroke="#111" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M 436 446 C 430 488 438 512 446 520"/>
+        <path d="M 446 520 C 414 536 418 596 442 612"/>
+        <path d="M 446 520 C 482 536 496 588 486 608"/>
+        <circle cx="445" cy="613" r="5" fill="#111"/>
+        <circle cx="484" cy="609" r="5" fill="#111"/>
+        <path d="M 552 442 C 562 480 564 510 558 532"/>
+        <circle cx="555" cy="548" r="21" fill="#FFFFFF" stroke="#111" stroke-width="10"/>
+        <path d="M 562 539 A 10 10 0 1 0 562 557" stroke-width="6"/>
+      </g>
+    </g>
+
+    <!-- #arm_right (default below head; moved above head for facepalm/hands_on_head) -->
+    <g id="doc_arm_right_g" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+      <path id="doc_arm_right" d="M 562 446 Q 618 575 702 526" fill="none"/>
+      <g id="doc_hand_right" transform="translate(702, 526)">
+        <ellipse cx="16" cy="2" rx="22" ry="11" fill="#111" stroke="none" transform="rotate(-6 16 2)"/>
+        <ellipse cx="6" cy="-10" rx="6" ry="11" fill="#111" stroke="none" transform="rotate(28 6 -10)"/>
+      </g>
+    </g>
+
+    <!-- #head_group: pivots smoothly at neck joint (490, 444) -->
+    <g id="doc_head_group" transform="rotate(0 490 444)">
+      <!-- #head_base -->
+      <g id="doc_head_base">
+        <ellipse cx="490" cy="288" rx="154" ry="160" fill="#FFFFFF" stroke="#111" stroke-width="13"/>
+        <!-- Neat side-parted hair -->
+        <g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M 336 276 C 325 220 342 172 392 176" stroke-width="12"/>
+          <path d="M 408 190 C 472 218 545 215 600 185" stroke-width="12"/>
+          <path d="M 600 185 C 626 202 634 222 632 238" stroke-width="11"/>
+          <path d="M 396 164 C 446 122 548 124 584 162 C 628 170 644 202 632 234" stroke-width="12"/>
+          <path d="M 435 168 Q 495 154 556 156" stroke-width="8"/>
+          <path d="M 442 192 Q 512 182 574 168" stroke-width="8"/>
+          <path d="M 352 252 Q 368 212 392 196" stroke-width="7"/>
+          <path d="M 362 272 Q 396 246 408 196" stroke-width="7"/>
+        </g>
+      </g>
+
+      <!-- #eyes -->
+      <g id="doc_eyes"></g>
+
+      <!-- #brows -->
+      <g id="doc_brows" fill="none" stroke="#111" stroke-width="9" stroke-linecap="round"></g>
+
+      <!-- Round glasses (over eyes) -->
+      <g id="doc_glasses" fill="none" stroke="#111" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="468" cy="300" r="52"/>
+        <circle cx="612" cy="293" r="48"/>
+        <path d="M 520 295 Q 542 282 564 291" stroke-width="11"/>
+        <path d="M 416 296 L 325 289 Q 312 293 315 314" stroke-width="11"/>
+        <path d="M 660 288 L 642 290" stroke-width="10"/>
+      </g>
+
+      <!-- #mouth: Rhubarb phoneme shapes -->
+      <g id="doc_mouth"></g>
+    </g>
+
+    <!-- Front arm overlay layer (used when arm goes over head, e.g. facepalm / hands_on_head) -->
+    <g id="doc_arm_front_overlay" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"></g>
+  </g>
+</svg>
+    <svg viewBox="0 0 1000 1000">
+  <g id="friend_root">
+    <!-- #legs: planted firmly on the floor -->
+    <g id="friend_legs" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" fill="#111">
+      <path d="M 428 724 C 428 785 430 842 432 896" fill="none"/>
+      <ellipse cx="416" cy="902" rx="25" ry="11" transform="rotate(-12 416 902)"/>
+      <path d="M 568 724 C 574 785 582 845 588 906" fill="none"/>
+      <ellipse cx="576" cy="914" rx="24" ry="11" transform="rotate(-24 576 914)"/>
+    </g>
+
+    <!-- #arm_left -->
+    <g id="friend_arm_left_g" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+      <path id="friend_arm_left" d="M 418 450 Q 374 535 362 654" fill="none"/>
+      <g id="friend_hand_left" transform="translate(362, 654)">
+        <ellipse cx="0" cy="14" rx="11" ry="18" fill="#111" stroke="none"/>
+      </g>
+    </g>
+
+    <!-- #torso: continuous white-filled body -->
+    <g id="friend_torso">
+      <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+            fill="#FFFFFF" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- #arm_right (default akimbo on hip) -->
+    <g id="friend_arm_right_g" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+      <path id="friend_arm_right" d="M 576 452 Q 674 535 612 624" fill="none"/>
+      <g id="friend_hand_right" transform="translate(612, 624)">
+        <ellipse cx="10" cy="8" rx="16" ry="11" fill="#111" stroke="none" transform="rotate(28 10 8)"/>
+      </g>
+    </g>
+
+    <!-- #head_group: pivots smoothly at neck joint (492, 454) -->
+    <g id="friend_head_group" transform="rotate(0 492 454)">
+      <!-- #head_base -->
+      <g id="friend_head_base">
+        <ellipse cx="492" cy="300" rx="162" ry="156" fill="#FFFFFF" stroke="#111" stroke-width="13"/>
+        <!-- Messy 3-tuft hair + right stray spikes -->
+        <g fill="none" stroke="#111" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M 448 180 C 370 164 352 130 436 146"/>
+          <path d="M 494 166 C 436 126 432 98 482 122 C 518 138 552 155 572 178"/>
+          <path d="M 588 134 L 596 184"/>
+          <path d="M 596 184 L 630 174"/>
+        </g>
+      </g>
+
+      <!-- #eyes -->
+      <g id="friend_eyes"></g>
+
+      <!-- #brows -->
+      <g id="friend_brows" fill="none" stroke="#111" stroke-width="10" stroke-linecap="round"></g>
+
+      <!-- #mouth: Rhubarb phoneme shapes -->
+      <g id="friend_mouth"></g>
+    </g>
+
+    <!-- Front arm overlay layer -->
+    <g id="friend_arm_front_overlay" stroke="#111" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"></g>
+  </g>
+</svg>
+  </div>
+  <div class="controls">
+    <button onclick="demo('neutral')">Neutral</button>
+    <button onclick="demo('shocked')">Shocked</button>
+    <button onclick="demo('laughing')">Laughing</button>
+    <button onclick="demo('facepalm')">Facepalm</button>
+    <button onclick="demo('explaining')">Explaining</button>
+  </div>
+<script>
+
+const DOC_ARM_POSES = {
+  rest:          { l: [415,446, 368,542, 348,648], r: [562,446, 608,545, 622,646], front: false },
+  explain_open:  { l: [415,446, 362,535, 346,648], r: [562,446, 618,575, 702,526], front: false },
+  point_up:      { l: [415,446, 368,542, 348,648], r: [562,446, 650,490, 672,360], front: false },
+  point_friend:  { l: [415,446, 368,542, 348,648], r: [562,446, 650,468, 745,442], front: false },
+  hip:           { l: [415,446, 315,540, 386,618], r: [562,446, 618,575, 702,526], front: false },
+  shrug:         { l: [415,446, 325,530, 275,470], r: [562,446, 655,530, 708,470], front: false },
+  hands_on_head: { l: [415,446, 290,380, 348,245], r: [562,446, 695,380, 636,245], front: true },
+  facepalm:      { l: [415,446, 368,542, 348,648], r: [562,446, 668,520, 538,258], front: true },
+  scratch_head:  { l: [415,446, 305,360, 365,210], r: [562,446, 608,545, 622,646], front: true },
+};
+
+const FRIEND_ARM_POSES = {
+  rest:          { l: [418,450, 374,540, 362,654], r: [576,452, 625,542, 635,650], front: false },
+  hip:           { l: [418,450, 374,535, 362,654], r: [576,452, 682,535, 612,624], front: false },
+  explain_open:  { l: [418,450, 348,555, 278,510], r: [576,452, 682,535, 612,624], front: false },
+  point_up:      { l: [418,450, 328,490, 308,365], r: [576,452, 682,535, 612,624], front: false },
+  point_friend:  { l: [418,450, 330,468, 240,445], r: [576,452, 682,535, 612,624], front: false },
+  shrug:         { l: [418,450, 325,535, 275,475], r: [576,452, 668,535, 718,475], front: false },
+  hands_on_head: { l: [418,450, 290,380, 342,250], r: [576,452, 700,380, 646,250], front: true },
+  facepalm:      { l: [418,450, 328,420, 448,288], r: [576,452, 682,535, 612,624], front: true },
+  scratch_head:  { l: [418,450, 374,540, 362,654], r: [576,452, 685,365, 620,215], front: true },
+};
+
+function renderEyesAndBrows(role, emotion, blinking) {
+  const isDoc = role === "doc";
+  const lx = isDoc ? 478 : 382, ly = isDoc ? 302 : 302;
+  const rx = isDoc ? 598 : 512, ry = isDoc ? 295 : 305;
+
+  let eyes = "";
+  let brows = "";
+
+  if (emotion === "laughing") {
+    eyes = `
+      <path d="M ${lx-18} ${ly+4} Q ${lx} ${ly-18} ${lx+18} ${ly+4}" fill="none" stroke="#111" stroke-width="10" stroke-linecap="round"/>
+      <path d="M ${rx-18} ${ry+4} Q ${rx} ${ry-18} ${rx+18} ${ry+4}" fill="none" stroke="#111" stroke-width="10" stroke-linecap="round"/>
+    `;
+    brows = `
+      <path d="M ${lx-20} ${ly-30} Q ${lx} ${ly-46} ${lx+20} ${ly-30}"/>
+      <path d="M ${rx-20} ${ry-30} Q ${rx} ${ry-46} ${rx+20} ${ry-30}"/>
+    `;
+  } else if (emotion === "shocked") {
+    eyes = `
+      <circle cx="${lx}" cy="${ly}" r="22" fill="#FFFFFF" stroke="#111" stroke-width="9"/>
+      <circle cx="${lx}" cy="${ly}" r="5" fill="#111"/>
+      <circle cx="${rx}" cy="${ry}" r="22" fill="#FFFFFF" stroke="#111" stroke-width="9"/>
+      <circle cx="${rx}" cy="${ry}" r="5" fill="#111"/>
+    `;
+    brows = `
+      <path d="M ${lx-24} ${ly-44} Q ${lx} ${ly-64} ${lx+24} ${ly-44}"/>
+      <path d="M ${rx-24} ${ry-44} Q ${rx} ${ry-64} ${rx+24} ${ry-44}"/>
+    `;
+  } else if (blinking || emotion === "facepalm") {
+    eyes = `
+      <path d="M ${lx-16} ${ly+2} Q ${lx} ${ly+8} ${lx+16} ${ly+2}" fill="none" stroke="#111" stroke-width="9" stroke-linecap="round"/>
+      <path d="M ${rx-16} ${ry+2} Q ${rx} ${ry+8} ${rx+16} ${ry+2}" fill="none" stroke="#111" stroke-width="9" stroke-linecap="round"/>
+    `;
+    if (emotion === "facepalm") {
+      brows = `<path d="M ${lx-18} ${ly-24} L ${lx+18} ${ly-18}"/><path d="M ${rx-18} ${ry-18} L ${rx+18} ${ry-24}"/>`;
+    }
+  } else if (emotion === "annoyed" || emotion === "tired") {
+    eyes = `
+      <ellipse cx="${lx}" cy="${ly+4}" rx="10" ry="12" fill="#111"/>
+      <rect x="${lx-18}" y="${ly-16}" width="36" height="16" fill="#FFFFFF"/>
+      <line x1="${lx-18}" y1="${ly}" x2="${lx+18}" y2="${ly}" stroke="#111" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="${rx}" cy="${ry+4}" rx="10" ry="12" fill="#111"/>
+      <rect x="${rx-18}" y="${ry-16}" width="36" height="16" fill="#FFFFFF"/>
+      <line x1="${rx-18}" y1="${ry}" x2="${rx+18}" y2="${ry}" stroke="#111" stroke-width="9" stroke-linecap="round"/>
+    `;
+    brows = `
+      <path d="M ${lx-20} ${ly-22} L ${lx+20} ${ly-16}"/>
+      <path d="M ${rx-20} ${ry-16} L ${rx+20} ${ry-22}"/>
+    `;
+  } else {
+    // neutral, skeptical, explaining
+    eyes = `
+      <ellipse cx="${lx}" cy="${ly}" rx="10" ry="16" fill="#111"/>
+      <ellipse cx="${rx}" cy="${ry}" rx="10" ry="16" fill="#111"/>
+    `;
+    if (emotion === "skeptical" || (!isDoc && emotion === "neutral")) {
+      brows = `
+        <path d="M ${lx-22} ${ly-46} Q ${lx+4} ${ly-68} ${lx+28} ${ly-48}"/>
+        <path d="M ${rx-24} ${ry-32} L ${rx+44} ${ry-36}"/>
+      `;
+    } else if (!isDoc) {
+      brows = `
+        <path d="M ${lx-20} ${ly-42} Q ${lx} ${ly-54} ${lx+20} ${ly-42}"/>
+        <path d="M ${rx-20} ${ry-42} Q ${rx} ${ly-54} ${rx+20} ${ry-42}"/>
+      `;
+    }
+  }
+  return { eyes, brows };
+}
+
+function renderMouth(role, shape, emotion) {
+  const isDoc = role === "doc";
+  const mx = isDoc ? 528 : 474;
+  const my = isDoc ? 378 : 376;
+  const happy = (emotion === "laughing");
+
+  if (shape === "closed") {
+    if (emotion === "shocked") {
+      return `<ellipse cx="${mx}" cy="${my+4}" rx="18" ry="22" fill="#222" stroke="#111" stroke-width="9"/>`;
+    }
+    if (happy) {
+      return `<path d="M ${mx-34} ${my-6} Q ${mx} ${my+26} ${mx+34} ${my-6}" fill="none" stroke="#111" stroke-width="11" stroke-linecap="round"/>`;
+    }
+    if (!isDoc) {
+      return `<path d="M ${mx-38} ${my+6} Q ${mx+10} ${my+12} ${mx+36} ${my-12}" fill="none" stroke="#111" stroke-width="11" stroke-linecap="round"/>
+              <path d="M ${mx+30} ${my-16} Q ${mx+40} ${my-12} ${mx+42} ${my-4}" fill="none" stroke="#111" stroke-width="9" stroke-linecap="round"/>`;
+    }
+    return `<path d="M ${mx-30} ${my-4} Q ${mx} ${my+16} ${mx+32} ${my-2}" fill="none" stroke="#111" stroke-width="11" stroke-linecap="round"/>`;
+  }
+  if (shape === "small_open") {
+    return `<rect x="${mx-22}" y="${my-10}" width="44" height="22" rx="11" fill="#222" stroke="#111" stroke-width="9"/>`;
+  }
+  if (shape === "wide_e") {
+    const h = happy ? 30 : 24;
+    return `<rect x="${mx-36}" y="${my-12}" width="72" height="${h}" rx="12" fill="#222" stroke="#111" stroke-width="9"/>
+            <rect x="${mx-26}" y="${my-7}" width="52" height="8" rx="3" fill="#FFFFFF"/>`;
+  }
+  if (shape === "wide_open") {
+    const ry = (emotion === "shocked") ? 28 : 24;
+    return `<ellipse cx="${mx}" cy="${my+4}" rx="28" ry="${ry}" fill="#222" stroke="#111" stroke-width="9"/>
+            <path d="M ${mx-16} ${my+ry-4} Q ${mx} ${my+6} ${mx+16} ${my+ry-4} Z" fill="#C47878"/>`;
+  }
+  if (shape === "round_o") {
+    return `<ellipse cx="${mx}" cy="${my+2}" rx="17" ry="20" fill="#222" stroke="#111" stroke-width="9"/>`;
+  }
+  if (shape === "fv") {
+    return `<rect x="${mx-26}" y="${my-10}" width="52" height="20" rx="9" fill="#FFFFFF" stroke="#111" stroke-width="9"/>
+            <line x1="${mx-22}" y1="${my+3}" x2="${mx+22}" y2="${my+3}" stroke="#111" stroke-width="7" stroke-linecap="round"/>`;
+  }
+  return "";
+}
+
+function setCharacterState(role, state) {
+  const { headAngle = 0, emotion = "neutral", mouth = "closed", blinking = false, lArm, rArm, frontArm = false } = state;
+  const pivotX = role === "doc" ? 490 : 492;
+  const pivotY = role === "doc" ? 444 : 454;
+
+  document.getElementById(`${role}_head_group`).setAttribute("transform", `rotate(${headAngle.toFixed(2)} ${pivotX} ${pivotY})`);
+
+  const eb = renderEyesAndBrows(role, emotion, blinking);
+  document.getElementById(`${role}_eyes`).innerHTML = eb.eyes;
+  document.getElementById(`${role}_brows`).innerHTML = eb.brows;
+  document.getElementById(`${role}_mouth`).innerHTML = renderMouth(role, mouth, emotion);
+
+  const lPath = `M ${lArm[0]} ${lArm[1]} Q ${lArm[2]} ${lArm[3]} ${lArm[4]} ${lArm[5]}`;
+  const rPath = `M ${rArm[0]} ${rArm[1]} Q ${rArm[2]} ${rArm[3]} ${rArm[4]} ${rArm[5]}`;
+
+  const overlay = document.getElementById(`${role}_arm_front_overlay`);
+  const lGroup = document.getElementById(`${role}_arm_left_g`);
+  const rGroup = document.getElementById(`${role}_arm_right_g`);
+
+  if (frontArm) {
+    lGroup.style.display = "none";
+    rGroup.style.display = "none";
+    const rHand = (emotion === "facepalm" && role === "doc")
+      ? `<ellipse cx="${rArm[4]}" cy="${rArm[5]}" rx="22" ry="15" transform="rotate(-18 ${rArm[4]} ${rArm[5]})" fill="#111" stroke="none"/>`
+      : `<circle cx="${rArm[4]}" cy="${rArm[5]}" r="14" fill="#111" stroke="none"/>`;
+    overlay.innerHTML = `
+      <path d="${lPath}" fill="none"/>
+      <circle cx="${lArm[4]}" cy="${lArm[5]}" r="14" fill="#111" stroke="none"/>
+      <path d="${rPath}" fill="none"/>
+      ${rHand}
+    `;
+  } else {
+    lGroup.style.display = "inline";
+    rGroup.style.display = "inline";
+    overlay.innerHTML = "";
+    document.getElementById(`${role}_arm_left`).setAttribute("d", lPath);
+    document.getElementById(`${role}_hand_left`).setAttribute("transform", `translate(${lArm[4].toFixed(1)}, ${lArm[5].toFixed(1)})`);
+    document.getElementById(`${role}_arm_right`).setAttribute("d", rPath);
+    document.getElementById(`${role}_hand_right`).setAttribute("transform", `translate(${rArm[4].toFixed(1)}, ${rArm[5].toFixed(1)})`);
+  }
+}
+
+function demo(mode) {
+  if (mode === 'neutral') {
+    setCharacterState('doc', { headAngle: 0, emotion: 'neutral', mouth: 'closed', lArm: DOC_ARM_POSES.explain_open.l, rArm: DOC_ARM_POSES.explain_open.r, frontArm: false });
+    setCharacterState('friend', { headAngle: 0, emotion: 'neutral', mouth: 'closed', lArm: FRIEND_ARM_POSES.hip.l, rArm: FRIEND_ARM_POSES.hip.r, frontArm: false });
+  } else if (mode === 'shocked') {
+    setCharacterState('doc', { headAngle: -3, emotion: 'shocked', mouth: 'wide_open', lArm: DOC_ARM_POSES.hands_on_head.l, rArm: DOC_ARM_POSES.hands_on_head.r, frontArm: true });
+    setCharacterState('friend', { headAngle: 3, emotion: 'shocked', mouth: 'wide_open', lArm: FRIEND_ARM_POSES.hands_on_head.l, rArm: FRIEND_ARM_POSES.hands_on_head.r, frontArm: true });
+  } else if (mode === 'laughing') {
+    setCharacterState('doc', { headAngle: 4, emotion: 'laughing', mouth: 'wide_e', lArm: DOC_ARM_POSES.shrug.l, rArm: DOC_ARM_POSES.shrug.r, frontArm: false });
+    setCharacterState('friend', { headAngle: -4, emotion: 'laughing', mouth: 'wide_open', lArm: FRIEND_ARM_POSES.point_friend.l, rArm: FRIEND_ARM_POSES.point_friend.r, frontArm: false });
+  } else if (mode === 'facepalm') {
+    setCharacterState('doc', { headAngle: -6, emotion: 'facepalm', mouth: 'small_open', lArm: DOC_ARM_POSES.facepalm.l, rArm: DOC_ARM_POSES.facepalm.r, frontArm: true });
+    setCharacterState('friend', { headAngle: 5, emotion: 'facepalm', mouth: 'closed', lArm: FRIEND_ARM_POSES.facepalm.l, rArm: FRIEND_ARM_POSES.facepalm.r, frontArm: true });
+  } else if (mode === 'explaining') {
+    setCharacterState('doc', { headAngle: 3, emotion: 'neutral', mouth: 'round_o', lArm: DOC_ARM_POSES.point_up.l, rArm: DOC_ARM_POSES.point_up.r, frontArm: false });
+    setCharacterState('friend', { headAngle: -2, emotion: 'skeptical', mouth: 'closed', lArm: FRIEND_ARM_POSES.hip.l, rArm: FRIEND_ARM_POSES.hip.r, frontArm: false });
+  }
+}
+demo('neutral');
+</script>
+</body>
+</html>

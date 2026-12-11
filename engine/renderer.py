@@ -1,0 +1,720 @@
+import asyncio
+import math
+import random
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Callable
+
+import edge_tts
+import imageio_ffmpeg
+import numpy as np
+from moviepy.editor import AudioFileClip, CompositeAudioClip
+from playwright.sync_api import sync_playwright
+
+from engine.lipsync import analyze_phonemes, get_mouth_shape_at, smooth_phoneme_cues
+from engine.proc_utils import install_silent_subprocess_patch, silent_popen_kwargs
+from engine.sketch_animator import render_whiteboard_sketch
+from engine.svg_puppet import build_stage_html
+from engine.voice import synthesize_voice
+from tools.gen_sfx import generate_default_sfx
+
+install_silent_subprocess_patch()
+
+WIDTH, HEIGHT = 1920, 1080
+FPS = 30
+SAMPLE_RATE = 22050
+
+VOICE_CONFIG = {
+    "doc": {"voice": "en-US-AndrewNeural", "rate": "+0%", "pitch": "+0Hz"},
+    "friend": {"voice": "en-US-GuyNeural", "rate": "+8%", "pitch": "+4Hz"},
+}
+
+AUDIO_EXTENSIONS = (".mp3", ".wav", ".ogg", ".m4a")
+VIDEO_EXTENSIONS = (".mp4", ".mov", ".webm", ".mkv")
+
+DOC_ARM_POSES = {
+    "rest":            ([415, 446, 368, 542, 348, 648], [562, 446, 608, 545, 622, 646], "relaxed", "relaxed", False),
+    "explain_open":    ([415, 446, 362, 535, 346, 648], [562, 446, 618, 575, 702, 526], "relaxed", "open", False),
+    "both_hands_open": ([415, 446, 332, 545, 276, 495], [562, 446, 648, 545, 708, 495], "open", "open", False),
+    "point_up":        ([415, 446, 368, 542, 348, 648], [562, 446, 650, 490, 672, 360], "relaxed", "point_up", False),
+    "point_friend":    ([415, 446, 368, 542, 348, 648], [562, 446, 650, 468, 745, 442], "relaxed", "point_right", False),
+    "hip":             ([415, 446, 315, 540, 386, 618], [562, 446, 618, 575, 702, 526], "fist", "open", False),
+    "shrug":           ([415, 446, 325, 530, 275, 470], [562, 446, 655, 530, 708, 470], "open", "open", False),
+    "fist":            ([415, 446, 342, 520, 322, 455], [562, 446, 640, 520, 665, 450], "fist", "fist", False),
+    "wave":            ([415, 446, 368, 542, 348, 648], [562, 446, 675, 440, 705, 310], "relaxed", "wave", False),
+    "hands_on_head":   ([415, 446, 290, 380, 348, 245], [562, 446, 695, 380, 636, 245], "open", "open", True),
+    "facepalm":        ([415, 446, 368, 542, 348, 648], [562, 446, 668, 520, 538, 258], "relaxed", "palm_flat", True),
+    "scratch_head":    ([415, 446, 305, 360, 365, 210], [562, 446, 608, 545, 622, 646], "open", "relaxed", True),
+}
+
+FRIEND_ARM_POSES = {
+    "rest":            ([418, 450, 374, 540, 362, 654], [576, 452, 625, 542, 635, 650], "relaxed", "relaxed", False),
+    "hip":             ([418, 450, 374, 535, 362, 654], [576, 452, 682, 535, 612, 624], "relaxed", "fist", False),
+    "explain_open":    ([418, 450, 348, 555, 278, 510], [576, 452, 682, 535, 612, 624], "open", "fist", False),
+    "both_hands_open": ([418, 450, 330, 540, 272, 490], [576, 452, 664, 540, 722, 490], "open", "open", False),
+    "point_up":        ([418, 450, 328, 490, 308, 365], [576, 452, 682, 535, 612, 624], "point_up", "fist", False),
+    "point_friend":    ([418, 450, 330, 468, 240, 445], [576, 452, 682, 535, 612, 624], "point_left", "fist", False),
+    "shrug":           ([418, 450, 325, 535, 275, 475], [576, 452, 668, 535, 718, 475], "open", "open", False),
+    "fist":            ([418, 450, 335, 515, 308, 450], [576, 452, 650, 515, 672, 450], "fist", "fist", False),
+    "wave":            ([418, 450, 315, 440, 285, 315], [576, 452, 682, 535, 612, 624], "wave", "fist", False),
+    "hands_on_head":   ([418, 450, 290, 380, 342, 250], [576, 452, 700, 380, 646, 250], "open", "open", True),
+    "facepalm":        ([418, 450, 328, 420, 448, 288], [576, 452, 682, 535, 612, 624], "palm_flat", "fist", True),
+    "scratch_head":    ([418, 450, 374, 540, 362, 654], [576, 452, 685, 365, 620, 215], "relaxed", "open", True),
+}
+
+SPEAK_GESTURE_CYCLE = ["explain_open", "both_hands_open", "point_up", "point_friend", "hip", "explain_open"]
+
+
+def _ease_in_out_cubic(p: float) -> float:
+    p = max(0.0, min(1.0, p))
+    return 4 * p * p * p if p < 0.5 else 1 - ((-2 * p + 2) ** 3) / 2
+
+
+def _lerp_vec(a: list[float], b: list[float], t: float) -> list[float]:
+    return [x + (y - x) * t for x, y in zip(a, b)]
+
+
+def _find_audio(directory: Path, stem: str | None) -> Path | None:
+    if not stem or not directory.exists():
+        return None
+    for ext in AUDIO_EXTENSIONS:
+        c = directory / f"{Path(stem).stem}{ext}"
+        if c.exists():
+            return c
+    return None
+
+
+def _strip_stage_directions(text: str) -> str:
+    cleaned = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]\s*", " ", text)
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
+
+async def _gen_tts(text: str, speaker: str, out_mp3: Path) -> Path:
+    text = _strip_stage_directions(text) or "..."
+    cfg = VOICE_CONFIG.get(speaker, VOICE_CONFIG["doc"])
+    for _ in range(2):
+        try:
+            comm = edge_tts.Communicate(text=text, voice=cfg["voice"], rate=cfg["rate"], pitch=cfg["pitch"])
+            await comm.save(str(out_mp3))
+            return out_mp3
+        except Exception:
+            await asyncio.sleep(0.8)
+
+    wav_tmp = out_mp3.with_suffix(".sapi.wav")
+    safe_text = text.replace("'", "''")
+    rate_val = 1 if speaker == "friend" else 0
+    ps_cmd = (
+        "Add-Type -AssemblyName System.Speech; "
+        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+        f"$s.Rate = {rate_val}; "
+        f"$s.SetOutputToWaveFile('{wav_tmp}'); "
+        f"$s.Speak('{safe_text}'); "
+        "$s.Dispose()"
+    )
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    subprocess.run([ffmpeg_exe, "-y", "-i", str(wav_tmp), str(out_mp3)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
+    wav_tmp.unlink(missing_ok=True)
+    return out_mp3
+
+
+def _trim_clip(clip: AudioFileClip) -> AudioFileClip:
+    chunks = list(clip.iter_chunks(fps=SAMPLE_RATE, quantize=False, nbytes=2, chunksize=50000))
+    if not chunks:
+        return clip
+    samples = np.vstack(chunks)
+    if samples.ndim == 2:
+        samples = samples.mean(axis=1)
+    non_silent = np.where(np.abs(samples) > 0.015)[0]
+    if len(non_silent) > 0:
+        end_t = min(clip.duration, (int(non_silent[-1]) / SAMPLE_RATE) + 0.06)
+        if 0.2 < end_t < clip.duration - 0.05:
+            return clip.subclip(0, end_t)
+    return clip
+
+
+def _extract_video_frames(video_path: Path, out_dir: Path, fps: int = FPS) -> list[Path]:
+    """Extract frames from a board video at 30 FPS for crisp synchronized playback inside the whiteboard."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob("*.jpg"):
+        old.unlink(missing_ok=True)
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    cmd = [
+        ffmpeg_exe, "-y", "-i", str(video_path),
+        "-vf", f"fps={fps},scale=1088:604:force_original_aspect_ratio=decrease",
+        "-q:v", "3",
+        str(out_dir / "frame_%05d.jpg"),
+    ]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
+    return sorted(out_dir.glob("frame_*.jpg"))
+
+
+class LivePuppetTrack:
+    """
+    V7 Puppet Track:
+    - Active Listener Life: randomized blinking (2.5-4.5s + double-blinks), gentle chest breathing,
+      subtle slow head sway, and occasional reactive listener nods.
+    - Speech-Driven Hand Gestures for BOTH Doc & Friend: smoothly transitions arms every 1.4-2.0s
+      while speaking so neither character stands stiffly.
+    """
+
+    def __init__(self, role: str, seed: int = 42) -> None:
+        self.role = role
+        self.poses = DOC_ARM_POSES if role == "doc" else FRIEND_ARM_POSES
+        default_pose = "explain_open" if role == "doc" else "hip"
+
+        l, r, ls, rs, fr = self.poses[default_pose]
+        self.cur_l, self.cur_r = list(l), list(r)
+        self.start_l, self.start_r = list(l), list(r)
+        self.target_pose_name = default_pose
+        self.pose_start_t = 0.0
+        self.pose_dur = 0.30
+
+        self.head_start = 0.0
+        self.head_target = 0.0
+        self.head_start_t = 0.0
+        self.head_dur = 0.32
+
+        self.rng = random.Random(seed)
+        self.breath_phase = self.rng.uniform(0.0, math.tau)
+        self.sway_phase = self.rng.uniform(0.0, math.tau)
+
+        # Irregular natural blink schedule (every 2.8-4.5s, 120ms duration)
+        self.blinks: list[tuple[float, float]] = []
+        tc = self.rng.uniform(1.8, 3.2)
+        while tc < 600.0:
+            self.blinks.append((tc, tc + 0.12))
+            tc += self.rng.uniform(2.8, 4.5)
+
+        # Occasional subtle reactive listener nods
+        self.listener_nods: list[float] = []
+        tn = self.rng.uniform(1.8, 3.6)
+        while tn < 600.0:
+            self.listener_nods.append(tn)
+            tn += self.rng.uniform(3.2, 5.8)
+
+        # Pre-build non-repeating speaking gesture schedule every 1.4-2.1s
+        self.speak_schedule: list[tuple[float, str]] = []
+        ts = 0.0
+        prev_g = ""
+        while ts < 120.0:
+            choices = [g for g in SPEAK_GESTURE_CYCLE if g != prev_g]
+            g = self.rng.choice(choices)
+            self.speak_schedule.append((ts, g))
+            prev_g = g
+            ts += self.rng.uniform(1.4, 2.1)
+
+    def _is_blinking(self, t: float) -> bool:
+        for s, e in self.blinks:
+            if s <= t < e:
+                return True
+            if s > t:
+                break
+        return False
+
+    def _get_speak_gesture(self, scene_t: float) -> str:
+        chosen = "explain_open"
+        for ts, g in self.speak_schedule:
+            if scene_t >= ts:
+                chosen = g
+            else:
+                break
+        return chosen
+
+    def _set_target_pose(self, t: float, pose_name: str) -> None:
+        if pose_name not in self.poses:
+            pose_name = "explain_open" if self.role == "doc" else "hip"
+        if pose_name == self.target_pose_name:
+            return
+        self.start_l = list(self.cur_l)
+        self.start_r = list(self.cur_r)
+        self.target_pose_name = pose_name
+        self.pose_start_t = t
+
+    def _set_target_head(self, t: float, angle: float) -> None:
+        angle = max(-7.0, min(7.0, angle))
+        if abs(angle - self.head_target) < 0.2:
+            return
+        p = _ease_in_out_cubic((t - self.head_start_t) / self.head_dur)
+        self.head_start = self.head_start + (self.head_target - self.head_start) * p
+        self.head_target = angle
+        self.head_start_t = t
+
+    def sample(
+        self,
+        t: float,
+        is_speaking: bool,
+        emotion: str,
+        gesture: str | None,
+        mouth_shape: str,
+        scene_t: float,
+        scene_dur: float = 4.0,
+        leg_swing: float = 0.0,
+        walk_bob: float = 0.0,
+    ) -> dict:
+        # Never lock a speaking character into a static reaction (facepalm/shocked) for the whole clip:
+        # treat dramatic poses as a brief 1.2s beat, then transition to active conversational language.
+        active_emotion = emotion
+        if is_speaking and emotion in ("facepalm", "shocked") and scene_t > 1.2:
+            active_emotion = "neutral"
+
+        # 1. Speech-driven active hand gestures for BOTH Doc & Friend
+        if gesture and gesture in self.poses and (scene_t < 1.2 or gesture not in ("facepalm", "hands_on_head")):
+            desired_pose = gesture
+        elif active_emotion == "shocked" and scene_t < 1.2:
+            desired_pose = "hands_on_head"
+        elif active_emotion == "facepalm" and scene_t < 1.2:
+            desired_pose = "facepalm"
+        elif active_emotion == "angry":
+            desired_pose = "fist"
+        elif active_emotion == "confused":
+            desired_pose = "scratch_head"
+        elif is_speaking:
+            desired_pose = self._get_speak_gesture(scene_t)
+        else:
+            desired_pose = "rest" if self.role == "doc" else "hip"
+
+        self._set_target_pose(t, desired_pose)
+        p_arm = _ease_in_out_cubic((t - self.pose_start_t) / self.pose_dur)
+        tgt_l, tgt_r, ls, rs, tgt_front = self.poses[self.target_pose_name]
+        self.cur_l = _lerp_vec(self.start_l, tgt_l, p_arm)
+        self.cur_r = _lerp_vec(self.start_r, tgt_r, p_arm)
+        front_arm = tgt_front if p_arm > 0.35 else False
+
+        # 2. Gentle continuous chest breathing
+        breath_scale = 1.0 + 0.009 * math.sin(t * 2.1 + self.breath_phase)
+
+        # 3. Head motion (active speaker nods + active listener subtle sway & reactive nods)
+        if active_emotion == "facepalm" and desired_pose == "facepalm":
+            head_angle = -6.5 if self.role == "doc" else 6.5
+        elif active_emotion == "angry":
+            head_angle = math.sin(t * 14.0) * 1.8
+        elif active_emotion == "laughing":
+            head_angle = math.sin(t * 7.5) * 2.6
+        elif is_speaking:
+            desired = (3.4 if int(scene_t / 1.6) % 2 == 0 else -2.6) * (1.0 if self.role == "doc" else -1.0)
+            self._set_target_head(t, desired)
+            p_h = _ease_in_out_cubic((t - self.head_start_t) / self.head_dur)
+            head_angle = self.head_start + (self.head_target - self.head_start) * p_h
+        else:
+            sway = math.sin(t * 1.15 + self.sway_phase) * 1.6
+            nod = 0.0
+            for nt in self.listener_nods:
+                if nt <= t < nt + 0.45:
+                    nod = math.sin(((t - nt) / 0.45) * math.pi) * (3.2 if self.role == "doc" else -3.2)
+                    break
+            head_angle = sway + nod
+
+        return {
+            "headAngle": head_angle,
+            "breathScale": breath_scale,
+            "emotion": active_emotion,
+            "mouth": mouth_shape if is_speaking else "closed",
+            "blinking": self._is_blinking(t),
+            "lArm": self.cur_l,
+            "rArm": self.cur_r,
+            "lStyle": ls,
+            "rStyle": rs,
+            "frontArm": front_arm,
+            "legSwing": leg_swing,
+            "walkBob": walk_bob,
+        }
+
+
+def merge_project_clips(
+    base_dir: Path,
+    project_name: str,
+    include_overlays: bool = False,
+) -> Path:
+    """
+    1-Click Merge: stitches all rendered .mp4 clips in output/<project_name>/clips/
+    (sorted #01, #02, ...) into output/<project_name>/full_video.mp4 via FFmpeg in seconds.
+    """
+    out_root = base_dir / "output" / project_name
+    clips_dir = out_root / "clips"
+    temp_dir = out_root / "temp"
+    temp_dir.mkdir(parents=True, exist_ok=True)
+
+    mp4s = sorted(clips_dir.glob("clip_*.mp4"))
+    if not include_overlays:
+        mp4s = [p for p in mp4s if "floating_overlay" not in p.name]
+    if not mp4s:
+        raise FileNotFoundError(f"No rendered non-overlay .mp4 clips found in {clips_dir}")
+
+    concat_txt = temp_dir / "concat_list.txt"
+    concat_txt.write_text(
+        "\n".join(f"file '{p.resolve().as_posix()}'" for p in mp4s),
+        encoding="utf-8",
+    )
+    full_out = out_root / "full_video.mp4"
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    subprocess.run(
+        [ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(full_out)],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **silent_popen_kwargs(),
+    )
+    print(f"[Studio] Merged {len(mp4s)} clips into {full_out}")
+    return full_out
+
+
+def render_project_clips(
+    base_dir: Path,
+    project_name: str,
+    clips: list[dict],
+    clip_indices: list[int] | None = None,
+    export_mode: str = "separate",  # "separate", "full_only", "both"
+    voice_engine: str = "gemini_tts",  # "gemini_tts", "kokoro", "edge_tts"
+    voice_overrides: dict[str, str] | None = None,
+    line_boil: bool = True,
+    director_instructions: str = "",
+    progress_cb: Callable[[float, str], None] | None = None,
+) -> list[Path]:
+    """Render selected (or all) clips in V7 AstroLab Studio."""
+    assets_dir = base_dir / "assets"
+    sfx_dir = assets_dir / "sfx"
+    generate_default_sfx(sfx_dir)
+
+    out_root = base_dir / "output" / project_name
+    clips_dir = out_root / "clips"
+    temp_dir = out_root / "temp"
+    clips_dir.mkdir(parents=True, exist_ok=True)
+    temp_dir.mkdir(parents=True, exist_ok=True)
+
+    stage_html = build_stage_html()
+    with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tf:
+        tf.write(stage_html)
+        stage_path = Path(tf.name)
+
+    indices = clip_indices if clip_indices is not None else list(range(len(clips)))
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    rendered_paths: list[Path] = []
+
+    # Step 1: Pre-generate TTS, Rhubarb cues, mixed WAVs, and optional board video frames BEFORE sync_playwright
+    prepared: list[dict] = []
+    for step_i, idx in enumerate(indices):
+        clip_cfg = clips[idx]
+        mode = (clip_cfg.get("mode") or "two_shot")
+        speaker = (clip_cfg.get("speaker") or "doc")
+        text = _strip_stage_directions((clip_cfg.get("text") or "").strip())
+        overlay_fmt = (clip_cfg.get("overlay_format") or "green_screen")
+        is_transparent = (mode == "floating_overlay" and overlay_fmt == "transparent")
+        ext = "webm" if is_transparent else "mp4"
+        out_file = clips_dir / f"clip_{idx + 1:02d}_{mode}.{ext}"
+
+        if progress_cb:
+            progress_cb(0.05 * (step_i / max(1, len(indices))), f"Clip {idx + 1}/{len(clips)}: Voice ({voice_engine}) & Rhubarb...")
+
+        active_emotion = clip_cfg.get("doc_emotion", "neutral") if speaker == "doc" else clip_cfg.get("friend_emotion", "neutral")
+        mastered_wav = synthesize_voice(
+            text=text,
+            speaker=speaker,
+            emotion=active_emotion,
+            engine=voice_engine,
+            base_dir=base_dir,
+            custom_audio=clip_cfg.get("custom_audio"),
+            voice_override=(voice_overrides or {}).get(speaker),
+        )
+
+        raw_audio = AudioFileClip(str(mastered_wav))
+        trimmed = _trim_clip(raw_audio)
+        duration = trimmed.duration + 0.25
+
+        if mode == "whiteboard_sketch":
+            cues = []
+        else:
+            raw_cues = analyze_phonemes(mastered_wav, text, base_dir, fps=FPS)
+            cues = smooth_phoneme_cues(raw_cues, min_hold_sec=2.0 / FPS)
+
+        # Board media (image OR video playback inside large whiteboard!)
+        media_str = (clip_cfg.get("whiteboard_image") or clip_cfg.get("whiteboard_media") or "").strip()
+        media_path = Path(media_str) if media_str and Path(media_str).exists() else None
+        video_frames: list[Path] = []
+        if media_path and media_path.suffix.lower() in VIDEO_EXTENSIONS:
+            if progress_cb:
+                progress_cb(0.06, f"Clip {idx + 1}: Extracting whiteboard video frames...")
+            video_frames = _extract_video_frames(media_path, temp_dir / f"wb_frames_{idx + 1:02d}", fps=FPS)
+
+        reveal_delay = float(clip_cfg.get("board_reveal_delay", 0.0) or 0.0)
+
+        audio_layers = [trimmed.set_start(0.10)]
+        open_clips = [raw_audio]
+        sfx_path = _find_audio(sfx_dir, clip_cfg.get("sfx"))
+        if sfx_path:
+            sc = AudioFileClip(str(sfx_path)).volumex(0.55)
+            open_clips.append(sc)
+            audio_layers.append(sc.set_start(0.05))
+        if clip_cfg.get("camera") == "zoom_to_board" and reveal_delay > 0.05:
+            pop_sfx = _find_audio(sfx_dir, "pop")
+            if pop_sfx:
+                psc = AudioFileClip(str(pop_sfx)).volumex(0.50)
+                open_clips.append(psc)
+                audio_layers.append(psc.set_start(reveal_delay))
+
+        wav_mix = temp_dir / f"clip_{idx + 1:02d}_mix.wav"
+        CompositeAudioClip(audio_layers).set_duration(duration).write_audiofile(
+            str(wav_mix), fps=44100, logger=None
+        )
+        for oc in open_clips:
+            oc.close()
+
+        prepared.append({
+            "idx": idx,
+            "cfg": clip_cfg,
+            "mode": mode,
+            "speaker": speaker,
+            "overlay_fmt": overlay_fmt,
+            "is_transparent": is_transparent,
+            "out_file": out_file,
+            "duration": duration,
+            "cues": cues,
+            "wav_mix": wav_mix,
+            "media_path": media_path,
+            "video_frames": video_frames,
+            "reveal_delay": reveal_delay,
+        })
+
+    # Step 2: Render frames (whiteboard_sketch runs natively; other modes via Headless Chromium -> ffmpeg)
+    needs_browser = any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
+    try:
+        browser = None
+        page = None
+        pw_cm = sync_playwright() if needs_browser else None
+        if pw_cm is not None:
+            p = pw_cm.__enter__()
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+            page.goto(stage_path.resolve().as_uri())
+            page.wait_for_timeout(150)
+
+        try:
+            for step_i, prep in enumerate(prepared):
+                idx = prep["idx"]
+                clip_cfg = prep["cfg"]
+                mode = prep["mode"]
+                speaker = prep["speaker"]
+                overlay_fmt = prep["overlay_fmt"]
+                is_transparent = prep["is_transparent"]
+                out_file = prep["out_file"]
+                duration = prep["duration"]
+                cues = prep["cues"]
+                wav_mix = prep["wav_mix"]
+                media_path = prep["media_path"]
+                video_frames = prep["video_frames"]
+                reveal_delay = prep["reveal_delay"]
+
+                if mode == "whiteboard_sketch":
+                    sketch_cache_dir = out_root / "assets" / "sketches"
+                    _, resolved_img = render_whiteboard_sketch(
+                        image_path=media_path,
+                        audio_wav_path=wav_mix,
+                        output_mp4=out_file,
+                        duration_sec=duration,
+                        fps=FPS,
+                        sketch_style=clip_cfg.get("sketch_style", "diagram"),
+                        show_hand=bool(clip_cfg.get("show_hand", True)),
+                        reveal_color=bool(clip_cfg.get("reveal_color", True)),
+                        whiteboard_text=clip_cfg.get("whiteboard_text", ""),
+                        spoken_text=clip_cfg.get("text", ""),
+                        director_instructions=clip_cfg.get("director_instructions") or director_instructions,
+                        cache_dir=sketch_cache_dir,
+                        base_dir=base_dir,
+                        progress_cb=(
+                            (lambda p, m: progress_cb((step_i + p) / max(1, len(indices)), m))
+                            if progress_cb
+                            else None
+                        ),
+                    )
+                    if resolved_img is not None and not (clip_cfg.get("whiteboard_image") or "").strip():
+                        clip_cfg["whiteboard_image"] = str(resolved_img)
+                    rendered_paths.append(out_file)
+                    print(f"[Studio] Rendered sketch {out_file}")
+                    continue
+
+                total_frames = int(math.ceil(duration * FPS))
+                doc_track = LivePuppetTrack("doc", seed=101 + idx)
+                friend_track = LivePuppetTrack("friend", seed=202 + idx)
+
+                if is_transparent:
+                    ffmpeg_cmd = [
+                        ffmpeg_exe, "-y",
+                        "-f", "image2pipe", "-vcodec", "png", "-framerate", str(FPS), "-i", "-",
+                        "-i", str(wav_mix),
+                        "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "2M",
+                        "-c:a", "libopus", "-shortest", str(out_file),
+                    ]
+                else:
+                    ffmpeg_cmd = [
+                        ffmpeg_exe, "-y",
+                        "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(FPS), "-i", "-",
+                        "-i", str(wav_mix),
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_file),
+                    ]
+
+                proc = subprocess.Popen(
+                    ffmpeg_cmd,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    **silent_popen_kwargs(),
+                )
+                raw_bg = clip_cfg.get("background") or ("astro_whiteboard" if mode == "whiteboard_ref" else "observatory_lounge")
+                legacy_bg_map = {
+                    "cozy_tea_room": "observatory_lounge",
+                    "vanilla_tea_room": "observatory_lounge",
+                    "whiteboard_studio": "astro_whiteboard",
+                    "vanilla_whiteboard": "astro_whiteboard",
+                    "doctor_office": "star_map_board",
+                    "cork_evidence_board": "star_map_board",
+                    "slate_gray_board": "physics_chalkboard",
+                    "dramatic_stage": "deep_space_stage",
+                    "vanilla_minimal_stage": "deep_space_stage",
+                }
+                bg = legacy_bg_map.get(raw_bg, raw_bg)
+                is_board_bg = bg in ("astro_whiteboard", "star_map_board", "physics_chalkboard")
+
+                # Never leave a board blank: auto-derive a clean key fact from spoken text if empty
+                raw_wb_text = (clip_cfg.get("whiteboard_text") or clip_cfg.get("key_fact") or "").strip()
+                if is_board_bg and not raw_wb_text and not media_path:
+                    words = _strip_stage_directions(clip_cfg.get("text") or "").split()
+                    if words:
+                        title = " ".join(words[:4]).upper()
+                        body = " ".join(words[4:14])
+                        raw_wb_text = f"[[{title}]]\n{body}" if body else f"[[{title}]]"
+
+                for f_idx in range(total_frames):
+                    t = f_idx / FPS
+                    rel_t = max(0.0, t - 0.10)
+                    speaking_now = 0.10 <= t < (duration - 0.15)
+                    mouth_shape = get_mouth_shape_at(cues, rel_t) if speaking_now else "closed"
+
+                    doc_em = clip_cfg.get("doc_emotion", "neutral")
+                    fr_em = clip_cfg.get("friend_emotion", "neutral")
+                    doc_arm = clip_cfg.get("doc_arm") or clip_cfg.get("doc_gesture")
+                    fr_arm = clip_cfg.get("friend_arm") or clip_cfg.get("friend_gesture")
+                    wb_text = raw_wb_text
+
+                    board_revealed = t >= reveal_delay
+                    reveal_progress = min(1.0, max(0.0, (t - reveal_delay) / max(0.6, duration - reveal_delay)))
+                    wb_media_uri = ""
+                    if board_revealed:
+                        if video_frames:
+                            vf_idx = min(len(video_frames) - 1, int((t - reveal_delay) * FPS))
+                            wb_media_uri = video_frames[vf_idx].resolve().as_uri()
+                        elif media_path and media_path.suffix.lower() not in VIDEO_EXTENSIONS:
+                            wb_media_uri = media_path.resolve().as_uri()
+
+                    # Walking / stepping movement (move_action: none, walk_to_board, step_forward, step_back)
+                    move_action = clip_cfg.get("move_action", "none")
+                    doc_dx, fr_dx = 0.0, 0.0
+                    doc_leg, fr_leg = 0.0, 0.0
+                    doc_bob, fr_bob = 0.0, 0.0
+                    if move_action == "walk_to_board":
+                        walk_dur = 1.3
+                        wp = _ease_in_out_cubic(t / walk_dur)
+                        walking = t < walk_dur
+                        swing = math.sin(t * 11.5) * 17.0 if walking else 0.0
+                        bob = -abs(math.sin(t * 11.5)) * 7.0 if walking else 0.0
+                        if speaker == "doc":
+                            doc_dx, doc_leg, doc_bob = 155.0 * wp, swing, bob
+                            if not walking and not doc_arm:
+                                doc_arm = "point_friend"
+                        else:
+                            fr_dx, fr_leg, fr_bob = -155.0 * wp, swing, bob
+                            if not walking and not fr_arm:
+                                fr_arm = "point_friend"
+                    elif move_action in ("step_forward", "step_back"):
+                        step_dur = 0.7
+                        sp = _ease_in_out_cubic(t / step_dur)
+                        stepping = t < step_dur
+                        swing = math.sin(t * 10.0) * 14.0 if stepping else 0.0
+                        dist = 75.0 if move_action == "step_forward" else -75.0
+                        if speaker == "doc":
+                            doc_dx, doc_leg = dist * sp, swing
+                        else:
+                            fr_dx, fr_leg = -dist * sp, swing
+
+                    cam = clip_cfg.get("camera") or ("auto_speaker_focus" if mode in ("two_shot", "whiteboard_ref") else "none")
+                    cam_zoom = 1.0
+                    cam_ox, cam_oy = WIDTH * 0.5, HEIGHT * 0.5
+                    if cam == "zoom_to_board" and mode != "floating_overlay":
+                        if t >= reveal_delay:
+                            zp = _ease_in_out_cubic((t - reveal_delay) / 0.65)
+                            cam_zoom = 1.0 + 0.54 * zp
+                            cam_ox, cam_oy = 960.0, 406.0
+                    elif cam == "slow_zoom_in" and mode != "floating_overlay":
+                        cam_zoom = 1.0 + 0.06 * _ease_in_out_cubic(t / max(0.1, duration))
+                    elif cam in ("auto_speaker_focus", "focus_speaker") and mode != "floating_overlay":
+                        cam_zoom = 1.0 + 0.15 * _ease_in_out_cubic(t / 0.55)
+                        if bg == "cozy_tea_room":
+                            cam_ox = 660.0 if speaker == "doc" else 1260.0
+                        elif mode == "whiteboard_ref":
+                            cam_ox = (460.0 + doc_dx) if speaker == "doc" else (1460.0 + fr_dx)
+                        else:
+                            cam_ox = 600.0 if speaker == "doc" else 1320.0
+                        cam_oy = 510.0
+
+                    payload = {
+                        "t": t,
+                        "mode": mode,
+                        "background": bg,
+                        "overlay_format": overlay_fmt,
+                        "speaker": speaker,
+                        "whiteboard_text": wb_text,
+                        "whiteboard_media_uri": wb_media_uri,
+                        "board_revealed": board_revealed,
+                        "reveal_progress": reveal_progress,
+                        "line_boil": line_boil and not is_transparent,
+                        "boil_seed": (f_idx // 5) % 4 + 1,
+                        "cam_zoom": cam_zoom,
+                        "cam_ox": cam_ox,
+                        "cam_oy": cam_oy,
+                        "doc_dx": doc_dx,
+                        "friend_dx": fr_dx,
+                        "doc": doc_track.sample(t, speaking_now and speaker == "doc", doc_em, doc_arm, mouth_shape, t, duration, doc_leg, doc_bob),
+                        "friend": friend_track.sample(t, speaking_now and speaker == "friend", fr_em, fr_arm, mouth_shape, t, duration, fr_leg, fr_bob),
+                    }
+
+                    page.evaluate("window.applyFrame", payload)
+                    frame_bytes = page.screenshot(type="png", omit_background=True) if is_transparent else page.screenshot(type="jpeg", quality=94)
+                    proc.stdin.write(frame_bytes)
+
+                    if progress_cb and (f_idx % 15 == 0 or f_idx + 1 == total_frames):
+                        overall = (step_i + (f_idx + 1) / total_frames) / max(1, len(indices))
+                        progress_cb(overall, f"Rendering {out_file.name} ({f_idx + 1}/{total_frames})")
+
+                if proc.stdin:
+                    proc.stdin.close()
+                proc.wait()
+                if proc.returncode != 0:
+                    raise RuntimeError(f"ffmpeg failed on {out_file.name}")
+
+                rendered_paths.append(out_file)
+                print(f"[Studio] Rendered {out_file}")
+
+            if browser is not None:
+                browser.close()
+        finally:
+            if pw_cm is not None:
+                pw_cm.__exit__(None, None, None)
+    finally:
+        stage_path.unlink(missing_ok=True)
+
+    # Handle Export Mode
+    if export_mode in ("full_only", "both"):
+        try:
+            full_path = merge_project_clips(base_dir, project_name, include_overlays=False)
+            if export_mode == "full_only":
+                for p in rendered_paths:
+                    if p != full_path and "floating_overlay" not in p.name:
+                        p.unlink(missing_ok=True)
+        except FileNotFoundError:
+            pass
+
+    if progress_cb:
+        progress_cb(1.0, f"Done! Rendered {len(rendered_paths)} clip(s).")
+    return rendered_paths

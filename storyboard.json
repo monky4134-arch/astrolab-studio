@@ -1,0 +1,48 @@
+[
+  {
+    "mode": "whiteboard_ref",
+    "background": "physics_chalkboard",
+    "speaker": "doc",
+    "text": "If you ever fell into a stellar black hole, gravity would pull your feet millions of times harder than your head.",
+    "whiteboard_text": "[[SPAGHETTIFICATION]]\n- Extreme tidal gravity\n- r_s = 2GM / c²",
+    "doc_emotion": "neutral",
+    "friend_emotion": "skeptical",
+    "camera": "slow_zoom_in",
+    "sfx": "pop"
+  },
+  {
+    "mode": "solo_focus",
+    "background": "deep_space_stage",
+    "speaker": "friend",
+    "text": "Wait—so a black hole turns astronauts into cosmic spaghetti?! Who came up with that name?!",
+    "whiteboard_text": "",
+    "doc_emotion": "neutral",
+    "friend_emotion": "shocked",
+    "camera": "focus_speaker",
+    "sfx": "whoosh"
+  },
+  {
+    "mode": "two_shot",
+    "background": "observatory_lounge",
+    "speaker": "friend",
+    "text": "Next you're going to tell me neutron stars are made of cosmic meatballs!",
+    "whiteboard_text": "",
+    "doc_emotion": "facepalm",
+    "friend_emotion": "laughing",
+    "camera": "auto_speaker_focus",
+    "sfx": ""
+  },
+  {
+    "mode": "whiteboard_ref",
+    "background": "astro_whiteboard",
+    "speaker": "doc",
+    "text": "Actually, Stephen Hawking popularized the term—and near a supermassive black hole, you could cross the event horizon without even feeling it at first.",
+    "whiteboard_text": "[[EVENT HORIZON]]\n- Stellar: torn apart outside\n- Supermassive: smooth crossing",
+    "doc_emotion": "playful",
+    "friend_emotion": "shocked",
+    "camera": "zoom_to_board",
+    "move_action": "walk_to_board",
+    "board_reveal_delay": 1.2,
+    "sfx": "ding"
+  }
+]
