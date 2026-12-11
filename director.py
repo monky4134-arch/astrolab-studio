@@ -56,7 +56,7 @@ Each clip MUST be a JSON object with these exact keys:
 - "whiteboard_text": ALWAYS populate concise Title + 1-3 short bullet points whenever mode is "whiteboard_ref" or "whiteboard_sketch" (or background is a board). Wrap key astrophysics terms, constants, or equations in double brackets like [[Event Horizon]] or [[300,000 km/s]] for yellow highlighter sweeps. Leave "" on observatory lounge / deep space dialogue clips.
 - "sketch_prompt": ONLY populate when mode is "whiteboard_sketch" (leave "" for all other modes). Write a concise, clear image-generation prompt describing a minimalist black-ink physics/astrophysics textbook line-art diagram on a pure white (#FFFFFF) background with clean pointer arrows, orbital/vector lines, and short legible labels matching this clip's explanation.
 - "sfx": "" | "pop" | "whoosh" | "ding" | "cosmic_boom" | "sparkle" | "sci_fi_blip" | "chalk" | "boing" (use "cosmic_boom" for mind-blowing cosmic reveals, "sparkle" for awe/ideas, "sci_fi_blip" for A.R.I.A., "chalk" for physics_chalkboard, "boing" for funny reactions)
-- "prop_icon": "" | "idea" | "alert" | "black_hole" | "rocket" | "clock" | "atom" | "mind_blown" (optional playful pop-up badge near the speaker on ~30-40% of clips to reinforce concepts visually)
+- "prop_icon": "" (leave "" by default unless the user explicitly asks for pop-up icons)
 - "camera": "auto_speaker_focus" | "none" | "slow_zoom_in" | "focus_speaker" | "zoom_to_board"
 - "move_action": "none" | "walk_to_board" | "step_forward" | "step_back" (use "walk_to_board" when Astro transitions to explain on "whiteboard_ref")
 - "board_reveal_delay": number in seconds (e.g., 1.5 if camera is "zoom_to_board", else 0)
@@ -505,20 +505,8 @@ def _offline_parse(raw_script: str | None, instructions: str | None = "") -> lis
             camera = "auto_speaker_focus"
             move_action = "none"
 
-        # Auto-infer playful pop-up visual cue icon & rich cosmic/fun SFX
+        # Keep prop_icon empty by default for a clean documentary look (user can enable per clip if desired)
         prop_icon = ""
-        if any(k in low for k in ("black hole", "event horizon", "singularity", "spaghett")):
-            prop_icon = "black_hole"
-        elif any(k in low for k in ("rocket", "spacecraft", "ship", "launch", "orbit", "mars")):
-            prop_icon = "rocket"
-        elif any(k in low for k in ("time", "clock", "second", "year", "relativity", "slow")):
-            prop_icon = "clock"
-        elif any(k in low for k in ("atom", "neutron", "proton", "quantum", "fusion", "electron")):
-            prop_icon = "atom"
-        elif any(k in low for k in ("imagine", "idea", "think", "analogy", "like a")):
-            prop_icon = "idea"
-        elif "!" in text and any(k in low for k in ("billion", "million", "trillion", "exploded", "crazy", "insane", "wait")):
-            prop_icon = "mind_blown"
 
         sfx = ""
         if guest_id == "aria_ai" and speaker == "friend":
@@ -527,11 +515,11 @@ def _offline_parse(raw_script: str | None, instructions: str | None = "") -> lis
             sfx = "chalk"
         elif mode in ("whiteboard_ref", "whiteboard_sketch"):
             sfx = "pop"
-        elif prop_icon == "black_hole":
+        elif any(k in low for k in ("black hole", "event horizon", "supernova", "singularity")):
             sfx = "cosmic_boom"
-        elif prop_icon == "idea":
+        elif any(k in low for k in ("imagine", "idea", "wonder", "amazing")):
             sfx = "sparkle"
-        elif prop_icon == "mind_blown":
+        elif "!" in text and any(k in low for k in ("billion", "million", "trillion", "exploded", "crazy", "insane", "wait")):
             sfx = "boing"
         elif idx == 0:
             sfx = "whoosh"

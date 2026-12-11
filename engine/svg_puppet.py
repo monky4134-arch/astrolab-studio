@@ -704,10 +704,15 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
 <meta charset="UTF-8"/>
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  html, body {{ width: 1920px; height: 1080px; overflow: hidden; background: #F6F1E5; }}
+  html, body {{ width: 1920px; height: 1080px; overflow: hidden; background: #F6F1E5; position: relative; }}
   #viewport {{
     width: 1920px; height: 1080px; position: relative; overflow: hidden;
     background: #F6F1E5; transform-origin: center center;
+  }}
+  /* Fixed screen-space HUD layer (never cropped or shifted by camera zoom!) */
+  #hud_layer {{
+    position: absolute; inset: 0; width: 1920px; height: 1080px;
+    pointer-events: none; z-index: 50;
   }}
   .room-bg {{ position: absolute; inset: 0; width: 1920px; height: 1080px; display: none; }}
   #paper_overlay {{
@@ -766,56 +771,62 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     font-weight: 700; font-size: 32px; line-height: 1.3; color: #1E1E24;
     display: none;
   }}
-  /* Broadcast Documentary Lower-Third Nameplate */
+  /* Broadcast Documentary Lower-Third Nameplate (screen-space safe area) */
   #doc_nameplate {{
-    position: absolute; bottom: 44px; left: 68px;
+    position: absolute; bottom: 52px; left: 56px;
     display: none; align-items: stretch; gap: 0;
-    background: rgba(16, 23, 39, 0.90);
-    border: 3px solid rgba(250, 247, 242, 0.22);
+    background: rgba(16, 23, 39, 0.82);
+    border: 2.5px solid rgba(250, 247, 242, 0.24);
     border-radius: 10px; overflow: hidden;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.30);
     font-family: "Segoe UI", Arial, sans-serif;
-    z-index: 30;
+    z-index: 52;
   }}
   #doc_nameplate.right-side {{
-    left: auto; right: 68px;
+    left: auto; right: 56px;
   }}
   #np_bar {{
-    width: 10px; background: #E9C46A; flex-shrink: 0;
+    width: 9px; background: #E9C46A; flex-shrink: 0;
   }}
   #np_body {{
-    padding: 12px 26px 13px 20px; display: flex; flex-direction: column; justify-content: center;
+    padding: 10px 22px 11px 18px; display: flex; flex-direction: column; justify-content: center;
   }}
   #np_name {{
-    font-size: 30px; font-weight: 800; letter-spacing: 1.4px; color: #FAF7F2; line-height: 1.1;
+    font-size: 27px; font-weight: 800; letter-spacing: 1.3px; color: #FAF7F2; line-height: 1.1;
   }}
   #np_role {{
-    font-size: 20px; font-weight: 500; color: #CBD5E1; margin-top: 3px; letter-spacing: 0.4px;
+    font-size: 18px; font-weight: 500; color: #CBD5E1; margin-top: 3px; letter-spacing: 0.3px;
   }}
-  /* Animated Broadcast Captions (Bottom-Center, never overlaps lower-third nameplate) */
+  /* Transparent Modern YouTube-Style Animated Captions (Screen-Space Safe Area) */
   #caption_bar {{
-    position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%);
-    max-width: 960px; padding: 13px 28px;
-    background: rgba(14, 20, 34, 0.86);
-    border: 2.5px solid rgba(250, 247, 242, 0.22);
-    border-radius: 14px;
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
-    font-family: "Segoe UI", Arial, sans-serif;
-    font-size: 34px; font-weight: 800; line-height: 1.25;
-    color: #FAF7F2; text-align: center; letter-spacing: 0.2px;
-    display: none; z-index: 28;
+    position: absolute; bottom: 54px; left: 50%; transform: translateX(-50%);
+    max-width: 1080px; padding: 6px 18px;
+    background: transparent;
+    font-family: "Segoe UI", "Arial Black", Arial, sans-serif;
+    font-size: 48px; font-weight: 900; line-height: 1.2;
+    color: #FFFFFF; text-align: center; letter-spacing: 0.3px;
+    display: none; z-index: 55; white-space: nowrap;
   }}
-  .cap-word {{ display: inline-block; margin: 0 4px; color: #E2E8F0; }}
+  .cap-word {{
+    display: inline-block; margin: 0 7px;
+    color: #FFFFFF;
+    -webkit-text-stroke: 8px #121722;
+    paint-order: stroke fill;
+    text-shadow: 0 5px 14px rgba(0, 0, 0, 0.65);
+  }}
   .cap-word.active {{
-    color: #FFE66D; transform: scale(1.08);
-    text-shadow: 0 2px 12px rgba(255, 230, 109, 0.45);
+    color: #FFD43B;
+    -webkit-text-stroke: 9px #121722;
+    paint-order: stroke fill;
+    transform: scale(1.12);
+    text-shadow: 0 5px 20px rgba(255, 212, 59, 0.55), 0 4px 12px rgba(0, 0, 0, 0.8);
   }}
-  /* Pop-up Fun Visual Cue Badge above Active Speaker */
+  /* Optional Transparent Doodle Accent (off by default, no clunky white circle) */
   #prop_popup {{
-    position: absolute; width: 152px; height: 152px;
+    position: absolute; width: 120px; height: 120px;
     display: none; align-items: center; justify-content: center;
-    background: #FFFDF7; border: 6px solid #1E1E24; border-radius: 50%;
-    box-shadow: 0 12px 26px rgba(20, 16, 12, 0.24);
+    background: transparent; border: none;
+    filter: drop-shadow(0 6px 10px rgba(0,0,0,0.22));
     z-index: 26; transform-origin: center bottom;
   }}
   /* Cosmic Documentary Episode Title Card */
@@ -1066,6 +1077,12 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
 
     <div id="paper_overlay"></div>
 
+    <!-- Optional Pop-up Doodle Accent -->
+    <div id="prop_popup"></div>
+  </div>
+
+  <!-- Fixed Screen-Space HUD Layer (stays 100% inside frame even during camera zooms!) -->
+  <div id="hud_layer">
     <!-- Documentary Lower-Third Nameplate -->
     <div id="doc_nameplate">
       <div id="np_bar"></div>
@@ -1075,10 +1092,7 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
       </div>
     </div>
 
-    <!-- Pop-up Visual Cue Icon -->
-    <div id="prop_popup"></div>
-
-    <!-- Animated Broadcast Captions -->
+    <!-- Transparent Animated Captions -->
     <div id="caption_bar"></div>
 
     <!-- Documentary Episode Title Card -->

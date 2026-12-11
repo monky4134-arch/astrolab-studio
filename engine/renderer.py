@@ -323,7 +323,7 @@ class LivePuppetTrack:
         }
 
 
-def _build_caption_timeline(text: str, speak_start: float, speak_end: float, words_per_chunk: int = 6) -> list[dict]:
+def _build_caption_timeline(text: str, speak_start: float, speak_end: float, words_per_chunk: int = 4) -> list[dict]:
     """Build character-weighted word & chunk timings for crisp animated broadcast captions."""
     words = [w for w in text.split() if w]
     if not words or speak_end <= speak_start:
