@@ -21,14 +21,20 @@ from engine.gemini_keys import get_key_pool
 HTTP_TIMEOUT_SECONDS = 75
 MODELS_LIST_TIMEOUT = 20
 
-SYSTEM_PROMPT = """You are an expert astrophysics & astronomy YouTube video director for a faceless 2D doodle channel (AstroLab Studio) featuring two characters:
-- "doc" (displayed as Astro): calm, knowledgeable astrophysicist with round glasses and a ringed-atom badge
-- "friend": curious, skeptical, humorous sidekick
+SYSTEM_PROMPT = """You are an expert astrophysics & astronomy YouTube documentary director for a faceless 2D doodle channel (AstroLab Studio) featuring:
+- "doc" (displayed as Astro): energetic, young space-obsessed documentary host in a space hoodie with studio headphones around his neck
+- "friend" (Guest slot): a documentary guest character interviewed by Astro! Available guest IDs:
+    * "dr_nova"    : Dr. Nova (Astrophysicist & Cosmologist)
+    * "commander"  : Commander Marcus (Astronaut & Mission Pilot)
+    * "prof_orion" : Prof. Orion (Theoretical Physicist)
+    * "eng_lyra"   : Eng. Lyra (Rocket & Telescope Engineer)
+    * "friend"     : Sam (Curious Space Enthusiast)
+    * "aria_ai"    : A.R.I.A. (Cosmic AI Hologram)
 
 Split the user's raw script and instructions into a JSON array of distinct clips (typically 1-2 sentences per clip).
 Vary the visual "mode" across clips so the video is dynamic and balanced:
-- "two_shot": both characters seated in the observatory lounge (default for normal dialogue & back-and-forth banter)
-- "solo_focus": single character framed cleanly on the deep space stage for dramatic cosmic reveals, thought experiments, or Friend's funniest punchlines
+- "two_shot": host and guest in the observatory lounge (default for documentary interview dialogue & back-and-forth)
+- "solo_focus": single character framed cleanly on the deep space stage for dramatic cosmic reveals, thought experiments, or punchlines
 - "whiteboard_ref": whiteboard or physics chalkboard with key astrophysics terms, numbers, equations, and [[highlighted]] bullet points + characters (use this for normal text/equation explanations that do NOT need a drawn diagram!)
 - "whiteboard_sketch": FULL-SCREEN animated hand-drawn physics/astronomy diagram (hides both characters; use ONLY for visual orbits, black holes, spacetime curvature, stellar evolution, wave spectra, or cosmic mechanisms that truly need to be drawn — typically 3 to 5 clips in a 20-clip episode, NOT every clip!)
 - "floating_overlay": single active character on green screen / transparent overlay
@@ -36,7 +42,8 @@ Vary the visual "mode" across clips so the video is dynamic and balanced:
 Each clip MUST be a JSON object with these exact keys:
 - "mode": "two_shot" | "whiteboard_ref" | "whiteboard_sketch" | "solo_focus" | "floating_overlay" (NEVER output "whiteboard_reference"; use "whiteboard_ref" for text+highlights and "whiteboard_sketch" ONLY for drawn diagrams!)
 - "background": "observatory_lounge" | "astro_whiteboard" | "star_map_board" | "physics_chalkboard" | "deep_space_stage"
-- "speaker": "doc" | "friend" (use "doc" for Astro/Prof/Physicist lines, and "friend" for Friend lines)
+- "speaker": "doc" | "friend" (use "doc" for Astro/Host lines, and "friend" for any Guest line: Dr. Nova, Commander, Prof. Orion, Eng. Lyra, Sam/Friend, or ARIA)
+- "guest": "" | "dr_nova" | "commander" | "prof_orion" | "eng_lyra" | "friend" | "aria_ai" (set to the matching guest ID if the script names a specific guest, or "" to use the episode's default guest)
 - "text": ONLY the clean spoken words. NEVER include stage directions in parentheses/brackets like (smiling) or [shocked], and NEVER include literal laughter like "Ha ha ha".
 - "doc_emotion": "neutral" | "playful" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
 - "friend_emotion": "neutral" | "playful" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
@@ -205,6 +212,10 @@ def _normalize_clips(clips: list[dict], force_all_sketch: bool = False) -> list[
             bg = "astro_whiteboard"
 
         speaker_raw = _coerce_str(c.get("speaker"), "doc").strip().lower()
+        guest_raw = _coerce_str(c.get("guest"), "").strip().lower()
+        valid_guests = {"", "dr_nova", "commander", "prof_orion", "eng_lyra", "friend", "aria_ai"}
+        if guest_raw not in valid_guests:
+            guest_raw = ""
         clean_text = strip_stage_directions(_coerce_str(c.get("text"), ""))
         wb_text = _coerce_str(c.get("whiteboard_text"), "").strip()
         if mode in ("whiteboard_ref", "whiteboard_sketch") and not wb_text:
@@ -221,6 +232,8 @@ def _normalize_clips(clips: list[dict], force_all_sketch: bool = False) -> list[
                 "mode": mode,
                 "background": bg,
                 "speaker": "friend" if speaker_raw == "friend" else "doc",
+                "guest": guest_raw,
+                "show_nameplate": bool(True if c.get("show_nameplate") is None else c.get("show_nameplate")),
                 "text": clean_text,
                 "doc_emotion": _coerce_str(c.get("doc_emotion"), "neutral").strip() or "neutral",
                 "friend_emotion": _coerce_str(c.get("friend_emotion"), "neutral").strip() or "neutral",
@@ -393,27 +406,48 @@ def _offline_parse(raw_script: str | None, instructions: str | None = "") -> lis
     if not lines:
         return []
 
-    parsed_lines: list[tuple[str, str]] = []
+    guest_tag_map = {
+        "dr. nova": "dr_nova", "dr nova": "dr_nova", "nova": "dr_nova",
+        "commander": "commander", "cmdr": "commander", "cmdr. marcus": "commander", "marcus": "commander", "astronaut": "commander",
+        "prof. orion": "prof_orion", "prof orion": "prof_orion", "orion": "prof_orion", "prof": "prof_orion", "professor": "prof_orion",
+        "eng. lyra": "eng_lyra", "eng lyra": "eng_lyra", "lyra": "eng_lyra", "engineer": "eng_lyra",
+        "friend": "friend", "sam": "friend", "guest": "",
+        "aria": "aria_ai", "a.r.i.a.": "aria_ai", "ai": "aria_ai", "hologram": "aria_ai",
+    }
+    parsed_lines: list[tuple[str, str, str]] = []
+    last_guest = ""
     for idx, line in enumerate(lines):
         speaker = "doc" if idx % 2 == 0 else "friend"
+        guest_id = last_guest
         text = line
-        m = re.match(r"^(astro|prof|professor|physicist|doc|doctor|friend)\s*:\s*(.+)$", line, re.IGNORECASE)
+        m = re.match(
+            r"^(astro|host|doc|doctor|dr\.?\s*nova|nova|commander|cmdr\.?\s*marcus|cmdr|marcus|astronaut|prof\.?\s*orion|orion|prof|professor|eng\.?\s*lyra|lyra|engineer|a\.r\.i\.a\.|aria|ai|hologram|friend|sam|guest)\s*:\s*(.+)$",
+            line,
+            re.IGNORECASE,
+        )
         if m:
-            speaker = "friend" if m.group(1).lower() == "friend" else "doc"
+            tag = re.sub(r"\s+", " ", m.group(1).strip().lower())
+            if tag in ("astro", "host", "doc", "doctor"):
+                speaker = "doc"
+            else:
+                speaker = "friend"
+                if tag in guest_tag_map and guest_tag_map[tag]:
+                    guest_id = guest_tag_map[tag]
+                    last_guest = guest_id
             text = m.group(2).strip()
-        parsed_lines.append((speaker, strip_stage_directions(text)))
+        parsed_lines.append((speaker, guest_id, strip_stage_directions(text)))
 
     force_all = _wants_all_clips_sketch(safe_inst, len(parsed_lines))
     prefer_sketch = _wants_whiteboard_sketch(safe_inst)
 
-    # Pick a balanced subset of Doc explanation lines for whiteboard_sketch
+    # Pick a balanced subset of explanation lines for whiteboard_sketch
     sketch_indices: set[int] = set()
     if force_all:
         sketch_indices = set(range(len(parsed_lines)))
     elif prefer_sketch and len(parsed_lines) > 1:
         target_sketches = min(5, max(1, round(len(parsed_lines) * 0.20)))
         scored_doc: list[tuple[int, int]] = []
-        for idx, (spk, txt) in enumerate(parsed_lines):
+        for idx, (spk, _gid, txt) in enumerate(parsed_lines):
             if spk != "doc":
                 continue
             low = txt.lower()
@@ -431,7 +465,7 @@ def _offline_parse(raw_script: str | None, instructions: str | None = "") -> lis
 
     clips: list[dict] = []
     ref_count = 0
-    for idx, (speaker, text) in enumerate(parsed_lines):
+    for idx, (speaker, guest_id, text) in enumerate(parsed_lines):
         low = text.lower()
         if idx in sketch_indices:
             mode = "whiteboard_sketch"
@@ -466,6 +500,8 @@ def _offline_parse(raw_script: str | None, instructions: str | None = "") -> lis
                 "mode": mode,
                 "background": bg,
                 "speaker": speaker,
+                "guest": guest_id,
+                "show_nameplate": True,
                 "text": text,
                 "doc_emotion": "neutral",
                 "friend_emotion": "skeptical" if speaker == "friend" else "neutral",

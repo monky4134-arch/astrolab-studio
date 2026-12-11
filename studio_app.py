@@ -23,14 +23,25 @@ from director import generate_clips, get_available_gemini_models
 from engine.gemini_keys import get_key_pool
 from engine.renderer import merge_project_clips, render_project_clips
 from engine.sketch_animator import generate_astro_sketch_image
+from engine.svg_puppet import (
+    GUEST_CAST,
+    GUEST_LABEL_TO_ID,
+    GUEST_LABELS,
+    HOST_PROFILE,
+    get_guest_info,
+    normalize_guest_id,
+)
 from engine.voice import (
     KOKORO_VOICE_OPTIONS,
+    get_kokoro_option_for_voice,
     load_channel_profile,
     parse_kokoro_voice_id,
     preview_kokoro_voice,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
+
+CLIP_GUEST_OPTIONS = ["(Episode Default)"] + GUEST_LABELS
 
 MODES = ["two_shot", "whiteboard_ref", "whiteboard_sketch", "solo_focus", "floating_overlay"]
 SKETCH_STYLES = ["diagram", "photo"]
@@ -54,7 +65,7 @@ class AstroLabStudioApp(ctk.CTk):
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
 
-        self.title("AstroLab Studio v7 — Faceless Astrophysics Video Pipeline")
+        self.title("AstroLab Studio v8 — Astrophysics Documentary Video Pipeline")
         self.geometry("1420x880")
         self.minsize(1180, 720)
 
@@ -98,9 +109,10 @@ class AstroLabStudioApp(ctk.CTk):
         self.script_box.grid(row=3, column=0, padx=12, pady=4, sticky="nsew")
         self.script_box.insert(
             "1.0",
-            "Astro: If you fell into a stellar black hole, gravity would stretch you into a strand of spaghetti.\n"
-            "Friend: Wait—spaghetti?! Is that an actual astrophysics term or did you skip lunch?\n"
-            "Astro: It is literally called spaghettification, caused by extreme tidal forces near the event horizon.\n",
+            "Astro: Welcome back to AstroLab! Today we are asking what really happens if you fall into a stellar black hole.\n"
+            "Dr. Nova: Gravity near the event horizon pulls far harder on your feet than your head, stretching matter into a thin stream.\n"
+            "Astro: Literally spaghettification! Commander Marcus, could any spacecraft survive that tidal pull?\n"
+            "Commander: Not a chance near a stellar black hole—you would need a supermassive one just to cross the horizon intact!\n",
         )
 
         ctk.CTkLabel(p1, text="Director Instructions:").grid(row=4, column=0, padx=12, pady=(8, 2), sticky="w")
@@ -148,13 +160,24 @@ class AstroLabStudioApp(ctk.CTk):
         self.voice_engine_menu.set("Kokoro Local (Offline High-Realism)")
         self.voice_engine_menu.grid(row=0, column=1, sticky="ew")
 
+        # Documentary Episode Cast & Nameplate Controls
+        guest_row = ctk.CTkFrame(p1, fg_color="transparent")
+        guest_row.grid(row=9, column=0, padx=12, pady=(4, 2), sticky="ew")
+        guest_row.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(guest_row, text="Episode Guest:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
+        self.episode_guest_menu = ctk.CTkOptionMenu(
+            guest_row, values=GUEST_LABELS, command=self._on_episode_guest_changed
+        )
+        self.episode_guest_menu.set(GUEST_CAST["dr_nova"]["label"])
+        self.episode_guest_menu.grid(row=0, column=1, sticky="ew")
+
         # Kokoro Per-Character Voice Pickers + Instant Audition Buttons
         doc_v_row = ctk.CTkFrame(p1, fg_color="transparent")
-        doc_v_row.grid(row=9, column=0, padx=12, pady=2, sticky="ew")
+        doc_v_row.grid(row=10, column=0, padx=12, pady=2, sticky="ew")
         doc_v_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(doc_v_row, text="Astro Voice:", width=84, anchor="w").grid(row=0, column=0, padx=(0, 6))
+        ctk.CTkLabel(doc_v_row, text="Host Voice:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
         self.doc_voice_menu = ctk.CTkOptionMenu(doc_v_row, values=KOKORO_VOICE_OPTIONS)
-        self.doc_voice_menu.set(KOKORO_VOICE_OPTIONS[0])  # bm_george
+        self.doc_voice_menu.set(get_kokoro_option_for_voice(HOST_PROFILE["kokoro_voice"]))
         self.doc_voice_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
         self.btn_test_doc = ctk.CTkButton(
             doc_v_row, text="▶", width=36, fg_color="#2A9D8F", command=lambda: self._preview_voice("doc")
@@ -162,16 +185,21 @@ class AstroLabStudioApp(ctk.CTk):
         self.btn_test_doc.grid(row=0, column=2)
 
         fr_v_row = ctk.CTkFrame(p1, fg_color="transparent")
-        fr_v_row.grid(row=10, column=0, padx=12, pady=(2, 12), sticky="ew")
+        fr_v_row.grid(row=11, column=0, padx=12, pady=2, sticky="ew")
         fr_v_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(fr_v_row, text="Friend Voice:", width=84, anchor="w").grid(row=0, column=0, padx=(0, 6))
+        ctk.CTkLabel(fr_v_row, text="Guest Voice:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
         self.friend_voice_menu = ctk.CTkOptionMenu(fr_v_row, values=KOKORO_VOICE_OPTIONS)
-        self.friend_voice_menu.set(KOKORO_VOICE_OPTIONS[2])  # am_puck
+        self.friend_voice_menu.set(get_kokoro_option_for_voice(GUEST_CAST["dr_nova"]["kokoro_voice"]))
         self.friend_voice_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
         self.btn_test_friend = ctk.CTkButton(
             fr_v_row, text="▶", width=36, fg_color="#2A9D8F", command=lambda: self._preview_voice("friend")
         )
         self.btn_test_friend.grid(row=0, column=2)
+
+        self.show_nameplates_var = ctk.BooleanVar(value=True)
+        ctk.CTkCheckBox(
+            p1, text="Show Documentary Lower-Third Nameplates", variable=self.show_nameplates_var
+        ).grid(row=12, column=0, padx=12, pady=(4, 12), sticky="w")
 
         # --- PANEL 2: Interactive Clip List ---
         p2 = ctk.CTkFrame(self, corner_radius=10)
@@ -202,7 +230,8 @@ class AstroLabStudioApp(ctk.CTk):
 
         self.mode_menu = ctk.CTkOptionMenu(p3, values=MODES, command=self._on_mode_changed)
         self.bg_menu = ctk.CTkOptionMenu(p3, values=BACKGROUNDS)
-        self.speaker_menu = ctk.CTkOptionMenu(p3, values=["astro", "friend"])
+        self.speaker_menu = ctk.CTkOptionMenu(p3, values=["host (Astro)", "guest"])
+        self.clip_guest_menu = ctk.CTkOptionMenu(p3, values=CLIP_GUEST_OPTIONS)
         self.doc_em_menu = ctk.CTkOptionMenu(p3, values=EMOTIONS)
         self.fr_em_menu = ctk.CTkOptionMenu(p3, values=EMOTIONS)
         self.sfx_menu = ctk.CTkOptionMenu(p3, values=SFX_OPTIONS)
@@ -212,13 +241,15 @@ class AstroLabStudioApp(ctk.CTk):
         self.overlay_menu = ctk.CTkOptionMenu(p3, values=OVERLAY_FORMATS)
         self.show_hand_var = ctk.BooleanVar(value=True)
         self.reveal_color_var = ctk.BooleanVar(value=True)
+        self.clip_nameplate_var = ctk.BooleanVar(value=True)
 
         fields = [
             ("Clip Mode:", self.mode_menu),
             ("Background:", self.bg_menu),
             ("Speaker:", self.speaker_menu),
-            ("Astro Emotion:", self.doc_em_menu),
-            ("Friend Emotion:", self.fr_em_menu),
+            ("Clip Guest:", self.clip_guest_menu),
+            ("Host Emotion:", self.doc_em_menu),
+            ("Guest Emotion:", self.fr_em_menu),
             ("SFX:", self.sfx_menu),
             ("Camera:", self.cam_menu),
             ("Move Action:", self.move_menu),
@@ -230,17 +261,18 @@ class AstroLabStudioApp(ctk.CTk):
             widget.grid(row=r_idx, column=1, padx=10, pady=3, sticky="ew")
 
         sketch_chk_row = ctk.CTkFrame(p3, fg_color="transparent")
-        sketch_chk_row.grid(row=11, column=0, columnspan=2, padx=10, pady=2, sticky="ew")
-        ctk.CTkCheckBox(sketch_chk_row, text="Show Drawing Hand", variable=self.show_hand_var).pack(side="left", padx=(0, 14))
-        ctk.CTkCheckBox(sketch_chk_row, text="Reveal Color at End", variable=self.reveal_color_var).pack(side="left")
+        sketch_chk_row.grid(row=12, column=0, columnspan=2, padx=10, pady=2, sticky="ew")
+        ctk.CTkCheckBox(sketch_chk_row, text="Show Drawing Hand", variable=self.show_hand_var).pack(side="left", padx=(0, 12))
+        ctk.CTkCheckBox(sketch_chk_row, text="Reveal Color", variable=self.reveal_color_var).pack(side="left", padx=(0, 12))
+        ctk.CTkCheckBox(sketch_chk_row, text="Clip Nameplate", variable=self.clip_nameplate_var).pack(side="left")
 
-        ctk.CTkLabel(p3, text="Whiteboard Text:").grid(row=12, column=0, padx=10, pady=3, sticky="w")
+        ctk.CTkLabel(p3, text="Whiteboard Text:").grid(row=13, column=0, padx=10, pady=3, sticky="w")
         self.wb_entry = ctk.CTkEntry(p3, placeholder_text="Line 1\\nLine 2")
-        self.wb_entry.grid(row=12, column=1, padx=10, pady=3, sticky="ew")
+        self.wb_entry.grid(row=13, column=1, padx=10, pady=3, sticky="ew")
 
-        ctk.CTkLabel(p3, text="Board Media (Image / Video):").grid(row=13, column=0, padx=10, pady=3, sticky="w")
+        ctk.CTkLabel(p3, text="Board Media (Image / Video):").grid(row=14, column=0, padx=10, pady=3, sticky="w")
         img_row = ctk.CTkFrame(p3, fg_color="transparent")
-        img_row.grid(row=13, column=1, padx=10, pady=3, sticky="ew")
+        img_row.grid(row=14, column=1, padx=10, pady=3, sticky="ew")
         img_row.grid_columnconfigure(0, weight=1)
         self.img_entry = ctk.CTkEntry(img_row)
         self.img_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
@@ -250,35 +282,35 @@ class AstroLabStudioApp(ctk.CTk):
         )
         self.btn_gen_sketch.grid(row=0, column=2)
 
-        ctk.CTkLabel(p3, text="Board Reveal Delay (sec):").grid(row=14, column=0, padx=10, pady=3, sticky="w")
+        ctk.CTkLabel(p3, text="Board Reveal Delay (sec):").grid(row=15, column=0, padx=10, pady=3, sticky="w")
         self.delay_entry = ctk.CTkEntry(p3, placeholder_text="0.0 (e.g. 1.5 for zoom_to_board)")
-        self.delay_entry.grid(row=14, column=1, padx=10, pady=3, sticky="ew")
+        self.delay_entry.grid(row=15, column=1, padx=10, pady=3, sticky="ew")
 
-        ctk.CTkLabel(p3, text="Custom Audio (.wav/.mp3):").grid(row=15, column=0, padx=10, pady=3, sticky="w")
+        ctk.CTkLabel(p3, text="Custom Audio (.wav/.mp3):").grid(row=16, column=0, padx=10, pady=3, sticky="w")
         aud_row = ctk.CTkFrame(p3, fg_color="transparent")
-        aud_row.grid(row=15, column=1, padx=10, pady=3, sticky="ew")
+        aud_row.grid(row=16, column=1, padx=10, pady=3, sticky="ew")
         aud_row.grid_columnconfigure(0, weight=1)
         self.custom_audio_entry = ctk.CTkEntry(aud_row, placeholder_text="Optional: overrides TTS")
         self.custom_audio_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
         ctk.CTkButton(aud_row, text="Browse", width=70, command=self._browse_audio).grid(row=0, column=1)
 
-        ctk.CTkLabel(p3, text="Dialogue Text:").grid(row=16, column=0, padx=10, pady=(6, 2), sticky="nw")
+        ctk.CTkLabel(p3, text="Dialogue Text:").grid(row=17, column=0, padx=10, pady=(6, 2), sticky="nw")
         self.clip_text_box = ctk.CTkTextbox(p3, height=74, wrap="word")
-        self.clip_text_box.grid(row=16, column=1, padx=10, pady=3, sticky="ew")
+        self.clip_text_box.grid(row=17, column=1, padx=10, pady=3, sticky="ew")
 
         ctk.CTkButton(p3, text="Apply Changes to Clip", command=self._apply_clip_edits).grid(
-            row=17, column=0, columnspan=2, padx=10, pady=(6, 10), sticky="ew"
+            row=18, column=0, columnspan=2, padx=10, pady=(6, 10), sticky="ew"
         )
 
         # Export Mode Selector
-        ctk.CTkLabel(p3, text="Export Mode:").grid(row=18, column=0, padx=10, pady=3, sticky="w")
+        ctk.CTkLabel(p3, text="Export Mode:").grid(row=19, column=0, padx=10, pady=3, sticky="w")
         self.export_menu = ctk.CTkOptionMenu(p3, values=EXPORT_MODES)
         self.export_menu.set("Separate Clips Only")
-        self.export_menu.grid(row=18, column=1, padx=10, pady=3, sticky="ew")
+        self.export_menu.grid(row=19, column=1, padx=10, pady=3, sticky="ew")
 
         # Render Buttons
         render_row = ctk.CTkFrame(p3, fg_color="transparent")
-        render_row.grid(row=19, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
+        render_row.grid(row=20, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
         render_row.grid_columnconfigure(0, weight=1)
         render_row.grid_columnconfigure(1, weight=1)
         self.btn_render_one = ctk.CTkButton(
@@ -292,7 +324,7 @@ class AstroLabStudioApp(ctk.CTk):
 
         # Dedicated 1-Click Merge Button + Open Clips Folder
         merge_row = ctk.CTkFrame(p3, fg_color="transparent")
-        merge_row.grid(row=20, column=0, columnspan=2, padx=10, pady=4, sticky="ew")
+        merge_row.grid(row=21, column=0, columnspan=2, padx=10, pady=4, sticky="ew")
         merge_row.grid_columnconfigure(0, weight=2)
         merge_row.grid_columnconfigure(1, weight=1)
         ctk.CTkButton(
@@ -304,21 +336,18 @@ class AstroLabStudioApp(ctk.CTk):
 
         self.progress_bar = ctk.CTkProgressBar(p3)
         self.progress_bar.set(0.0)
-        self.progress_bar.grid(row=21, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
+        self.progress_bar.grid(row=22, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
 
         ctk.CTkLabel(p3, text="Live Log:", font=ctk.CTkFont(size=12, weight="bold")).grid(
-            row=22, column=0, columnspan=2, padx=10, pady=(4, 0), sticky="w"
+            row=23, column=0, columnspan=2, padx=10, pady=(4, 0), sticky="w"
         )
         self.log_box = ctk.CTkTextbox(p3, height=110, wrap="word")
-        self.log_box.grid(row=23, column=0, columnspan=2, padx=10, pady=(2, 10), sticky="ew")
+        self.log_box.grid(row=24, column=0, columnspan=2, padx=10, pady=(2, 10), sticky="ew")
         prof = load_channel_profile(BASE_DIR)
-        chars = prof.get("characters", {})
-        doc_v = chars.get("doc", {}).get("voice", "Charon")
-        fr_v = chars.get("friend", {}).get("voice", "Puck")
         key_cnt = get_key_pool(BASE_DIR).count
         self._log(
-            f"AstroLab Studio ready | Kokoro Local: Astro=bm_george, Friend=am_puck | "
-            f"Gemini Profile: Astro={doc_v}, Friend={fr_v} | {key_cnt} Gemini key(s) loaded."
+            f"AstroLab Studio v8 ready | Host=Astro ({HOST_PROFILE['kokoro_voice']}) | "
+            f"6 Documentary Guests loaded | {key_cnt} Gemini key(s) loaded."
         )
 
     def _poll_ui_queue(self) -> None:
@@ -399,15 +428,30 @@ class AstroLabStudioApp(ctk.CTk):
             except Exception:
                 pass
 
+    def _get_episode_guest_id(self) -> str:
+        return normalize_guest_id(self.episode_guest_menu.get(), fallback="dr_nova")
+
+    def _on_episode_guest_changed(self, selected_label: str) -> None:
+        gid = normalize_guest_id(selected_label, fallback="dr_nova")
+        info = get_guest_info(gid)
+        self.friend_voice_menu.set(get_kokoro_option_for_voice(info["kokoro_voice"]))
+        self._refresh_clip_list()
+        self._log(f"[Cast] Episode Guest set to {info['label']} (Voice: {info['kokoro_voice']})")
+
     def _refresh_clip_list(self) -> None:
         for b in self._clip_buttons:
             b.destroy()
         self._clip_buttons.clear()
 
+        ep_guest = self._get_episode_guest_id()
         for idx, c in enumerate(self.clips):
-            preview = (c.get("text") or "")[:42]
+            preview = (c.get("text") or "")[:38]
             mode_lbl = c.get("mode") or "two_shot"
-            spk_lbl = "astro" if (c.get("speaker") or "doc") == "doc" else "friend"
+            if (c.get("speaker") or "doc") == "doc":
+                spk_lbl = "Astro"
+            else:
+                gid = normalize_guest_id(c.get("guest"), fallback=ep_guest)
+                spk_lbl = get_guest_info(gid)["name"].title()
             label = f"#{idx+1:02d} [{mode_lbl}] {spk_lbl}: {preview}..."
             btn = ctk.CTkButton(
                 self.clip_scroll,
@@ -430,7 +474,12 @@ class AstroLabStudioApp(ctk.CTk):
         bg_val = c.get("background") or default_bg
         self.bg_menu.set(bg_val if bg_val in BACKGROUNDS else default_bg)
         spk_val = c.get("speaker") or "doc"
-        self.speaker_menu.set("friend" if spk_val == "friend" else "astro")
+        self.speaker_menu.set("guest" if spk_val == "friend" else "host (Astro)")
+        clip_guest_raw = (c.get("guest") or "").strip()
+        if clip_guest_raw and clip_guest_raw in GUEST_CAST:
+            self.clip_guest_menu.set(GUEST_CAST[clip_guest_raw]["label"])
+        else:
+            self.clip_guest_menu.set("(Episode Default)")
         doc_em = c.get("doc_emotion") or "neutral"
         self.doc_em_menu.set(doc_em if doc_em in EMOTIONS else "neutral")
         fr_em = c.get("friend_emotion") or "neutral"
@@ -445,6 +494,7 @@ class AstroLabStudioApp(ctk.CTk):
         self.sketch_style_menu.set(sk_val if sk_val in SKETCH_STYLES else "diagram")
         self.show_hand_var.set(bool(True if c.get("show_hand") is None else c.get("show_hand")))
         self.reveal_color_var.set(bool(True if c.get("reveal_color") is None else c.get("reveal_color")))
+        self.clip_nameplate_var.set(bool(True if c.get("show_nameplate") is None else c.get("show_nameplate")))
         ov_val = c.get("overlay_format") or "green_screen"
         self.overlay_menu.set(ov_val if ov_val in OVERLAY_FORMATS else "green_screen")
         self.wb_entry.delete(0, "end")
@@ -469,7 +519,9 @@ class AstroLabStudioApp(ctk.CTk):
         c = self.clips[self.selected_idx]
         c["mode"] = self.mode_menu.get()
         c["background"] = self.bg_menu.get()
-        c["speaker"] = "friend" if self.speaker_menu.get() == "friend" else "doc"
+        c["speaker"] = "friend" if self.speaker_menu.get() == "guest" else "doc"
+        cg_val = self.clip_guest_menu.get()
+        c["guest"] = "" if cg_val == "(Episode Default)" else GUEST_LABEL_TO_ID.get(cg_val, "")
         c["doc_emotion"] = self.doc_em_menu.get()
         c["friend_emotion"] = self.fr_em_menu.get()
         c["sfx"] = self.sfx_menu.get()
@@ -478,6 +530,7 @@ class AstroLabStudioApp(ctk.CTk):
         c["sketch_style"] = self.sketch_style_menu.get()
         c["show_hand"] = bool(self.show_hand_var.get())
         c["reveal_color"] = bool(self.reveal_color_var.get())
+        c["show_nameplate"] = bool(self.clip_nameplate_var.get())
         c["overlay_format"] = self.overlay_menu.get()
         c["whiteboard_text"] = self.wb_entry.get().replace("\\n", "\n")
         c["whiteboard_image"] = self.img_entry.get().strip()
@@ -495,13 +548,15 @@ class AstroLabStudioApp(ctk.CTk):
         self.clips.append(
             {
                 "mode": "two_shot",
-                "background": "cozy_tea_room",
+                "background": "observatory_lounge",
                 "speaker": "doc",
+                "guest": "",
+                "show_nameplate": True,
                 "text": "New dialogue line.",
                 "doc_emotion": "neutral",
                 "friend_emotion": "neutral",
                 "sfx": "",
-                "camera": "none",
+                "camera": "auto_speaker_focus",
                 "board_reveal_delay": 0.0,
                 "overlay_format": "green_screen",
             }
@@ -672,20 +727,25 @@ class AstroLabStudioApp(ctk.CTk):
         voice_overrides = None
         if voice_engine == "kokoro":
             voice_overrides = {
-                "doc": parse_kokoro_voice_id(self.doc_voice_menu.get(), "bm_george"),
-                "friend": parse_kokoro_voice_id(self.friend_voice_menu.get(), "am_puck"),
+                "doc": parse_kokoro_voice_id(self.doc_voice_menu.get(), HOST_PROFILE["kokoro_voice"]),
+                "friend": parse_kokoro_voice_id(self.friend_voice_menu.get(), "af_bella"),
             }
+        default_guest = self._get_episode_guest_id()
+        show_nameplates = bool(self.show_nameplates_var.get())
         instructions = (self.inst_entry.get() or "").strip()
 
         self.btn_render_one.configure(state="disabled")
         self.btn_render_all.configure(state="disabled")
         self.progress_bar.set(0.0)
         voice_note = (
-            f"kokoro(Astro={voice_overrides['doc']}, Friend={voice_overrides['friend']})"
+            f"kokoro(Host={voice_overrides['doc']}, Guest={voice_overrides['friend']})"
             if voice_overrides
             else voice_engine
         )
-        self._log(f"Starting render ({len(indices)} clip(s), voice={voice_note}, export={export_mode})...")
+        self._log(
+            f"Starting render ({len(indices)} clip(s), guest={default_guest}, "
+            f"nameplates={'ON' if show_nameplates else 'OFF'}, voice={voice_note}, export={export_mode})..."
+        )
 
         def worker():
             try:
@@ -698,6 +758,8 @@ class AstroLabStudioApp(ctk.CTk):
                     voice_engine=voice_engine,
                     voice_overrides=voice_overrides,
                     director_instructions=instructions,
+                    default_guest=default_guest,
+                    show_nameplates=show_nameplates,
                     progress_cb=lambda pct, msg: self._ui_queue.put(
                         ("call", lambda p=pct, m=msg: self._update_progress(p, m))
                     ),

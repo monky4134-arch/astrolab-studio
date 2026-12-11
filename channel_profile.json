@@ -1,17 +1,21 @@
 {
   "channel_name": "AstroLab Studio",
-  "voice_engine": "gemini_tts",
+  "niche": "Astrophysics & Astronomy Documentary",
   "tts_model": "gemini-2.5-flash-preview-tts",
   "characters": {
     "doc": {
-      "display_name": "Astro",
-      "voice": "Charon",
-      "persona": "Calm, warm, knowledgeable astrophysicist with round glasses and a ringed-atom badge"
+      "name": "Astro",
+      "role": "Young Space-Obsessed Documentary Host",
+      "voice": "Puck",
+      "kokoro_voice": "am_echo",
+      "persona": "Energetic young space enthusiast in a cosmic hoodie with studio headphones around his neck."
     },
     "friend": {
-      "display_name": "Friend",
-      "voice": "Puck",
-      "persona": "Curious, skeptical, energetic, humorous sidekick"
+      "name": "Dr. Nova",
+      "role": "Default Documentary Guest (Astrophysicist & Cosmologist)",
+      "voice": "Kore",
+      "kokoro_voice": "af_bella",
+      "persona": "Default guest slot supporting 6 documentary characters: dr_nova, commander, prof_orion, eng_lyra, friend, aria_ai."
     }
   }
 }

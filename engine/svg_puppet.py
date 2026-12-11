@@ -1,13 +1,137 @@
 """
-Version 7 (AstroLab Studio): Rich Warm 2D Doodle + Cosmic Astrophysics Multi-Background System
+Version 8 (AstroLab Studio — Documentary Cast Edition):
+- Main Host (doc slot): Young space-obsessed host ("Astro") with messy youthful hair,
+  space hoodie (ringed-planet & rocket emblem), and studio headphones around neck.
+- 6 Documentary Guest Characters (friend slot, switchable per episode OR per clip):
+    1. dr_nova    : Dr. Nova (Astrophysicist & Cosmologist)
+    2. commander  : Commander Marcus (Astronaut & Mission Pilot)
+    3. prof_orion : Prof. Orion (Theoretical Physicist)
+    4. eng_lyra   : Eng. Lyra (Rocket & Telescope Engineer)
+    5. friend     : Sam (Curious Space Fan)
+    6. aria_ai    : A.R.I.A. (Cosmic AI Hologram)
+- Optional Broadcast Documentary Lower-Third Nameplate (#doc_nameplate)
 - 5 selectable layered illustrated backgrounds:
-    1. observatory_lounge: warm cream observatory study with starry night window, framed ringed-planet art, brass telescope, wood table & ceramic mugs
-    2. astro_whiteboard: warm cream studio with floor lamp, physics bookshelf + mini globe, and LARGE 16:9 presentation whiteboard
-    3. star_map_board: warm studio with framed cork research pin-board & pinned constellation/orbit sticky notes
-    4. physics_chalkboard: deep cosmic-slate chalkboard with faint chalk physics equations (E=mc², r_s=2GM/c²)
-    5. deep_space_stage: deep midnight-navy cosmic stage with twinkling stars, subtle nebula glow, and warm spotlight
-- Harmonized character styling: dark charcoal ink (#1E1E24), warm off-white fill (#FAF7F2), astrophysicist lanyard & ringed-atom badge (#3B5B92 / #E9C46A)
+    observatory_lounge, astro_whiteboard, star_map_board, physics_chalkboard, deep_space_stage
 """
+
+HOST_PROFILE = {
+    "id": "astro",
+    "name": "ASTRO",
+    "role": "Space Documentary Host",
+    "kokoro_voice": "am_echo",
+    "gemini_voice": "Puck",
+    "edge_voice": {"voice": "en-US-AndrewMultilingualNeural", "rate": "+3%", "pitch": "+2Hz"},
+    "accent": "#E9C46A",
+}
+
+GUEST_CAST = {
+    "dr_nova": {
+        "id": "dr_nova",
+        "label": "Dr. Nova — Astrophysicist",
+        "name": "DR. NOVA",
+        "role": "Astrophysicist & Cosmologist",
+        "kokoro_voice": "af_bella",
+        "gemini_voice": "Kore",
+        "edge_voice": {"voice": "en-US-AriaNeural", "rate": "+0%", "pitch": "+0Hz"},
+        "accent": "#6C63FF",
+    },
+    "commander": {
+        "id": "commander",
+        "label": "Commander Marcus — Astronaut",
+        "name": "CMDR. MARCUS",
+        "role": "Astronaut & Mission Pilot",
+        "kokoro_voice": "am_fenrir",
+        "gemini_voice": "Fenrir",
+        "edge_voice": {"voice": "en-US-ChristopherNeural", "rate": "+0%", "pitch": "-2Hz"},
+        "accent": "#E76F51",
+    },
+    "prof_orion": {
+        "id": "prof_orion",
+        "label": "Prof. Orion — Theoretical Physicist",
+        "name": "PROF. ORION",
+        "role": "Theoretical Physicist",
+        "kokoro_voice": "bm_george",
+        "gemini_voice": "Charon",
+        "edge_voice": {"voice": "en-GB-RyanNeural", "rate": "-2%", "pitch": "-2Hz"},
+        "accent": "#E9C46A",
+    },
+    "eng_lyra": {
+        "id": "eng_lyra",
+        "label": "Eng. Lyra — Rocket Engineer",
+        "name": "ENG. LYRA",
+        "role": "Rocket & Telescope Engineer",
+        "kokoro_voice": "af_nova",
+        "gemini_voice": "Aoede",
+        "edge_voice": {"voice": "en-US-JennyNeural", "rate": "+3%", "pitch": "+1Hz"},
+        "accent": "#F4A261",
+    },
+    "friend": {
+        "id": "friend",
+        "label": "Sam — Curious Space Fan",
+        "name": "SAM",
+        "role": "Curious Space Enthusiast",
+        "kokoro_voice": "am_puck",
+        "gemini_voice": "Puck",
+        "edge_voice": {"voice": "en-US-BrianMultilingualNeural", "rate": "+4%", "pitch": "+0Hz"},
+        "accent": "#2A9D8F",
+    },
+    "aria_ai": {
+        "id": "aria_ai",
+        "label": "A.R.I.A. — Cosmic AI Hologram",
+        "name": "A.R.I.A.",
+        "role": "Cosmic AI Hologram",
+        "kokoro_voice": "bf_emma",
+        "gemini_voice": "Leda",
+        "edge_voice": {"voice": "en-GB-SoniaNeural", "rate": "+2%", "pitch": "+2Hz"},
+        "accent": "#4CC9F0",
+    },
+}
+
+GUEST_IDS = list(GUEST_CAST.keys())
+GUEST_LABELS = [GUEST_CAST[gid]["label"] for gid in GUEST_IDS]
+GUEST_LABEL_TO_ID = {GUEST_CAST[gid]["label"]: gid for gid in GUEST_IDS}
+
+
+def normalize_guest_id(raw: str | None, fallback: str = "dr_nova") -> str:
+    val = (raw or "").strip()
+    if not val:
+        return fallback
+    if val in GUEST_CAST:
+        return val
+    if val in GUEST_LABEL_TO_ID:
+        return GUEST_LABEL_TO_ID[val]
+    low = val.lower()
+    aliases = {
+        "nova": "dr_nova",
+        "dr nova": "dr_nova",
+        "dr. nova": "dr_nova",
+        "astrophysicist": "dr_nova",
+        "marcus": "commander",
+        "cmdr": "commander",
+        "cmdr. marcus": "commander",
+        "commander marcus": "commander",
+        "astronaut": "commander",
+        "orion": "prof_orion",
+        "prof orion": "prof_orion",
+        "prof. orion": "prof_orion",
+        "professor": "prof_orion",
+        "lyra": "eng_lyra",
+        "eng lyra": "eng_lyra",
+        "eng. lyra": "eng_lyra",
+        "engineer": "eng_lyra",
+        "sam": "friend",
+        "aria": "aria_ai",
+        "a.r.i.a.": "aria_ai",
+        "ai": "aria_ai",
+        "hologram": "aria_ai",
+    }
+    return aliases.get(low, fallback)
+
+
+def get_guest_info(guest_id: str | None) -> dict:
+    gid = normalize_guest_id(guest_id, fallback="dr_nova")
+    return GUEST_CAST[gid]
+
 
 DOC_SVG_INNER = r"""
   <g id="doc_root">
@@ -29,22 +153,41 @@ DOC_SVG_INNER = r"""
       <g id="doc_hand_left" transform="translate(346, 648)"></g>
     </g>
 
+    <!-- Young Space-Obsessed Host: Space Hoodie + Headphones around neck -->
     <g id="doc_torso">
+      <!-- Hoodie hood fold resting behind shoulders -->
+      <path d="M 404 446 C 428 486 552 486 576 446 C 562 418 418 418 404 446 Z"
+            fill="#2B3E63" stroke="#1E1E24" stroke-width="10" stroke-linejoin="round"/>
+      <!-- Main Hoodie Torso (warm cosmic navy-slate tint, clean doodle ink) -->
       <path d="M 420 436 C 392 522 375 645 385 692 C 425 724 550 724 592 692 C 605 640 585 515 562 436 Z"
-            fill="#FAF7F2" stroke="#1E1E24" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
-      <!-- Astrophysicist observatory lanyard + ringed-planet / atom badge -->
-      <g stroke-linecap="round" stroke-linejoin="round">
-        <path d="M 442 442 L 490 526 L 542 442" fill="none" stroke="#3B5B92" stroke-width="10"/>
-        <rect x="466" y="524" width="48" height="32" rx="6" fill="#E8EEF7" stroke="#1E1E24" stroke-width="6"/>
-        <line x1="477" y1="536" x2="503" y2="536" stroke="#3B5B92" stroke-width="4.5"/>
-        <line x1="477" y1="546" x2="496" y2="546" stroke="#1E1E24" stroke-width="3.5"/>
-        <!-- Ringed-planet / atom chest emblem -->
-        <g transform="translate(544, 518)">
-          <ellipse cx="0" cy="0" rx="28" ry="10" transform="rotate(-24)" fill="none" stroke="#3B5B92" stroke-width="5.5"/>
-          <ellipse cx="0" cy="0" rx="28" ry="10" transform="rotate(24)" fill="none" stroke="#3B5B92" stroke-width="4" opacity="0.65"/>
-          <circle cx="0" cy="0" r="11" fill="#E9C46A" stroke="#1E1E24" stroke-width="4.5"/>
-          <circle cx="24" cy="-10" r="4" fill="#3B5B92" stroke="none"/>
-        </g>
+            fill="#344B75" stroke="#1E1E24" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Hoodie kangaroo pocket seam -->
+      <path d="M 416 678 L 434 624 L 548 624 L 566 678" fill="#2A3E63" stroke="#1E1E24" stroke-width="6.5" stroke-linejoin="round"/>
+      <!-- Hoodie drawstrings with gold aglets -->
+      <g stroke-linecap="round">
+        <path d="M 464 468 Q 458 510 462 542" fill="none" stroke="#FAF7F2" stroke-width="6"/>
+        <path d="M 522 468 Q 528 510 524 542" fill="none" stroke="#FAF7F2" stroke-width="6"/>
+        <circle cx="462" cy="544" r="4.5" fill="#E9C46A" stroke="#1E1E24" stroke-width="2.5"/>
+        <circle cx="524" cy="544" r="4.5" fill="#E9C46A" stroke="#1E1E24" stroke-width="2.5"/>
+      </g>
+      <!-- Space-nerd Chest Graphic: Ringed Saturn + Tiny Orbiting Rocket & Stars -->
+      <g transform="translate(494, 560)">
+        <ellipse cx="0" cy="0" rx="46" ry="15" transform="rotate(-18)" fill="none" stroke="#E9C46A" stroke-width="6"/>
+        <circle cx="0" cy="0" r="22" fill="#E76F51" stroke="#1E1E24" stroke-width="5"/>
+        <path d="M -38 11 Q 0 22 40 -10" fill="none" stroke="#E9C46A" stroke-width="6" stroke-linecap="round"/>
+        <!-- Tiny white stars on hoodie -->
+        <circle cx="-44" cy="-22" r="3.5" fill="#FAF7F2"/>
+        <circle cx="44" cy="-26" r="3" fill="#E9C46A"/>
+        <circle cx="38" cy="24" r="2.8" fill="#FAF7F2"/>
+      </g>
+      <!-- Over-Ear Studio Headphones resting casually around neck -->
+      <g stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 432 448 Q 492 492 552 448" fill="none" stroke="#222630" stroke-width="11"/>
+        <!-- Left & Right Ear Cups -->
+        <rect x="412" y="454" width="32" height="48" rx="14" transform="rotate(-18 428 478)" fill="#E76F51" stroke-width="6"/>
+        <rect x="418" y="463" width="12" height="30" rx="6" transform="rotate(-18 424 478)" fill="#222630" stroke="none"/>
+        <rect x="540" y="454" width="32" height="48" rx="14" transform="rotate(18 556 478)" fill="#E76F51" stroke-width="6"/>
+        <rect x="554" y="463" width="12" height="30" rx="6" transform="rotate(18 560 478)" fill="#222630" stroke="none"/>
       </g>
     </g>
 
@@ -55,30 +198,25 @@ DOC_SVG_INNER = r"""
 
     <g id="doc_head_group" transform="rotate(0 490 444)">
       <g id="doc_head_base">
-        <ellipse cx="490" cy="288" rx="154" ry="160" fill="#FAF7F2" stroke="#1E1E24" stroke-width="13"/>
-        <!-- Subtle warm cheek tint -->
-        <ellipse cx="426" cy="348" rx="22" ry="12" fill="rgba(235,130,120,0.22)"/>
-        <ellipse cx="606" cy="342" rx="20" ry="11" fill="rgba(235,130,120,0.22)"/>
-        <g fill="none" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M 336 276 C 325 220 342 172 392 176" stroke-width="12"/>
-          <path d="M 408 190 C 472 218 545 215 600 185" stroke-width="12"/>
-          <path d="M 600 185 C 626 202 634 222 632 238" stroke-width="11"/>
-          <path d="M 396 164 C 446 122 548 124 584 162 C 628 170 644 202 632 234" stroke-width="12"/>
-          <path d="M 435 168 Q 495 154 556 156" stroke-width="8"/>
-          <path d="M 442 192 Q 512 182 574 168" stroke-width="8"/>
-          <path d="M 352 252 Q 368 212 392 196" stroke-width="7"/>
-          <path d="M 362 272 Q 396 246 408 196" stroke-width="7"/>
-        </g>
+        <!-- Back messy hair tuft silhouette -->
+        <path d="M 332 272 C 304 218 326 150 388 140 C 420 96 510 92 554 128 C 608 118 656 168 648 228 L 622 232 C 612 182 558 164 490 168 C 420 172 364 204 352 268 Z"
+              fill="#2B2A33" stroke="#1E1E24" stroke-width="10" stroke-linejoin="round"/>
+        <!-- Face -->
+        <ellipse cx="490" cy="292" rx="150" ry="154" fill="#FAF7F2" stroke="#1E1E24" stroke-width="13"/>
+        <!-- Subtle youthful warm cheek blush -->
+        <ellipse cx="426" cy="346" rx="20" ry="10" fill="rgba(235,130,120,0.22)"/>
+        <ellipse cx="602" cy="340" rx="18" ry="10" fill="rgba(235,130,120,0.22)"/>
+        <!-- Youthful spiky / tousled front bangs (space-nerd vibe, NO old-man glasses!) -->
+        <path d="M 342 252 C 350 184 416 138 496 138 C 578 138 634 176 638 238
+                 C 618 202 588 184 556 208 C 566 184 548 172 512 204
+                 C 514 178 486 166 444 206 C 446 182 414 182 384 222
+                 C 372 236 356 248 342 252 Z"
+              fill="#2B2A33" stroke="#1E1E24" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- Energetic cowlick spikes on top -->
+        <path d="M 454 136 Q 436 96 472 114 Q 496 86 516 122" fill="#2B2A33" stroke="#1E1E24" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
       </g>
       <g id="doc_eyes"></g>
       <g id="doc_brows" fill="none" stroke="#1E1E24" stroke-width="9" stroke-linecap="round"></g>
-      <g id="doc_glasses" fill="none" stroke="#1E1E24" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="468" cy="300" r="52"/>
-        <circle cx="612" cy="293" r="48"/>
-        <path d="M 520 295 Q 542 282 564 291" stroke-width="11"/>
-        <path d="M 416 296 L 325 289 Q 312 293 315 314" stroke-width="11"/>
-        <path d="M 660 288 L 642 290" stroke-width="10"/>
-      </g>
       <g id="doc_mouth"></g>
       <g id="doc_accents"></g>
     </g>
@@ -108,8 +246,83 @@ FRIEND_SVG_INNER = r"""
     </g>
 
     <g id="friend_torso">
-      <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+      <!-- Base Torso Shape (used by Sam/friend) -->
+      <path id="friend_torso_base" d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
             fill="#FAF7F2" stroke="#1E1E24" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- GUEST 1: Dr. Nova (Astrophysicist blazer + lapels + gold star pin) -->
+      <g class="guest-layer" data-guest="dr_nova" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+              fill="#4A3F6B" stroke-width="13"/>
+        <polygon points="452,448 544,448 498,568" fill="#FAF7F2" stroke-width="6"/>
+        <path d="M 452 448 L 434 516 L 468 532 L 498 568" fill="#3B3157" stroke-width="6"/>
+        <path d="M 544 448 L 562 516 L 528 532 L 498 568" fill="#3B3157" stroke-width="6"/>
+        <polygon points="544,536 549,548 562,549 552,557 555,569 544,562 533,569 536,557 526,549 539,548"
+                 fill="#E9C46A" stroke-width="3.5"/>
+        <circle cx="498" cy="604" r="7" fill="#E9C46A" stroke-width="3.5"/>
+        <circle cx="498" cy="648" r="7" fill="#E9C46A" stroke-width="3.5"/>
+      </g>
+
+      <!-- GUEST 2: Commander Marcus (Astronaut Flight Suit + Mission Patch + Collar Ring) -->
+      <g class="guest-layer" data-guest="commander" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+              fill="#F2F4F8" stroke-width="13"/>
+        <ellipse cx="498" cy="454" rx="74" ry="18" fill="#D47452" stroke-width="7"/>
+        <path d="M 448 470 L 438 712" fill="none" stroke="#3B5B92" stroke-width="12"/>
+        <path d="M 548 470 L 558 712" fill="none" stroke="#3B5B92" stroke-width="12"/>
+        <rect x="462" y="536" width="72" height="58" rx="9" fill="#DCE3EE" stroke-width="6"/>
+        <circle cx="482" cy="558" r="8" fill="#E63946" stroke-width="3.5"/>
+        <circle cx="508" cy="558" r="8" fill="#2A9D8F" stroke-width="3.5"/>
+        <line x1="474" y1="578" x2="522" y2="578" stroke="#1E1E24" stroke-width="5"/>
+        <circle cx="446" cy="512" r="19" fill="#264653" stroke-width="4.5"/>
+        <path d="M 436 518 Q 446 500 458 506" fill="none" stroke="#E9C46A" stroke-width="4"/>
+      </g>
+
+      <!-- GUEST 3: Prof. Orion (Academic Sweater Vest + Collared Shirt + Bowtie) -->
+      <g class="guest-layer" data-guest="prof_orion" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+              fill="#6B705C" stroke-width="13"/>
+        <polygon points="454,446 542,446 498,526" fill="#FAF7F2" stroke-width="6"/>
+        <polygon points="498,554 522,592 498,630 474,592" fill="rgba(233,196,106,0.35)" stroke="#1E1E24" stroke-width="4"/>
+        <g transform="translate(498, 474)">
+          <polygon points="-28,-13 0,0 -28,13" fill="#9B2226" stroke-width="5"/>
+          <polygon points="28,-13 0,0 28,13" fill="#9B2226" stroke-width="5"/>
+          <circle cx="0" cy="0" r="8" fill="#AE2012" stroke-width="4"/>
+        </g>
+        <rect x="530" y="544" width="32" height="10" rx="3" fill="#FAF7F2" stroke-width="4"/>
+        <line x1="546" y1="522" x2="546" y2="544" stroke="#E9C46A" stroke-width="6"/>
+      </g>
+
+      <!-- GUEST 4: Eng. Lyra (Ochre Utility Engineering Jacket + Lanyard + Pocket Tools) -->
+      <g class="guest-layer" data-guest="eng_lyra" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+              fill="#D9822B" stroke-width="13"/>
+        <path d="M 468 446 L 498 506 L 528 446 Z" fill="#2B2D42" stroke-width="6"/>
+        <line x1="498" y1="506" x2="498" y2="718" stroke="#1E1E24" stroke-width="7"/>
+        <path d="M 462 450 L 498 552 L 534 450" fill="none" stroke="#264653" stroke-width="7"/>
+        <rect x="478" y="550" width="40" height="28" rx="5" fill="#FAF7F2" stroke-width="5"/>
+        <rect x="524" y="586" width="46" height="44" rx="6" fill="#C46E1E" stroke-width="5.5"/>
+        <line x1="540" y1="564" x2="540" y2="586" stroke="#DCE3EE" stroke-width="7"/>
+        <line x1="556" y1="568" x2="556" y2="586" stroke="#E9C46A" stroke-width="6"/>
+      </g>
+
+      <!-- GUEST 5: Sam (Classic Curious Friend — clean casual tee) -->
+      <g class="guest-layer" data-guest="friend" style="display:none">
+        <path d="M 460 448 Q 498 476 536 448" fill="none" stroke="#1E1E24" stroke-width="7" stroke-linecap="round"/>
+      </g>
+
+      <!-- GUEST 6: A.R.I.A. (Cosmic AI Hologram — glowing cyan circuit torso) -->
+      <g class="guest-layer" data-guest="aria_ai" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+              fill="rgba(76,201,240,0.28)" stroke="#00B4D8" stroke-width="11"/>
+        <polygon points="498,504 532,554 498,604 464,554" fill="rgba(76,201,240,0.45)" stroke="#0077B6" stroke-width="6"/>
+        <circle cx="498" cy="554" r="12" fill="#90E0EF" stroke="#0077B6" stroke-width="4"/>
+        <path d="M 464 554 L 424 554 L 414 596 M 532 554 L 572 554 L 582 596 M 498 604 L 498 674"
+              fill="none" stroke="#00B4D8" stroke-width="5"/>
+        <circle cx="414" cy="596" r="6" fill="#4CC9F0"/>
+        <circle cx="582" cy="596" r="6" fill="#4CC9F0"/>
+        <circle cx="498" cy="674" r="6" fill="#4CC9F0"/>
+      </g>
     </g>
 
     <g id="friend_arm_right_g" stroke="#1E1E24" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
@@ -118,19 +331,96 @@ FRIEND_SVG_INNER = r"""
     </g>
 
     <g id="friend_head_group" transform="rotate(0 492 454)">
+      <!-- Back Hair / Halo Layers (behind face ellipse) -->
+      <g id="friend_hair_back">
+        <g class="guest-layer" data-guest="dr_nova" stroke="#1E1E24" stroke-width="11" stroke-linejoin="round">
+          <circle cx="584" cy="148" r="56" fill="#3A2A24"/>
+          <path d="M 326 300 C 314 196 382 126 492 128 C 606 130 668 198 658 312 C 646 376 618 410 590 426 L 392 424 C 354 402 332 362 326 300 Z"
+                fill="#3A2A24"/>
+        </g>
+        <g class="guest-layer" data-guest="prof_orion" stroke="#1E1E24" stroke-width="10" stroke-linejoin="round" style="display:none">
+          <path d="M 332 288 C 282 260 284 198 332 190 C 316 144 374 114 422 142 C 458 106 534 106 568 142 C 618 116 672 148 652 196 C 698 206 694 268 648 292 Z"
+                fill="#E5E5EA"/>
+        </g>
+        <g class="guest-layer" data-guest="eng_lyra" stroke="#1E1E24" stroke-width="10" stroke-linejoin="round" style="display:none">
+          <path d="M 624 218 C 700 184 736 254 708 340 C 682 316 654 300 634 294 Z" fill="#5C3A21"/>
+          <circle cx="634" cy="232" r="16" fill="#E76F51" stroke-width="6"/>
+        </g>
+        <g class="guest-layer" data-guest="aria_ai" style="display:none">
+          <ellipse cx="492" cy="116" rx="112" ry="22" fill="none" stroke="#4CC9F0" stroke-width="7"/>
+          <circle cx="604" cy="116" r="8" fill="#90E0EF"/>
+        </g>
+      </g>
+
       <g id="friend_head_base">
-        <ellipse cx="492" cy="300" rx="162" ry="156" fill="#FAF7F2" stroke="#1E1E24" stroke-width="13"/>
+        <ellipse id="friend_face_ellipse" cx="492" cy="300" rx="162" ry="156" fill="#FAF7F2" stroke="#1E1E24" stroke-width="13"/>
         <ellipse cx="378" cy="345" rx="20" ry="11" fill="rgba(235,130,120,0.22)"/>
         <ellipse cx="556" cy="348" rx="22" ry="12" fill="rgba(235,130,120,0.22)"/>
-        <g fill="none" stroke="#1E1E24" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+
+        <!-- Dr. Nova front bangs -->
+        <g class="guest-layer" data-guest="dr_nova" stroke="#1E1E24" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M 334 266 C 350 184 422 142 500 144 C 578 146 642 188 652 266 C 618 220 568 192 508 194 C 446 196 382 224 334 266 Z"
+                fill="#3A2A24"/>
+        </g>
+        <!-- Commander Marcus short crew-cut + comms earpiece -->
+        <g class="guest-layer" data-guest="commander" stroke="#1E1E24" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <path d="M 346 238 C 362 152 442 128 518 134 C 588 140 636 178 642 234 C 606 196 544 184 476 188 C 414 192 372 212 346 238 Z"
+                fill="#3D342E"/>
+          <rect x="642" y="286" width="22" height="46" rx="10" fill="#264653" stroke-width="6"/>
+          <path d="M 650 326 Q 630 378 552 384" fill="none" stroke="#264653" stroke-width="6"/>
+          <circle cx="548" cy="384" r="7" fill="#E76F51" stroke-width="4"/>
+        </g>
+        <!-- Prof. Orion front silver wisps & neat mustache -->
+        <g class="guest-layer" data-guest="prof_orion" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <path d="M 346 244 Q 418 164 494 176 Q 570 164 638 240" fill="none" stroke-width="10"/>
+          <path d="M 426 352 Q 452 332 474 348 Q 496 332 522 352 Q 496 364 474 356 Q 452 364 426 352 Z"
+                fill="#E5E5EA" stroke-width="6"/>
+        </g>
+        <!-- Eng. Lyra front bangs + forehead safety goggles -->
+        <g class="guest-layer" data-guest="eng_lyra" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <path d="M 340 256 C 356 176 426 138 504 142 C 582 146 640 186 646 254 C 602 214 548 194 490 202 C 430 210 374 226 340 256 Z"
+                fill="#5C3A21" stroke-width="10"/>
+          <path d="M 340 226 Q 492 204 644 226" fill="none" stroke="#264653" stroke-width="11"/>
+          <rect x="382" y="182" width="84" height="52" rx="18" fill="#8ECAE6" stroke-width="7"/>
+          <rect x="492" y="182" width="84" height="52" rx="18" fill="#8ECAE6" stroke-width="7"/>
+          <line x1="466" y1="208" x2="492" y2="208" stroke-width="7"/>
+          <line x1="398" y1="196" x2="416" y2="212" stroke="#FFFFFF" stroke-width="4.5"/>
+          <line x1="508" y1="196" x2="526" y2="212" stroke="#FFFFFF" stroke-width="4.5"/>
+        </g>
+        <!-- Sam (Classic Curious Friend spiky tuft) -->
+        <g class="guest-layer" data-guest="friend" fill="none" stroke="#1E1E24" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" style="display:none">
           <path d="M 448 180 C 370 164 352 130 436 146"/>
           <path d="M 494 166 C 436 126 432 98 482 122 C 518 138 552 155 572 178"/>
           <path d="M 588 134 L 596 184"/>
           <path d="M 596 184 L 630 174"/>
         </g>
+        <!-- A.R.I.A. sleek digital hologram headset nodes & scanlines -->
+        <g class="guest-layer" data-guest="aria_ai" style="display:none">
+          <rect x="318" y="274" width="22" height="56" rx="10" fill="#4CC9F0" stroke="#0077B6" stroke-width="6"/>
+          <rect x="644" y="274" width="22" height="56" rx="10" fill="#4CC9F0" stroke="#0077B6" stroke-width="6"/>
+          <path d="M 380 212 Q 492 184 604 212" fill="none" stroke="#00B4D8" stroke-width="6" stroke-dasharray="12 8"/>
+        </g>
       </g>
+
       <g id="friend_eyes"></g>
       <g id="friend_brows" fill="none" stroke="#1E1E24" stroke-width="10" stroke-linecap="round"></g>
+
+      <!-- Optional Guest Eyewear (drawn ABOVE eyes) -->
+      <g id="friend_glasses">
+        <g class="guest-layer" data-guest="dr_nova" fill="none" stroke="#1E1E24" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="336" y="266" width="94" height="68" rx="22"/>
+          <rect x="466" y="268" width="94" height="68" rx="22"/>
+          <path d="M 430 296 Q 448 286 466 296"/>
+          <path d="M 560 294 L 642 288"/>
+        </g>
+        <g class="guest-layer" data-guest="prof_orion" fill="none" stroke="#1E1E24" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <circle cx="382" cy="302" r="46"/>
+          <circle cx="512" cy="305" r="46"/>
+          <path d="M 428 302 Q 447 290 466 303"/>
+          <path d="M 558 303 L 646 296"/>
+        </g>
+      </g>
+
       <g id="friend_mouth"></g>
       <g id="friend_accents"></g>
     </g>
@@ -475,6 +765,32 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     font-weight: 700; font-size: 32px; line-height: 1.3; color: #1E1E24;
     display: none;
   }}
+  /* Broadcast Documentary Lower-Third Nameplate */
+  #doc_nameplate {{
+    position: absolute; bottom: 44px; left: 68px;
+    display: none; align-items: stretch; gap: 0;
+    background: rgba(16, 23, 39, 0.90);
+    border: 3px solid rgba(250, 247, 242, 0.22);
+    border-radius: 10px; overflow: hidden;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+    font-family: "Segoe UI", Arial, sans-serif;
+    z-index: 30;
+  }}
+  #doc_nameplate.right-side {{
+    left: auto; right: 68px;
+  }}
+  #np_bar {{
+    width: 10px; background: #E9C46A; flex-shrink: 0;
+  }}
+  #np_body {{
+    padding: 12px 26px 13px 20px; display: flex; flex-direction: column; justify-content: center;
+  }}
+  #np_name {{
+    font-size: 30px; font-weight: 800; letter-spacing: 1.4px; color: #FAF7F2; line-height: 1.1;
+  }}
+  #np_role {{
+    font-size: 20px; font-weight: 500; color: #CBD5E1; margin-top: 3px; letter-spacing: 0.4px;
+  }}
   .puppet {{ position: absolute; width: 740px; height: 740px; }}
   #fg_tea_table {{
     position: absolute; inset: 0; width: 1920px; height: 1080px;
@@ -696,6 +1012,15 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     </svg>
 
     <div id="paper_overlay"></div>
+
+    <!-- Documentary Lower-Third Nameplate -->
+    <div id="doc_nameplate">
+      <div id="np_bar"></div>
+      <div id="np_body">
+        <div id="np_name">ASTRO</div>
+        <div id="np_role">Space Documentary Host</div>
+      </div>
+    </div>
   </div>
 <script>
 {PUPPET_JS_ENGINE}
@@ -761,13 +1086,47 @@ window.applyFrame = function(frame) {{
 
   const docEl = document.getElementById("svg_doc");
   const friendEl = document.getElementById("svg_friend");
+
+  // Switch active Documentary Guest variant inside #svg_friend
+  const activeGuest = frame.guest_id || "dr_nova";
+  const isHolo = activeGuest === "aria_ai";
+  document.querySelectorAll("#svg_friend .guest-layer").forEach((el) => {{
+    el.style.display = (el.getAttribute("data-guest") === activeGuest) ? "inline" : "none";
+  }});
+  const faceEl = document.getElementById("friend_face_ellipse");
+  const torsoBase = document.getElementById("friend_torso_base");
+  if (faceEl) {{
+    faceEl.setAttribute("fill", isHolo ? "#E2FAFF" : "#FAF7F2");
+    faceEl.setAttribute("stroke", isHolo ? "#0077B6" : "#1E1E24");
+  }}
+  if (torsoBase) {{
+    torsoBase.style.display = (activeGuest === "friend") ? "inline" : "none";
+  }}
+
   if (frame.line_boil) {{
     document.getElementById("boil_turb").setAttribute("seed", String(frame.boil_seed || 1));
     docEl.style.filter = "url(#line_boil)";
-    friendEl.style.filter = "url(#line_boil)";
+    friendEl.style.filter = isHolo ? "url(#line_boil) drop-shadow(0 0 10px rgba(76,201,240,0.65))" : "url(#line_boil)";
   }} else {{
     docEl.style.filter = "none";
-    friendEl.style.filter = "none";
+    friendEl.style.filter = isHolo ? "drop-shadow(0 0 10px rgba(76,201,240,0.65))" : "none";
+  }}
+  friendEl.style.opacity = isHolo ? "0.92" : "1.0";
+
+  // Broadcast Documentary Lower-Third Nameplate
+  const np = document.getElementById("doc_nameplate");
+  if (np) {{
+    if (!isOverlay && frame.show_nameplate && frame.nameplate_name) {{
+      np.style.display = "flex";
+      np.classList.toggle("right-side", frame.speaker === "friend");
+      const npFade = Math.max(0, Math.min(1, ((frame.t || 0) - 0.12) / 0.28));
+      np.style.opacity = npFade.toFixed(2);
+      document.getElementById("np_name").textContent = frame.nameplate_name;
+      document.getElementById("np_role").textContent = frame.nameplate_role || "";
+      document.getElementById("np_bar").style.background = frame.nameplate_accent || "#E9C46A";
+    }} else {{
+      np.style.display = "none";
+    }}
   }}
 
   // Board content (whiteboard / star-map cork pin-card / physics chalkboard) with progressive reveal & [[highlights]]

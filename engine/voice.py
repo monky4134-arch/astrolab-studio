@@ -20,44 +20,55 @@ import requests
 
 from engine.gemini_keys import get_key_pool
 from engine.proc_utils import silent_popen_kwargs
+from engine.svg_puppet import HOST_PROFILE, get_guest_info
 
 KOKORO_MODEL_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx"
 KOKORO_VOICES_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin"
 
 GEMINI_VOICES = {
-    "doc": "Charon",
-    "friend": "Puck",
+    "doc": HOST_PROFILE["gemini_voice"],
+    "friend": "Kore",
 }
 
-# New default Kokoro voices (replacing old am_michael / am_adam)
+# Default Kokoro voices: young energetic host (am_echo) + default documentary guest Dr. Nova (af_bella)
 KOKORO_VOICES = {
-    "doc": "bm_george",
-    "friend": "am_puck",
+    "doc": HOST_PROFILE["kokoro_voice"],
+    "friend": "af_bella",
 }
 
 # Curated Kokoro v1.0 English voice catalog for GUI dropdowns
 KOKORO_VOICE_OPTIONS = [
-    "bm_george (UK Male - Warm Astro)",
+    "am_echo (US Male - Crisp Youthful Host)",
+    "am_puck (US Male - Lively Curious)",
+    "af_bella (US Female - Expressive Astrophysicist)",
+    "am_fenrir (US Male - Bold Commander)",
+    "bm_george (UK Male - Wise Professor)",
+    "af_nova (US Female - Clear Engineer)",
+    "bf_emma (UK Female - Crisp AI)",
     "am_onyx (US Male - Deep Calm)",
-    "am_puck (US Male - Lively Friend)",
-    "am_echo (US Male - Crisp Youthful)",
     "bm_fable (UK Male - Expressive)",
     "bm_daniel (UK Male - Clear Narrator)",
     "bm_lewis (UK Male - Smooth)",
-    "am_fenrir (US Male - Bold)",
     "am_eric (US Male - Steady)",
     "am_liam (US Male - Casual)",
     "am_michael (US Male - Classic)",
     "am_adam (US Male - Classic)",
     "af_heart (US Female - Warm)",
-    "af_bella (US Female - Expressive)",
-    "af_nova (US Female - Clear)",
-    "bf_emma (UK Female - Clear)",
 ]
 
+
+def get_kokoro_option_for_voice(voice_id: str) -> str:
+    """Return the full dropdown label matching a Kokoro voice ID."""
+    vid = parse_kokoro_voice_id(voice_id, fallback="am_echo")
+    for opt in KOKORO_VOICE_OPTIONS:
+        if opt.startswith(vid + " ") or opt == vid:
+            return opt
+    return KOKORO_VOICE_OPTIONS[0]
+
+
 EDGE_VOICES = {
-    "doc": {"voice": "en-US-AndrewMultilingualNeural", "rate": "+0%", "pitch": "+0Hz"},
-    "friend": {"voice": "en-US-BrianMultilingualNeural", "rate": "+4%", "pitch": "+0Hz"},
+    "doc": dict(HOST_PROFILE["edge_voice"]),
+    "friend": {"voice": "en-US-AriaNeural", "rate": "+0%", "pitch": "+0Hz"},
 }
 
 EMOTION_ACTING_PROMPTS = {
@@ -155,10 +166,17 @@ def load_channel_profile(base_dir: Path) -> dict:
     return {"characters": {"doc": {"voice": GEMINI_VOICES["doc"]}, "friend": {"voice": GEMINI_VOICES["friend"]}}}
 
 
-def _synth_gemini_tts(text: str, speaker: str, emotion: str, out_raw_wav: Path, base_dir: Path) -> Path:
+def _synth_gemini_tts(
+    text: str,
+    speaker: str,
+    emotion: str,
+    out_raw_wav: Path,
+    base_dir: Path,
+    voice_override: str | None = None,
+) -> Path:
     profile = load_channel_profile(base_dir)
     tts_model = profile.get("tts_model", "gemini-2.5-flash-preview-tts")
-    voice_name = GEMINI_VOICES.get(speaker, "Charon")
+    voice_name = (voice_override or GEMINI_VOICES.get(speaker, "Charon")).strip()
     style = EMOTION_ACTING_PROMPTS.get(emotion, EMOTION_ACTING_PROMPTS["neutral"])
     styled_prompt = f"Say the following {style}: {text}"
 
@@ -213,8 +231,8 @@ def _synth_kokoro(
     return out_raw_wav
 
 
-async def _synth_edge_async(text: str, speaker: str, out_mp3: Path) -> Path:
-    cfg = EDGE_VOICES.get(speaker, EDGE_VOICES["doc"])
+async def _synth_edge_async(text: str, speaker: str, out_mp3: Path, edge_cfg: dict | None = None) -> Path:
+    cfg = edge_cfg or EDGE_VOICES.get(speaker, EDGE_VOICES["doc"])
     comm = edge_tts.Communicate(text=text, voice=cfg["voice"], rate=cfg["rate"], pitch=cfg["pitch"])
     await comm.save(str(out_mp3))
     return out_mp3
@@ -222,11 +240,11 @@ async def _synth_edge_async(text: str, speaker: str, out_mp3: Path) -> Path:
 
 def preview_kokoro_voice(voice_label: str, speaker: str, base_dir: Path) -> Path:
     """Generate a short cached mastered sample WAV so the user can audition Kokoro voices in-app."""
-    voice_id = parse_kokoro_voice_id(voice_label, fallback=KOKORO_VOICES.get(speaker, "bm_george"))
+    voice_id = parse_kokoro_voice_id(voice_label, fallback=KOKORO_VOICES.get(speaker, "am_echo"))
     sample = (
-        "Near a black hole's event horizon, gravity warps spacetime so strongly that time itself slows to a crawl."
+        "Welcome back to AstroLab! Today we're diving straight into the physics of a supermassive black hole."
         if speaker == "doc"
-        else "Wait a minute, are you telling me a single teaspoon of a neutron star weighs billions of tons?"
+        else "What fascinates me most is how gravity near the event horizon bends light and slows time itself."
     )
     return synthesize_voice(
         text=sample,
@@ -246,10 +264,12 @@ def synthesize_voice(
     base_dir: Path,
     custom_audio: str | None = None,
     voice_override: str | None = None,
+    guest_id: str | None = None,
 ) -> Path:
     """
     Generate (or fetch from cache) a studio-mastered WAV for a clip.
     - If custom_audio is provided and exists, skips TTS and returns a mastered copy.
+    - If speaker == 'friend' and guest_id is set (without explicit voice_override), uses that guest's signature voice.
     - Otherwise caches by SHA-256(engine, speaker, voice_name, emotion, clean_text) in cache/voice/.
     """
     cache_dir = base_dir / "cache" / "voice"
@@ -267,12 +287,18 @@ def synthesize_voice(
 
     load_channel_profile(base_dir)
     clean_text = strip_stage_directions(text) or "..."
+    guest_info = get_guest_info(guest_id) if (speaker == "friend" and guest_id) else None
+    edge_cfg = None
+
     if engine == "gemini_tts":
-        voice_name = (voice_override or GEMINI_VOICES.get(speaker, "Charon")).strip()
+        default_v = guest_info["gemini_voice"] if guest_info else GEMINI_VOICES.get(speaker, "Charon")
+        voice_name = (voice_override or default_v).strip()
     elif engine == "kokoro":
-        voice_name = parse_kokoro_voice_id(voice_override or "", fallback=KOKORO_VOICES.get(speaker, "bm_george"))
+        default_v = guest_info["kokoro_voice"] if guest_info else KOKORO_VOICES.get(speaker, "am_echo")
+        voice_name = parse_kokoro_voice_id(voice_override or "", fallback=default_v)
     else:
-        voice_name = EDGE_VOICES.get(speaker, EDGE_VOICES["doc"])["voice"]
+        edge_cfg = guest_info["edge_voice"] if guest_info else EDGE_VOICES.get(speaker, EDGE_VOICES["doc"])
+        voice_name = edge_cfg["voice"]
 
     mode_tag = "final" if engine == "gemini_tts" else f"draft_{engine}"
     cache_key = hashlib.sha256(f"{speaker}|{voice_name}|{emotion}|{clean_text}|{mode_tag}".encode("utf-8")).hexdigest()[:16]
@@ -284,14 +310,14 @@ def synthesize_voice(
     raw_tmp = cache_dir / f"raw_{cache_key}.wav"
     try:
         if engine == "gemini_tts":
-            _synth_gemini_tts(clean_text, speaker, emotion, raw_tmp, base_dir)
+            _synth_gemini_tts(clean_text, speaker, emotion, raw_tmp, base_dir, voice_override=voice_name)
             print(f"[Voice] Generated via gemini_tts ({voice_name}, emotion={emotion})")
         elif engine == "kokoro":
             _synth_kokoro(clean_text, speaker, raw_tmp, base_dir, voice_override=voice_name)
             print(f"[Voice] Generated via kokoro ({voice_name})")
         else:
             raw_mp3 = cache_dir / f"raw_{cache_key}.mp3"
-            asyncio.run(_synth_edge_async(clean_text, speaker, raw_mp3))
+            asyncio.run(_synth_edge_async(clean_text, speaker, raw_mp3, edge_cfg=edge_cfg))
             raw_tmp = raw_mp3
             print(f"[Voice] Generated via edge_tts ({voice_name})")
 

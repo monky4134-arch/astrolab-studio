@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright
 from engine.lipsync import analyze_phonemes, get_mouth_shape_at, smooth_phoneme_cues
 from engine.proc_utils import install_silent_subprocess_patch, silent_popen_kwargs
 from engine.sketch_animator import render_whiteboard_sketch
-from engine.svg_puppet import build_stage_html
+from engine.svg_puppet import HOST_PROFILE, build_stage_html, get_guest_info, normalize_guest_id
 from engine.voice import synthesize_voice
 from tools.gen_sfx import generate_default_sfx
 
@@ -371,6 +371,8 @@ def render_project_clips(
     voice_overrides: dict[str, str] | None = None,
     line_boil: bool = True,
     director_instructions: str = "",
+    default_guest: str = "dr_nova",
+    show_nameplates: bool = True,
     progress_cb: Callable[[float, str], None] | None = None,
 ) -> list[Path]:
     """Render selected (or all) clips in V7 AstroLab Studio."""
@@ -409,6 +411,15 @@ def render_project_clips(
             progress_cb(0.05 * (step_i / max(1, len(indices))), f"Clip {idx + 1}/{len(clips)}: Voice ({voice_engine}) & Rhubarb...")
 
         active_emotion = clip_cfg.get("doc_emotion", "neutral") if speaker == "doc" else clip_cfg.get("friend_emotion", "neutral")
+        ep_guest = normalize_guest_id(default_guest, fallback="dr_nova")
+        clip_guest = normalize_guest_id(clip_cfg.get("guest"), fallback=ep_guest)
+        # If a multi-guest documentary clip switches to a different guest than the episode default,
+        # automatically use that guest's signature voice instead of the episode-default dropdown override.
+        if speaker == "friend" and clip_guest != ep_guest:
+            spk_voice_override = (clip_cfg.get("guest_voice") or "").strip() or None
+        else:
+            spk_voice_override = (voice_overrides or {}).get(speaker)
+
         mastered_wav = synthesize_voice(
             text=text,
             speaker=speaker,
@@ -416,7 +427,8 @@ def render_project_clips(
             engine=voice_engine,
             base_dir=base_dir,
             custom_audio=clip_cfg.get("custom_audio"),
-            voice_override=(voice_overrides or {}).get(speaker),
+            voice_override=spk_voice_override,
+            guest_id=clip_guest if speaker == "friend" else None,
         )
 
         raw_audio = AudioFileClip(str(mastered_wav))
@@ -466,6 +478,7 @@ def render_project_clips(
             "cfg": clip_cfg,
             "mode": mode,
             "speaker": speaker,
+            "guest_id": clip_guest,
             "overlay_fmt": overlay_fmt,
             "is_transparent": is_transparent,
             "out_file": out_file,
@@ -496,6 +509,10 @@ def render_project_clips(
                 clip_cfg = prep["cfg"]
                 mode = prep["mode"]
                 speaker = prep["speaker"]
+                guest_id = prep["guest_id"]
+                guest_info = get_guest_info(guest_id)
+                clip_show_np = bool(show_nameplates and (True if clip_cfg.get("show_nameplate") is None else clip_cfg.get("show_nameplate")))
+                np_profile = HOST_PROFILE if speaker == "doc" else guest_info
                 overlay_fmt = prep["overlay_fmt"]
                 is_transparent = prep["is_transparent"]
                 out_file = prep["out_file"]
@@ -650,7 +667,7 @@ def render_project_clips(
                         cam_zoom = 1.0 + 0.06 * _ease_in_out_cubic(t / max(0.1, duration))
                     elif cam in ("auto_speaker_focus", "focus_speaker") and mode != "floating_overlay":
                         cam_zoom = 1.0 + 0.15 * _ease_in_out_cubic(t / 0.55)
-                        if bg == "cozy_tea_room":
+                        if bg == "observatory_lounge":
                             cam_ox = 660.0 if speaker == "doc" else 1260.0
                         elif mode == "whiteboard_ref":
                             cam_ox = (460.0 + doc_dx) if speaker == "doc" else (1460.0 + fr_dx)
@@ -664,6 +681,11 @@ def render_project_clips(
                         "background": bg,
                         "overlay_format": overlay_fmt,
                         "speaker": speaker,
+                        "guest_id": guest_id,
+                        "show_nameplate": clip_show_np,
+                        "nameplate_name": np_profile["name"],
+                        "nameplate_role": np_profile["role"],
+                        "nameplate_accent": np_profile.get("accent", "#E9C46A"),
                         "whiteboard_text": wb_text,
                         "whiteboard_media_uri": wb_media_uri,
                         "board_revealed": board_revealed,
