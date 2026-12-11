@@ -873,49 +873,146 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
   </svg>
 
   <div id="viewport">
-    <!-- BACKGROUND 1: observatory_lounge (warm doodle study + starry window + telescope) -->
+    <!-- BACKGROUND 1: observatory_lounge (Outer-Space Planet Surface + Space Chairs + Cosmic Sky) -->
     <svg id="bg_observatory_lounge" class="room-bg" viewBox="0 0 1920 1080">
-      <rect width="1920" height="820" fill="#F6F1E5"/>
-      <rect y="820" width="1920" height="260" fill="#E6DCCB"/>
-      <line x1="0" y1="820" x2="1920" y2="820" stroke="#C8BBA6" stroke-width="5"/>
-      <!-- Soft moonlight beam from observatory window -->
-      <polygon points="1030,115 1380,115 1620,820 820,820" fill="rgba(180,205,245,0.22)"/>
-      <!-- Starry Night Observatory Window -->
-      <rect x="1030" y="115" width="340" height="390" rx="8" fill="#18243E" stroke="#6B5A4B" stroke-width="10"/>
-      <!-- Crescent moon & stars inside window -->
-      <circle cx="1115" cy="195" r="26" fill="#F4D35E"/>
-      <circle cx="1126" cy="188" r="23" fill="#18243E"/>
-      <circle cx="1265" cy="172" r="4" fill="#FAF7F2"/>
-      <circle cx="1315" cy="215" r="3.2" fill="#FAF7F2"/>
-      <circle cx="1235" cy="248" r="3.5" fill="#E9C46A"/>
-      <circle cx="1090" cy="275" r="2.8" fill="#FAF7F2"/>
-      <circle cx="1295" cy="365" r="3.5" fill="#FAF7F2"/>
-      <circle cx="1140" cy="390" r="3" fill="#FAF7F2"/>
-      <circle cx="1250" cy="430" r="2.5" fill="#E9C46A"/>
-      <!-- Faint constellation lines -->
-      <polyline points="1235,248 1265,172 1315,215" fill="none" stroke="rgba(250,247,242,0.35)" stroke-width="2" stroke-dasharray="4 4"/>
-      <!-- Window panes -->
-      <line x1="1200" y1="115" x2="1200" y2="505" stroke="#6B5A4B" stroke-width="8"/>
-      <line x1="1030" y1="310" x2="1370" y2="310" stroke="#6B5A4B" stroke-width="8"/>
-      <!-- Framed Ringed Planet Art on Wall -->
-      <rect x="640" y="155" width="220" height="175" rx="6" fill="#1E2840" stroke="#6B5A4B" stroke-width="8"/>
-      <circle cx="678" cy="192" r="3" fill="#FAF7F2"/>
-      <circle cx="826" cy="200" r="2.5" fill="#FAF7F2"/>
-      <circle cx="808" cy="295" r="2.5" fill="#E9C46A"/>
-      <ellipse cx="750" cy="244" rx="68" ry="18" transform="rotate(-18 750 244)" fill="none" stroke="#E9C46A" stroke-width="7"/>
-      <circle cx="750" cy="244" r="32" fill="#D4A373" stroke="#FAF7F2" stroke-width="3"/>
-      <path d="M 688 264 A 68 18 -18 0 0 812 224" fill="none" stroke="#E9C46A" stroke-width="7"/>
-      <!-- Classic Brass Telescope on Tripod (left corner) -->
+      <defs>
+        <linearGradient id="outer_space_sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#050816"/>
+          <stop offset="55%" stop-color="#0D1633"/>
+          <stop offset="100%" stop-color="#1B2A52"/>
+        </linearGradient>
+        <radialGradient id="nebula_purple" cx="24%" cy="32%" r="38%">
+          <stop offset="0%" stop-color="rgba(138, 92, 246, 0.28)"/>
+          <stop offset="60%" stop-color="rgba(76, 201, 240, 0.08)"/>
+          <stop offset="100%" stop-color="rgba(138, 92, 246, 0)"/>
+        </radialGradient>
+        <radialGradient id="nebula_teal" cx="78%" cy="28%" r="36%">
+          <stop offset="0%" stop-color="rgba(56, 189, 248, 0.24)"/>
+          <stop offset="65%" stop-color="rgba(99, 102, 241, 0.09)"/>
+          <stop offset="100%" stop-color="rgba(56, 189, 248, 0)"/>
+        </radialGradient>
+        <linearGradient id="planet_surface_grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#4B587C"/>
+          <stop offset="35%" stop-color="#35405E"/>
+          <stop offset="100%" stop-color="#20273B"/>
+        </linearGradient>
+        <linearGradient id="earth_grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#60A5FA"/>
+          <stop offset="65%" stop-color="#2563EB"/>
+          <stop offset="100%" stop-color="#1E3A8A"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Full Outer Space Sky + Nebula Clouds -->
+      <rect width="1920" height="1080" fill="url(#outer_space_sky)"/>
+      <rect width="1920" height="1080" fill="url(#nebula_purple)"/>
+      <rect width="1920" height="1080" fill="url(#nebula_teal)"/>
+
+      <!-- Twinkling Starfield (animated in JS) -->
+      <g id="lounge_stars" fill="#FAF7F2">
+        <circle cx="95" cy="90" r="2.8" opacity="0.85"/>
+        <circle cx="185" cy="210" r="2.0" opacity="0.65"/>
+        <circle cx="290" cy="125" r="3.4" opacity="0.9" fill="#FFE66D"/>
+        <circle cx="430" cy="78" r="2.2" opacity="0.7"/>
+        <circle cx="545" cy="195" r="2.6" opacity="0.8"/>
+        <circle cx="670" cy="110" r="3.2" opacity="0.9"/>
+        <circle cx="810" cy="165" r="2.0" opacity="0.6"/>
+        <circle cx="955" cy="82" r="3.6" opacity="0.95" fill="#FFE66D"/>
+        <circle cx="1095" cy="145" r="2.4" opacity="0.75"/>
+        <circle cx="1230" cy="95" r="3.0" opacity="0.85"/>
+        <circle cx="1370" cy="175" r="2.2" opacity="0.65"/>
+        <circle cx="1510" cy="105" r="3.5" opacity="0.9" fill="#93C5FD"/>
+        <circle cx="1690" cy="155" r="2.8" opacity="0.8"/>
+        <circle cx="1825" cy="110" r="3.2" opacity="0.9"/>
+        <circle cx="130" cy="410" r="2.4" opacity="0.6"/>
+        <circle cx="380" cy="365" r="2.8" opacity="0.75"/>
+        <circle cx="610" cy="340" r="2.2" opacity="0.6"/>
+        <circle cx="965" cy="295" r="2.6" opacity="0.7"/>
+        <circle cx="1310" cy="330" r="2.5" opacity="0.7"/>
+        <circle cx="1590" cy="420" r="3.0" opacity="0.8" fill="#FFE66D"/>
+        <circle cx="1810" cy="385" r="2.4" opacity="0.65"/>
+        <circle cx="175" cy="610" r="2.2" opacity="0.55"/>
+        <circle cx="1765" cy="595" r="2.6" opacity="0.65"/>
+      </g>
+
+      <!-- Subtle shooting star -->
+      <line x1="990" y1="150" x2="1085" y2="192" stroke="rgba(255,230,109,0.55)" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="990" cy="150" r="3.5" fill="#FFFDF7"/>
+
+      <!-- Distant Glowing Ringed Gas Giant (upper-left sky) -->
+      <g id="lounge_saturn" transform="translate(335, 225)">
+        <ellipse cx="0" cy="0" rx="145" ry="34" transform="rotate(-18)" fill="none" stroke="#E9C46A" stroke-width="11" opacity="0.85"/>
+        <circle cx="0" cy="0" r="68" fill="#D48C56" stroke="#1E1E24" stroke-width="6"/>
+        <path d="M -60 -18 Q 0 -30 62 -10" fill="none" stroke="rgba(255,240,210,0.32)" stroke-width="10" stroke-linecap="round"/>
+        <path d="M -64 14 Q 0 2 64 20" fill="none" stroke="rgba(120,60,30,0.28)" stroke-width="9" stroke-linecap="round"/>
+        <path d="M -132 42 A 145 34 -18 0 0 132 -42" fill="none" stroke="#E9C46A" stroke-width="11" stroke-linecap="round"/>
+      </g>
+
+      <!-- Distant Blue Exoplanet / Earth Crescent (upper-right sky) -->
+      <g transform="translate(1585, 235)">
+        <circle cx="0" cy="0" r="78" fill="rgba(96,165,250,0.16)"/>
+        <circle cx="0" cy="0" r="62" fill="url(#earth_grad)" stroke="#1E1E24" stroke-width="6"/>
+        <path d="M -28 -30 Q -8 -14 -24 6 Q -6 22 16 14 Q 30 34 12 46" fill="none" stroke="#34D399" stroke-width="14" stroke-linecap="round" opacity="0.72"/>
+        <path d="M 18 -36 Q 38 -20 34 2" fill="none" stroke="#FAF7F2" stroke-width="7" stroke-linecap="round" opacity="0.45"/>
+      </g>
+
+      <!-- Curved Planet Horizon Surface (Characters sit on top of this planet!) -->
+      <path d="M -120 848 Q 960 718 2040 848 L 2040 1120 L -120 1120 Z"
+            fill="url(#planet_surface_grad)" stroke="#1E1E24" stroke-width="9"/>
+      <!-- Soft cosmic atmosphere rim glow along planet horizon -->
+      <path d="M -120 848 Q 960 718 2040 848" fill="none" stroke="rgba(147,197,253,0.45)" stroke-width="7"/>
+
+      <!-- Hand-Drawn Lunar/Planet Craters -->
+      <g fill="#29324A" stroke="#1E1E24" stroke-width="5">
+        <ellipse cx="290" cy="915" rx="76" ry="22"/>
+        <ellipse cx="520" cy="975" rx="44" ry="13"/>
+        <ellipse cx="1460" cy="950" rx="68" ry="20"/>
+        <ellipse cx="1685" cy="895" rx="52" ry="15"/>
+        <ellipse cx="965" cy="995" rx="58" ry="15"/>
+      </g>
+
+      <!-- Brass Telescope planted on the planet surface (far left) -->
       <g stroke="#1E1E24" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="215" y1="625" x2="145" y2="830"/>
-        <line x1="215" y1="625" x2="285" y2="830"/>
-        <line x1="215" y1="625" x2="215" y2="835"/>
-        <circle cx="215" cy="625" r="13" fill="#6B5A4B"/>
-        <g transform="rotate(-28 215 612)">
-          <rect x="132" y="592" width="175" height="34" rx="6" fill="#D4A373"/>
-          <rect x="295" y="586" width="24" height="46" rx="4" fill="#3B5B92"/>
-          <rect x="108" y="600" width="26" height="18" rx="3" fill="#6B5A4B"/>
+        <line x1="185" y1="670" x2="122" y2="856"/>
+        <line x1="185" y1="670" x2="248" y2="856"/>
+        <line x1="185" y1="670" x2="185" y2="862"/>
+        <circle cx="185" cy="670" r="12" fill="#6B5A4B"/>
+        <g transform="rotate(-28 185 658)">
+          <rect x="108" y="640" width="162" height="32" rx="6" fill="#D4A373"/>
+          <rect x="260" y="634" width="22" height="44" rx="4" fill="#3B5B92"/>
+          <rect x="86" y="648" width="24" height="16" rx="3" fill="#6B5A4B"/>
         </g>
+      </g>
+
+      <!-- TWO COZY SPACE LOUNGE CHAIRS (placed right behind Host & Guest!) -->
+      <!-- Left Chair (behind Astro at x≈738) -->
+      <g id="chair_left" stroke="#1E1E24" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+        <!-- Chair back legs & front legs planted on planet surface -->
+        <line x1="628" y1="736" x2="606" y2="892"/>
+        <line x1="774" y1="736" x2="788" y2="884"/>
+        <line x1="654" y1="736" x2="646" y2="868"/>
+        <!-- Padded curved backrest -->
+        <rect x="606" y="538" width="168" height="176" rx="28" transform="rotate(-6 690 626)" fill="#2E3F66"/>
+        <rect x="622" y="556" width="136" height="140" rx="20" transform="rotate(-6 690 626)" fill="#3B5284" stroke-width="4.5"/>
+        <!-- Cushioned seat -->
+        <rect x="614" y="706" width="184" height="36" rx="14" fill="#E9C46A"/>
+        <!-- Left armrest -->
+        <path d="M 604 654 L 664 654 L 664 710" fill="none" stroke="#1E1E24" stroke-width="10"/>
+      </g>
+
+      <!-- Right Chair (behind Guest at x≈1171) -->
+      <g id="chair_right" stroke="#1E1E24" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+        <!-- Chair legs planted on planet surface -->
+        <line x1="1136" y1="736" x2="1122" y2="884"/>
+        <line x1="1282" y1="736" x2="1304" y2="892"/>
+        <line x1="1256" y1="736" x2="1264" y2="868"/>
+        <!-- Padded curved backrest -->
+        <rect x="1136" y="538" width="168" height="176" rx="28" transform="rotate(6 1220 626)" fill="#2E3F66"/>
+        <rect x="1152" y="556" width="136" height="140" rx="20" transform="rotate(6 1220 626)" fill="#3B5284" stroke-width="4.5"/>
+        <!-- Cushioned seat -->
+        <rect x="1112" y="706" width="184" height="36" rx="14" fill="#E9C46A"/>
+        <!-- Right armrest -->
+        <path d="M 1306 654 L 1246 654 L 1246 710" fill="none" stroke="#1E1E24" stroke-width="10"/>
       </g>
     </svg>
 
@@ -1259,10 +1356,11 @@ window.applyFrame = function(frame) {{
     document.body.style.background = bgCol;
     vp.style.background = bgCol;
     paper.style.display = "none";
-  }} else if (bg === "deep_space_stage") {{
-    document.documentElement.style.background = "#0B101D";
-    document.body.style.background = "#0B101D";
-    vp.style.background = "#0B101D";
+  }} else if (bg === "deep_space_stage" || bg === "observatory_lounge") {{
+    const spaceCol = bg === "observatory_lounge" ? "#050816" : "#0B101D";
+    document.documentElement.style.background = spaceCol;
+    document.body.style.background = spaceCol;
+    vp.style.background = spaceCol;
     paper.style.display = "none";
   }} else {{
     document.documentElement.style.background = "#F6F1E5";
@@ -1360,20 +1458,22 @@ window.applyFrame = function(frame) {{
     }}
   }}
 
-  // Living Ambient Motion: Twinkling stars & drifting planet in deep_space_stage
-  if (bg === "deep_space_stage") {{
-    const starGroup = document.getElementById("space_stars");
+  // Living Ambient Motion: Twinkling stars & drifting planets in outer-space scenes
+  if (bg === "deep_space_stage" || bg === "observatory_lounge") {{
+    const starGroup = document.getElementById(bg === "observatory_lounge" ? "lounge_stars" : "space_stars");
     if (starGroup) {{
       const stars = starGroup.querySelectorAll("circle");
       stars.forEach((st, i) => {{
-        const tw = 0.42 + 0.52 * (0.5 + 0.5 * Math.sin(tNow * (2.2 + (i % 4) * 0.7) + i * 1.3));
+        const tw = 0.42 + 0.54 * (0.5 + 0.5 * Math.sin(tNow * (2.2 + (i % 4) * 0.7) + i * 1.3));
         st.setAttribute("opacity", tw.toFixed(2));
       }});
     }}
-    const pl = document.getElementById("space_planet");
+    const pl = document.getElementById(bg === "observatory_lounge" ? "lounge_saturn" : "space_planet");
     if (pl) {{
-      const px = 1590 + Math.sin(tNow * 0.45) * 14;
-      const py = 240 + Math.cos(tNow * 0.6) * 8;
+      const bx = bg === "observatory_lounge" ? 335 : 1590;
+      const by = bg === "observatory_lounge" ? 225 : 240;
+      const px = bx + Math.sin(tNow * 0.45) * 10;
+      const py = by + Math.cos(tNow * 0.6) * 7;
       pl.setAttribute("transform", `translate(${{px.toFixed(1)}}, ${{py.toFixed(1)}})`);
     }}
   }}

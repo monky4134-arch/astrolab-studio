@@ -587,7 +587,7 @@ def render_project_clips(
     line_boil: bool = True,
     director_instructions: str = "",
     default_guest: str = "dr_nova",
-    show_nameplates: bool = True,
+    show_nameplates: bool = False,
     show_captions: bool = True,
     include_title_card: bool = False,
     episode_title: str = "",

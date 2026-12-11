@@ -197,7 +197,7 @@ class AstroLabStudioApp(ctk.CTk):
         )
         self.btn_test_friend.grid(row=0, column=2)
 
-        self.show_nameplates_var = ctk.BooleanVar(value=True)
+        self.show_nameplates_var = ctk.BooleanVar(value=False)
         self.show_captions_var = ctk.BooleanVar(value=True)
         self.bg_music_var = ctk.BooleanVar(value=True)
         self.smooth_trans_var = ctk.BooleanVar(value=True)
