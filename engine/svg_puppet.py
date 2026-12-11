@@ -855,6 +855,106 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
   #tc_sub {{
     font-size: 34px; font-weight: 500; color: #CBD5E1; max-width: 1180px; line-height: 1.35;
   }}
+  /* University Documentary: Top Chapter Progress Bar (screen-space safe) */
+  #chapter_bar {{
+    position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+    display: none; align-items: center; gap: 10px;
+    background: rgba(12, 18, 34, 0.78);
+    border: 1.5px solid rgba(250, 247, 242, 0.18);
+    border-radius: 999px; padding: 8px 20px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    font-family: "Segoe UI", Arial, sans-serif;
+    z-index: 54;
+  }}
+  .chap-pill {{
+    font-size: 18px; font-weight: 600; color: rgba(226, 232, 240, 0.60);
+    padding: 4px 12px; border-radius: 999px; letter-spacing: 0.3px;
+  }}
+  .chap-pill.active {{
+    background: rgba(233, 196, 106, 0.22);
+    color: #FFE66D; font-weight: 800;
+    border: 1.5px solid rgba(233, 196, 106, 0.65);
+  }}
+  .chap-sep {{ color: rgba(203, 213, 225, 0.35); font-size: 16px; }}
+  /* Academic Citation / Reference Footnote (upper-left safe area) */
+  #citation_badge {{
+    position: absolute; top: 82px; left: 48px;
+    display: none; align-items: center; gap: 8px;
+    background: rgba(12, 18, 34, 0.78);
+    border-left: 4px solid #60A5FA;
+    border-radius: 6px; padding: 7px 16px;
+    font-family: "Georgia", "Segoe UI", serif;
+    font-size: 20px; font-style: italic; color: #E2E8F0;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    z-index: 53; max-width: 720px;
+  }}
+  /* Offline Academic Math Styling (LaTeX-style fractions, Greek, scripts) */
+  .math-block {{
+    display: inline-flex; align-items: center; justify-content: center;
+    font-family: "Cambria Math", "Times New Roman", Georgia, serif;
+    font-size: 56px; font-weight: 700; letter-spacing: 1px;
+    margin: 12px 0; padding: 10px 24px;
+    border-radius: 10px; background: rgba(233, 196, 106, 0.14);
+    border: 2px solid rgba(233, 196, 106, 0.45);
+  }}
+  .math-inline {{
+    font-family: "Cambria Math", "Times New Roman", Georgia, serif;
+    font-style: italic; font-weight: 700; color: #FFE66D;
+  }}
+  #wb_box:not(.slate-mode) .math-inline {{ color: #264653; }}
+  .math-frac {{
+    display: inline-flex; flex-direction: column; align-items: center;
+    vertical-align: middle; margin: 0 8px; font-size: 0.82em; line-height: 1.08;
+  }}
+  .math-num {{ border-bottom: 3.5px solid currentColor; padding: 0 8px 3px; }}
+  .math-den {{ padding: 3px 8px 0; }}
+  .math-sqrt {{ display: inline-flex; align-items: center; margin: 0 4px; }}
+  .math-sqrt-rad {{ font-size: 1.15em; margin-right: 1px; }}
+  .math-sqrt-body {{ border-top: 3px solid currentColor; padding: 2px 5px 0; }}
+  /* Quantitative Comparison Bar Chart inside Board */
+  #wb_chart {{
+    display: none; width: 92%; margin-top: 18px;
+    flex-direction: column; gap: 14px; text-align: left;
+    font-family: "Segoe UI", Arial, sans-serif;
+  }}
+  .chart-row {{ display: flex; flex-direction: column; gap: 5px; }}
+  .chart-head {{
+    display: flex; justify-content: space-between; font-size: 26px; font-weight: 700;
+  }}
+  .chart-track {{
+    width: 100%; height: 24px; border-radius: 999px;
+    background: rgba(148, 163, 184, 0.25); overflow: hidden;
+    border: 2px solid rgba(30, 30, 36, 0.35);
+  }}
+  .chart-fill {{
+    height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, #3B82F6 0%, #E9C46A 100%);
+  }}
+  /* Closing University Concept Recap Card */
+  #summary_card_layer {{
+    position: absolute; inset: 0; width: 1920px; height: 1080px;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 35%, #1E2E52 0%, #0E162B 60%, #070B16 100%);
+    z-index: 42; font-family: "Segoe UI", Arial, sans-serif; padding: 70px 120px;
+    color: #FAF7F2;
+  }}
+  #sum_badge {{
+    font-size: 22px; font-weight: 800; letter-spacing: 4px; color: #E9C46A;
+    text-transform: uppercase; margin-bottom: 14px;
+  }}
+  #sum_title {{
+    font-size: 62px; font-weight: 900; margin-bottom: 34px; text-align: center;
+  }}
+  #sum_items {{
+    width: 100%; max-width: 1360px; display: flex; flex-direction: column; gap: 20px;
+  }}
+  .sum-item {{
+    background: rgba(255, 255, 255, 0.06);
+    border: 2px solid rgba(233, 196, 106, 0.30);
+    border-left: 8px solid #E9C46A;
+    border-radius: 12px; padding: 20px 30px;
+    font-size: 32px; font-weight: 600; line-height: 1.35;
+  }}
   .puppet {{ position: absolute; width: 740px; height: 740px; }}
   #fg_tea_table {{
     position: absolute; inset: 0; width: 1920px; height: 1080px;
@@ -1136,6 +1236,7 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
         <div id="cork_pin"></div>
         <img id="wb_img" src=""/>
         <div id="wb_text"></div>
+        <div id="wb_chart"></div>
       </div>
     </div>
 
@@ -1180,6 +1281,12 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
 
   <!-- Fixed Screen-Space HUD Layer (stays 100% inside frame even during camera zooms!) -->
   <div id="hud_layer">
+    <!-- Top University Chapter Progress Bar -->
+    <div id="chapter_bar"></div>
+
+    <!-- Academic Citation Reference Footnote -->
+    <div id="citation_badge"></div>
+
     <!-- Documentary Lower-Third Nameplate -->
     <div id="doc_nameplate">
       <div id="np_bar"></div>
@@ -1192,7 +1299,7 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     <!-- Transparent Animated Captions -->
     <div id="caption_bar"></div>
 
-    <!-- Documentary Episode Title Card -->
+    <!-- Documentary Episode Title / Chapter Divider Card -->
     <div id="title_card_layer">
       <svg style="position:absolute;inset:0;width:1920px;height:1080px;pointer-events:none" viewBox="0 0 1920 1080">
         <g id="tc_stars" fill="#FAF7F2">
@@ -1215,12 +1322,45 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
       <div id="tc_rule"></div>
       <div id="tc_sub">Astrophysics &amp; Astronomy Explained</div>
     </div>
+
+    <!-- Closing University Concept Recap Card -->
+    <div id="summary_card_layer">
+      <div id="sum_badge">KEY CONCEPTS &amp; EQUATIONS RECAP</div>
+      <div id="sum_title">EPISODE SUMMARY</div>
+      <div id="sum_items"></div>
+    </div>
   </div>
 <script>
 {PUPPET_JS_ENGINE}
 
+function renderLatexExpr(expr) {{
+  let s = expr.trim();
+  const sym = [
+    ["\\\\gamma", "γ"], ["\\\\alpha", "α"], ["\\\\beta", "β"], ["\\\\delta", "δ"], ["\\\\Delta", "Δ"],
+    ["\\\\lambda", "λ"], ["\\\\pi", "π"], ["\\\\mu", "μ"], ["\\\\nu", "ν"], ["\\\\omega", "ω"],
+    ["\\\\Omega", "Ω"], ["\\\\Sigma", "Σ"], ["\\\\theta", "θ"], ["\\\\phi", "φ"], ["\\\\rho", "ρ"],
+    ["\\\\infty", "∞"], ["\\\\approx", "≈"], ["\\\\propto", "∝"], ["\\\\le", "≤"], ["\\\\ge", "≥"],
+    ["\\\\times", "×"], ["\\\\cdot", "·"], ["\\\\pm", "±"], ["\\\\to", "→"], ["\\\\neq", "≠"],
+    ["\\\\odot", "☉"], ["\\\\,", " "]
+  ];
+  for (const [k, v] of sym) {{
+    s = s.split(k).join(v);
+  }}
+  // Nested/simple \frac{{a}}{{b}} and \sqrt{{x}}
+  for (let pass = 0; pass < 3; pass++) {{
+    s = s.replace(/\\\\frac\\{{([^{{}}]+)\\}}\\{{([^{{}}]+)\\}}/g, '<span class="math-frac"><span class="math-num">$1</span><span class="math-den">$2</span></span>');
+    s = s.replace(/\\\\sqrt\\{{([^{{}}]+)\\}}/g, '<span class="math-sqrt"><span class="math-sqrt-rad">√</span><span class="math-sqrt-body">$1</span></span>');
+  }}
+  s = s.replace(/\\^\\{{([^{{}}]+)\\}}/g, '<sup>$1</sup>').replace(/\\^([A-Za-z0-9\\-\\+])/g, '<sup>$1</sup>');
+  s = s.replace(/_\\{{([^{{}}]+)\\}}/g, '<sub>$1</sub>').replace(/_([A-Za-z0-9]+)/g, '<sub>$1</sub>');
+  return s;
+}}
+
 function formatHighlights(text) {{
-  return text.replace(/\\[\\[([^\\]]+)\\]\\]/g, '<span class="wb-hl">$1</span>');
+  let out = text.replace(/\\$\\$([^$]+)\\$\\$/g, (_, eq) => `<div class="math-block">${{renderLatexExpr(eq)}}</div>`);
+  out = out.replace(/\\$([^$]+)\\$/g, (_, eq) => `<span class="math-inline">${{renderLatexExpr(eq)}}</span>`);
+  out = out.replace(/\\[\\[([^\\]]+)\\]\\]/g, '<span class="wb-hl">$1</span>');
+  return out;
 }}
 
 function renderPropIconSVG(kind) {{
@@ -1294,26 +1434,56 @@ window.applyFrame = function(frame) {{
   const mode = frame.mode || "two_shot";
   const tNow = frame.t || 0;
 
-  // Documentary Title Card Opener Mode
+  // Documentary Title Card / Chapter Card / Summary Recap Card Modes
   const tcLayer = document.getElementById("title_card_layer");
-  if (mode === "title_card") {{
+  const sumLayer = document.getElementById("summary_card_layer");
+  const chapBar = document.getElementById("chapter_bar");
+  const citBadge = document.getElementById("citation_badge");
+  const capBarEarly = document.getElementById("caption_bar");
+  const npEarly = document.getElementById("doc_nameplate");
+  if (mode === "title_card" || mode === "chapter_card") {{
+    if (sumLayer) sumLayer.style.display = "none";
+    if (chapBar) chapBar.style.display = "none";
+    if (citBadge) citBadge.style.display = "none";
+    if (capBarEarly) capBarEarly.style.display = "none";
+    if (npEarly) npEarly.style.display = "none";
     if (tcLayer) {{
       tcLayer.style.display = "flex";
-      const fadeIn = Math.max(0, Math.min(1, tNow / 0.45));
-      const fadeOut = frame.duration ? Math.max(0, Math.min(1, (frame.duration - tNow) / 0.40)) : 1.0;
+      const fadeIn = Math.max(0, Math.min(1, tNow / 0.40));
+      const fadeOut = frame.duration ? Math.max(0, Math.min(1, (frame.duration - tNow) / 0.35)) : 1.0;
       const alpha = Math.min(fadeIn, fadeOut);
       tcLayer.style.opacity = alpha.toFixed(3);
-      document.getElementById("tc_badge").textContent = frame.title_badge || "ASTROLAB DOCUMENTARIES";
+      document.getElementById("tc_badge").textContent = frame.title_badge || (mode === "chapter_card" ? "CHAPTER" : "ASTROLAB DOCUMENTARIES");
       document.getElementById("tc_title").textContent = frame.title_text || "EXPLORING THE COSMOS";
-      document.getElementById("tc_sub").textContent = frame.title_subtitle || "Astrophysics & Astronomy Explained";
+      document.getElementById("tc_sub").textContent = frame.title_subtitle || "";
       const tcPlanet = document.getElementById("tc_planet");
       if (tcPlanet) {{
         tcPlanet.setAttribute("transform", `translate(${{(1540 - tNow * 14).toFixed(1)}}, ${{(250 + Math.sin(tNow * 1.4) * 10).toFixed(1)}})`);
       }}
     }}
     return;
-  }} else if (tcLayer) {{
-    tcLayer.style.display = "none";
+  }} else if (mode === "summary_card") {{
+    if (tcLayer) tcLayer.style.display = "none";
+    if (chapBar) chapBar.style.display = "none";
+    if (citBadge) citBadge.style.display = "none";
+    if (capBarEarly) capBarEarly.style.display = "none";
+    if (npEarly) npEarly.style.display = "none";
+    if (sumLayer) {{
+      sumLayer.style.display = "flex";
+      const fadeIn = Math.max(0, Math.min(1, tNow / 0.45));
+      const fadeOut = frame.duration ? Math.max(0, Math.min(1, (frame.duration - tNow) / 0.40)) : 1.0;
+      sumLayer.style.opacity = Math.min(fadeIn, fadeOut).toFixed(3);
+      document.getElementById("sum_title").textContent = frame.title_text || "KEY TAKEAWAYS";
+      const items = frame.summary_items || [];
+      document.getElementById("sum_items").innerHTML = items.map((it, idx) => {{
+        const a = Math.max(0, Math.min(1, (tNow - (0.25 + idx * 0.35)) / 0.30));
+        return `<div class="sum-item" style="opacity:${{a.toFixed(2)}}">${{formatHighlights(it)}}</div>`;
+      }}).join("");
+    }}
+    return;
+  }} else {{
+    if (tcLayer) tcLayer.style.display = "none";
+    if (sumLayer) sumLayer.style.display = "none";
   }}
   const bgAliases = {{
     "vanilla_tea_room": "observatory_lounge",
@@ -1414,16 +1584,44 @@ window.applyFrame = function(frame) {{
     }}
   }}
 
-  // Board content (whiteboard / star-map cork pin-card / physics chalkboard) with progressive reveal & [[highlights]]
+  // Top University Chapter Progress Bar & Academic Citation Badge
+  if (chapBar) {{
+    const chapters = frame.chapters || [];
+    const activeChap = frame.active_chapter || "";
+    if (!isOverlay && frame.show_chapter_bar && chapters.length > 0) {{
+      chapBar.style.display = "flex";
+      chapBar.innerHTML = chapters.map((ch, idx) => {{
+        const cls = ch === activeChap ? "chap-pill active" : "chap-pill";
+        return (idx > 0 ? '<span class="chap-sep">•</span>' : "") + `<span class="${{cls}}">${{ch}}</span>`;
+      }}).join("");
+    }} else {{
+      chapBar.style.display = "none";
+    }}
+  }}
+  if (citBadge) {{
+    const cit = (frame.citation || "").trim();
+    if (!isOverlay && cit) {{
+      citBadge.style.display = "flex";
+      citBadge.textContent = cit;
+      const cf = Math.max(0, Math.min(1, (tNow - 0.15) / 0.30));
+      citBadge.style.opacity = cf.toFixed(2);
+    }} else {{
+      citBadge.style.display = "none";
+    }}
+  }}
+
+  // Board content (whiteboard / star-map cork pin-card / physics chalkboard) with progressive reveal, LaTeX math & comparison charts
   const wbBox = document.getElementById("wb_box");
   const wbImg = document.getElementById("wb_img");
   const wbText = document.getElementById("wb_text");
+  const wbChart = document.getElementById("wb_chart");
   const callout = document.getElementById("fact_callout");
 
   wbBox.className = "";
   if (bg === "star_map_board") wbBox.classList.add("cork-mode");
   if (bg === "physics_chalkboard") wbBox.classList.add("slate-mode");
 
+  const chartItems = frame.chart_items || [];
   if (isWB && !isOverlay && frame.board_revealed) {{
     callout.style.display = "none";
     wbBox.style.display = "flex";
@@ -1431,24 +1629,44 @@ window.applyFrame = function(frame) {{
       wbImg.src = frame.whiteboard_media_uri;
       wbImg.style.display = "block";
       wbText.style.display = "none";
-    }} else if (frame.whiteboard_text) {{
+      if (wbChart) wbChart.style.display = "none";
+    }} else if (frame.whiteboard_text || chartItems.length > 0) {{
       wbImg.style.display = "none";
-      wbText.style.display = "block";
-      const lines = frame.whiteboard_text.split("\\n").filter(Boolean);
       const prog = frame.reveal_progress ?? 1.0;
-      wbText.innerHTML = lines.map((ln, idx) => {{
-        const thresh = idx === 0 ? 0.0 : (0.18 + idx * 0.22);
-        const alpha = Math.max(0, Math.min(1, (prog - thresh) / 0.16));
-        const hasExplicitHl = ln.includes("[[");
-        const formatted = hasExplicitHl ? formatHighlights(ln) : (idx === 0 ? `<span class="wb-hl">${{ln}}</span>` : ln);
-        const cls = idx === 0 ? "wb-title" : "wb-bullet";
-        return `<div class="${{cls}}" style="opacity:${{alpha.toFixed(2)}}">${{formatted}}</div>`;
-      }}).join("");
+      if (frame.whiteboard_text) {{
+        wbText.style.display = "block";
+        const lines = frame.whiteboard_text.split("\\n").filter(Boolean);
+        wbText.innerHTML = lines.map((ln, idx) => {{
+          const thresh = idx === 0 ? 0.0 : (0.14 + idx * 0.18);
+          const alpha = Math.max(0, Math.min(1, (prog - thresh) / 0.16));
+          const hasRich = ln.includes("[[") || ln.includes("$");
+          const formatted = hasRich ? formatHighlights(ln) : (idx === 0 ? `<span class="wb-hl">${{ln}}</span>` : ln);
+          const cls = idx === 0 ? "wb-title" : "wb-bullet";
+          return `<div class="${{cls}}" style="opacity:${{alpha.toFixed(2)}}">${{formatted}}</div>`;
+        }}).join("");
+      }} else {{
+        wbText.style.display = "none";
+      }}
+      if (wbChart && chartItems.length > 0) {{
+        wbChart.style.display = "flex";
+        const maxVal = Math.max(...chartItems.map(x => x.value || 1), 1);
+        const barProg = Math.max(0.05, Math.min(1.0, (prog - 0.10) / 0.55));
+        wbChart.innerHTML = chartItems.map((it) => {{
+          const pct = Math.max(6, Math.min(100, ((it.value || 0) / maxVal) * 100 * barProg));
+          return `<div class="chart-row">
+            <div class="chart-head"><span>${{it.label}}</span><span>${{it.display}}</span></div>
+            <div class="chart-track"><div class="chart-fill" style="width:${{pct.toFixed(1)}}%"></div></div>
+          </div>`;
+        }}).join("");
+      }} else if (wbChart) {{
+        wbChart.style.display = "none";
+      }}
     }} else {{
       wbBox.style.display = "none";
     }}
   }} else {{
     wbBox.style.display = "none";
+    if (wbChart) wbChart.style.display = "none";
     // Floating Key Fact Callout on non-board scenes if text provided
     if (!isOverlay && frame.whiteboard_text && frame.board_revealed) {{
       callout.style.display = "block";

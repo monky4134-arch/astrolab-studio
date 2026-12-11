@@ -494,41 +494,87 @@ def merge_project_clips(
     return full_out
 
 
-def _render_title_card_clip(
+def _parse_chart_data(raw: str | None) -> list[dict]:
+    """Parse 'Earth: 11.2 km/s | Sun: 618 km/s | Neutron Star: 150000 km/s' into chart items."""
+    text = (raw or "").strip()
+    if not text:
+        return []
+    items: list[dict] = []
+    for part in text.split("|"):
+        part = part.strip()
+        if ":" not in part:
+            continue
+        label, rhs = part.split(":", 1)
+        label = label.strip()
+        rhs = rhs.strip()
+        if not label or not rhs:
+            continue
+        m = re.search(r"([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)", rhs)
+        val = float(m.group(1).replace(",", "")) if m else 1.0
+        items.append({"label": label, "value": val, "display": rhs})
+    return items
+
+
+def _build_summary_items(clips: list[dict]) -> list[str]:
+    """Extract 3-4 concise university-level equations/key takeaways from the storyboard for the closing recap card."""
+    items: list[str] = []
+    seen: set[str] = set()
+    for c in clips:
+        wb = (c.get("whiteboard_text") or "").strip()
+        if wb:
+            for ln in wb.splitlines():
+                ln = ln.strip().lstrip("-• ").strip()
+                if not ln:
+                    continue
+                if ("$$" in ln or "$" in ln or "[[" in ln) and ln.lower() not in seen:
+                    seen.add(ln.lower())
+                    items.append(ln)
+                    if len(items) >= 4:
+                        return items
+    if not items:
+        for c in clips:
+            ch = (c.get("chapter") or "").strip()
+            txt = _strip_stage_directions(c.get("text") or "")
+            if txt:
+                snippet = " ".join(txt.split()[:14]).rstrip(".,;:") + "..."
+                entry = f"[[{ch}]] — {snippet}" if ch else snippet
+                if entry.lower() not in seen:
+                    seen.add(entry.lower())
+                    items.append(entry)
+                    if len(items) >= 4:
+                        break
+    return items[:4]
+
+
+def _render_summary_card_clip(
     page,
     ffmpeg_exe: str,
     sfx_dir: Path,
     temp_dir: Path,
     out_file: Path,
     title_text: str,
-    subtitle_text: str,
-    duration: float = 2.6,
+    summary_items: list[str],
+    duration: float = 3.8,
 ) -> Path:
-    """Render a 2.6s animated cosmic documentary intro title card clip (clip_00_title_card.mp4)."""
-    # Build subtle cinematic intro audio (cosmic_boom + sparkle)
+    """Render a closing University Concept & Equations Recap Card (clip_99_summary_card.mp4)."""
     n_samples = int(44100 * duration)
-    wav_intro = temp_dir / "title_card_audio.wav"
+    wav_sil = temp_dir / "summary_card_audio.wav"
     import wave as _wave
-    with _wave.open(str(wav_intro), "wb") as wf:
+    with _wave.open(str(wav_sil), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(44100)
         wf.writeframes((np.zeros(n_samples, dtype=np.int16)).tobytes())
 
-    layers = [AudioFileClip(str(wav_intro))]
+    layers = [AudioFileClip(str(wav_sil))]
     open_clips = list(layers)
-    boom = _find_audio(sfx_dir, "cosmic_boom")
-    if boom:
-        bc = AudioFileClip(str(boom)).volumex(0.65)
-        open_clips.append(bc)
-        layers.append(bc.set_start(0.08))
     spark = _find_audio(sfx_dir, "sparkle")
     if spark:
         sc = AudioFileClip(str(spark)).volumex(0.55)
         open_clips.append(sc)
-        layers.append(sc.set_start(0.45))
+        layers.append(sc.set_start(0.15))
 
-    wav_mix = temp_dir / "clip_00_title_mix.wav"
+    wav_mix = temp_dir / "clip_99_summary_mix.wav"
     CompositeAudioClip(layers).set_duration(duration).write_audiofile(str(wav_mix), fps=44100, logger=None)
     for oc in open_clips:
         oc.close()
@@ -540,9 +586,9 @@ def _render_title_card_clip(
         "-i", str(wav_mix),
         "-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
         "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_file),
+        "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", "-shortest", str(out_file),
     ]
-    err_log_path = temp_dir / "ffmpeg_title_err.log"
+    err_log_path = temp_dir / "ffmpeg_summary_err.log"
     with open(err_log_path, "wb") as err_f:
         proc = subprocess.Popen(
             ffmpeg_cmd,
@@ -556,8 +602,94 @@ def _render_title_card_clip(
             payload = {
                 "t": t,
                 "duration": duration,
-                "mode": "title_card",
-                "title_badge": "ASTROLAB DOCUMENTARIES",
+                "mode": "summary_card",
+                "title_text": title_text.upper(),
+                "summary_items": summary_items,
+            }
+            page.evaluate("window.applyFrame", payload)
+            try:
+                proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+            except BrokenPipeError:
+                break
+        if proc.stdin:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+        proc.wait()
+    if proc.returncode != 0:
+        err_tail = err_log_path.read_text(encoding="utf-8", errors="replace").strip()[-300:]
+        raise RuntimeError(f"ffmpeg failed on summary card clip: {err_tail}")
+    return out_file
+
+
+def _render_title_card_clip(
+    page,
+    ffmpeg_exe: str,
+    sfx_dir: Path,
+    temp_dir: Path,
+    out_file: Path,
+    title_text: str,
+    subtitle_text: str,
+    duration: float = 2.6,
+    card_mode: str = "title_card",
+    badge_text: str = "ASTROLAB DOCUMENTARIES",
+) -> Path:
+    """Render an animated cosmic documentary title/chapter card clip."""
+    # Build subtle cinematic intro audio (cosmic_boom + sparkle)
+    n_samples = int(44100 * duration)
+    wav_intro = temp_dir / f"{out_file.stem}_audio.wav"
+    import wave as _wave
+    with _wave.open(str(wav_intro), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(44100)
+        wf.writeframes((np.zeros(n_samples, dtype=np.int16)).tobytes())
+
+    layers = [AudioFileClip(str(wav_intro))]
+    open_clips = list(layers)
+    boom = _find_audio(sfx_dir, "whoosh" if card_mode == "chapter_card" else "cosmic_boom")
+    if boom:
+        bc = AudioFileClip(str(boom)).volumex(0.60)
+        open_clips.append(bc)
+        layers.append(bc.set_start(0.08))
+    if card_mode != "chapter_card":
+        spark = _find_audio(sfx_dir, "sparkle")
+        if spark:
+            sc = AudioFileClip(str(spark)).volumex(0.55)
+            open_clips.append(sc)
+            layers.append(sc.set_start(0.45))
+
+    wav_mix = temp_dir / f"{out_file.stem}_mix.wav"
+    CompositeAudioClip(layers).set_duration(duration).write_audiofile(str(wav_mix), fps=44100, logger=None)
+    for oc in open_clips:
+        oc.close()
+
+    total_frames = int(math.ceil(duration * FPS))
+    ffmpeg_cmd = [
+        ffmpeg_exe, "-y",
+        "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(FPS), "-i", "-",
+        "-i", str(wav_mix),
+        "-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", "-shortest", str(out_file),
+    ]
+    err_log_path = temp_dir / f"ffmpeg_{out_file.stem}_err.log"
+    with open(err_log_path, "wb") as err_f:
+        proc = subprocess.Popen(
+            ffmpeg_cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=err_f,
+            **silent_popen_kwargs(),
+        )
+        for f_idx in range(total_frames):
+            t = f_idx / FPS
+            payload = {
+                "t": t,
+                "duration": duration,
+                "mode": card_mode,
+                "title_badge": badge_text,
                 "title_text": title_text.upper(),
                 "title_subtitle": subtitle_text,
             }
@@ -574,7 +706,7 @@ def _render_title_card_clip(
         proc.wait()
     if proc.returncode != 0:
         err_tail = err_log_path.read_text(encoding="utf-8", errors="replace").strip()[-300:]
-        raise RuntimeError(f"ffmpeg failed on title card clip: {err_tail}")
+        raise RuntimeError(f"ffmpeg failed on {out_file.name}: {err_tail}")
     return out_file
 
 
@@ -589,11 +721,14 @@ def render_project_clips(
     line_boil: bool = True,
     director_instructions: str = "",
     default_guest: str = "dr_nova",
+    lock_episode_guest: bool = True,
     show_nameplates: bool = False,
     show_captions: bool = True,
+    show_chapter_bar: bool = True,
     include_title_card: bool = False,
+    include_summary_card: bool = False,
     episode_title: str = "",
-    episode_subtitle: str = "Astrophysics & Astronomy Explained",
+    episode_subtitle: str = "University Astrophysics Documentary",
     bg_music_enabled: bool = True,
     bg_music_path: str = "",
     smooth_transitions: bool = True,
@@ -616,11 +751,30 @@ def render_project_clips(
         stage_path = Path(tf.name)
 
     indices = clip_indices if clip_indices is not None else list(range(len(clips)))
+    is_full_render = (clip_indices is None) or (len(indices) == len(clips))
+
+    # AUTO-CLEAN STALE CLIPS so old broken/mismatched clips NEVER pollute full_video.mp4!
+    if is_full_render:
+        for old_clip in list(clips_dir.glob("clip_*.mp4")) + list(clips_dir.glob("clip_*.webm")):
+            old_clip.unlink(missing_ok=True)
+    else:
+        for idx in indices:
+            for old_clip in list(clips_dir.glob(f"clip_{idx + 1:02d}_*.mp4")) + list(clips_dir.glob(f"clip_{idx + 1:02d}_*.webm")):
+                old_clip.unlink(missing_ok=True)
+
+    # Collect ordered unique chapters across the storyboard for the Top University Chapter Bar
+    ordered_chapters: list[str] = []
+    for c in clips:
+        ch = (c.get("chapter") or "").strip()
+        if ch and ch not in ordered_chapters:
+            ordered_chapters.append(ch)
+
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     rendered_paths: list[Path] = []
 
     # Step 1: Pre-generate TTS, Rhubarb cues, mixed WAVs, and optional board video frames BEFORE sync_playwright
     prepared: list[dict] = []
+    ep_guest = normalize_guest_id(default_guest, fallback="dr_nova")
     for step_i, idx in enumerate(indices):
         clip_cfg = clips[idx]
         mode = (clip_cfg.get("mode") or "two_shot")
@@ -631,15 +785,33 @@ def render_project_clips(
         ext = "webm" if is_transparent else "mp4"
         out_file = clips_dir / f"clip_{idx + 1:02d}_{mode}.{ext}"
 
+        # Enforce 1-Guest-Per-Video when lock_episode_guest is True
+        clip_guest = ep_guest if lock_episode_guest else normalize_guest_id(clip_cfg.get("guest"), fallback=ep_guest)
+
+        if mode == "chapter_card":
+            prepared.append({
+                "idx": idx,
+                "cfg": clip_cfg,
+                "mode": mode,
+                "speaker": speaker,
+                "guest_id": clip_guest,
+                "overlay_fmt": overlay_fmt,
+                "is_transparent": False,
+                "out_file": out_file,
+                "duration": 1.8,
+                "cues": [],
+                "wav_mix": None,
+                "media_path": None,
+                "video_frames": [],
+                "reveal_delay": 0.0,
+            })
+            continue
+
         if progress_cb:
             progress_cb(0.05 * (step_i / max(1, len(indices))), f"Clip {idx + 1}/{len(clips)}: Voice ({voice_engine}) & Rhubarb...")
 
         active_emotion = clip_cfg.get("doc_emotion", "neutral") if speaker == "doc" else clip_cfg.get("friend_emotion", "neutral")
-        ep_guest = normalize_guest_id(default_guest, fallback="dr_nova")
-        clip_guest = normalize_guest_id(clip_cfg.get("guest"), fallback=ep_guest)
-        # If a multi-guest documentary clip switches to a different guest than the episode default,
-        # automatically use that guest's signature voice instead of the episode-default dropdown override.
-        if speaker == "friend" and clip_guest != ep_guest:
+        if speaker == "friend" and not lock_episode_guest and clip_guest != ep_guest:
             spk_voice_override = (clip_cfg.get("guest_voice") or "").strip() or None
         else:
             spk_voice_override = (voice_overrides or {}).get(speaker)
@@ -715,7 +887,7 @@ def render_project_clips(
         })
 
     # Step 2: Render frames (whiteboard_sketch runs natively; other modes via Headless Chromium -> ffmpeg)
-    needs_browser = include_title_card or any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
+    needs_browser = include_title_card or include_summary_card or any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
     try:
         browser = None
         page = None
@@ -764,6 +936,25 @@ def render_project_clips(
                 video_frames = prep["video_frames"]
                 reveal_delay = prep["reveal_delay"]
 
+                if mode == "chapter_card" and page is not None:
+                    ch_title = (clip_cfg.get("chapter") or clip_cfg.get("text") or f"SECTION {idx + 1}").strip()
+                    ch_sub = (clip_cfg.get("whiteboard_text") or "").replace("\n", " • ").strip()
+                    _render_title_card_clip(
+                        page=page,
+                        ffmpeg_exe=ffmpeg_exe,
+                        sfx_dir=sfx_dir,
+                        temp_dir=temp_dir,
+                        out_file=out_file,
+                        title_text=ch_title,
+                        subtitle_text=ch_sub,
+                        duration=1.8,
+                        card_mode="chapter_card",
+                        badge_text="CHAPTER",
+                    )
+                    rendered_paths.append(out_file)
+                    print(f"[Studio] Rendered chapter card {out_file}")
+                    continue
+
                 if mode == "whiteboard_sketch":
                     sketch_cache_dir = out_root / "assets" / "sketches"
                     _, resolved_img = render_whiteboard_sketch(
@@ -811,7 +1002,7 @@ def render_project_clips(
                         "-i", str(wav_mix),
                         "-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
                         "-pix_fmt", "yuv420p",
-                        "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_file),
+                        "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", "-shortest", str(out_file),
                     ]
 
                 err_log_path = temp_dir / f"ffmpeg_clip_{idx + 1:02d}_err.log"
@@ -854,6 +1045,9 @@ def render_project_clips(
                     else []
                 )
                 prop_icon = (clip_cfg.get("prop_icon") or "").strip()
+                active_chapter = (clip_cfg.get("chapter") or "").strip()
+                citation_txt = (clip_cfg.get("citation") or "").strip()
+                chart_items = _parse_chart_data(clip_cfg.get("chart_data"))
 
                 for f_idx in range(total_frames):
                     t = f_idx / FPS
@@ -943,6 +1137,11 @@ def render_project_clips(
                         "show_captions": bool(show_captions),
                         "caption_words": cap_words,
                         "caption_active_idx": cap_active_idx,
+                        "show_chapter_bar": bool(show_chapter_bar and ordered_chapters),
+                        "chapters": ordered_chapters,
+                        "active_chapter": active_chapter,
+                        "citation": citation_txt,
+                        "chart_items": chart_items,
                         "whiteboard_text": wb_text,
                         "whiteboard_media_uri": wb_media_uri,
                         "board_revealed": board_revealed,
@@ -982,6 +1181,26 @@ def render_project_clips(
 
                 rendered_paths.append(out_file)
                 print(f"[Studio] Rendered {out_file}")
+
+            # Optional Closing University Concept & Equations Recap Card (clip_99_summary_card.mp4)
+            if include_summary_card and is_full_render and page is not None:
+                sum_items = _build_summary_items(clips)
+                if sum_items:
+                    sum_out = clips_dir / "clip_99_summary_card.mp4"
+                    tc_title = (episode_title or project_name.replace("_", " ")).strip() or "KEY TAKEAWAYS"
+                    if progress_cb:
+                        progress_cb(0.96, "Rendering Closing Concept Recap Card...")
+                    _render_summary_card_clip(
+                        page=page,
+                        ffmpeg_exe=ffmpeg_exe,
+                        sfx_dir=sfx_dir,
+                        temp_dir=temp_dir,
+                        out_file=sum_out,
+                        title_text=f"{tc_title} — RECAP",
+                        summary_items=sum_items,
+                    )
+                    rendered_paths.append(sum_out)
+                    print(f"[Studio] Rendered summary recap card {sum_out}")
 
             if browser is not None:
                 browser.close()

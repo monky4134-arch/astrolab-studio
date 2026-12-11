@@ -44,7 +44,8 @@ BASE_DIR = Path(__file__).resolve().parent
 
 CLIP_GUEST_OPTIONS = ["(Episode Default)"] + GUEST_LABELS
 
-MODES = ["two_shot", "whiteboard_ref", "whiteboard_sketch", "solo_focus", "floating_overlay"]
+MODES = ["two_shot", "whiteboard_ref", "whiteboard_sketch", "solo_focus", "chapter_card", "floating_overlay"]
+ACADEMIC_LEVELS = ["University Documentary", "General Edutainment"]
 SKETCH_STYLES = ["diagram", "photo"]
 BACKGROUNDS = ["observatory_lounge", "astro_whiteboard", "star_map_board", "physics_chalkboard", "deep_space_stage"]
 EMOTIONS = ["neutral", "playful", "sarcastic", "angry", "shocked", "laughing", "facepalm", "skeptical", "confused"]
@@ -66,7 +67,7 @@ class AstroLabStudioApp(ctk.CTk):
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
 
-        self.title("AstroLab Studio v8 — Astrophysics Documentary Video Pipeline")
+        self.title("AstroLab Studio v9 — University Astrophysics Documentary Pipeline")
         self.geometry("1420x880")
         self.minsize(1180, 720)
 
@@ -110,10 +111,10 @@ class AstroLabStudioApp(ctk.CTk):
         self.script_box.grid(row=3, column=0, padx=12, pady=4, sticky="nsew")
         self.script_box.insert(
             "1.0",
-            "Astro: Welcome back to AstroLab! Today we are asking what really happens if you fall into a stellar black hole.\n"
-            "Dr. Nova: Gravity near the event horizon pulls far harder on your feet than your head, stretching matter into a thin stream.\n"
-            "Astro: Literally spaghettification! Commander Marcus, could any spacecraft survive that tidal pull?\n"
-            "Commander: Not a chance near a stellar black hole—you would need a supermassive one just to cross the horizon intact!\n",
+            "Astro: Welcome back to AstroLab! Today we explore how general relativity defines the exact boundary of a black hole.\n"
+            "Dr. Nova: When a massive star collapses past its Schwarzschild radius, the escape velocity exceeds the speed of light and an event horizon forms.\n"
+            "Astro: How does that compare to the escape velocity of Earth, the Sun, or even a neutron star?\n"
+            "Dr. Nova: Earth needs just eleven kilometers per second, a neutron star requires half the speed of light, and at the horizon nothing escapes—confirmed directly by the Event Horizon Telescope.\n",
         )
 
         ctk.CTkLabel(p1, text="Director Instructions:").grid(row=4, column=0, padx=12, pady=(8, 2), sticky="w")
@@ -161,7 +162,7 @@ class AstroLabStudioApp(ctk.CTk):
         self.voice_engine_menu.set("Kokoro Local (Offline High-Realism)")
         self.voice_engine_menu.grid(row=0, column=1, sticky="ew")
 
-        # Documentary Episode Cast & Nameplate Controls
+        # Documentary Episode Cast & Academic Level Controls
         guest_row = ctk.CTkFrame(p1, fg_color="transparent")
         guest_row.grid(row=9, column=0, padx=12, pady=(4, 2), sticky="ew")
         guest_row.grid_columnconfigure(1, weight=1)
@@ -170,11 +171,23 @@ class AstroLabStudioApp(ctk.CTk):
             guest_row, values=GUEST_LABELS, command=self._on_episode_guest_changed
         )
         self.episode_guest_menu.set(GUEST_CAST["dr_nova"]["label"])
-        self.episode_guest_menu.grid(row=0, column=1, sticky="ew")
+        self.episode_guest_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
+        self.lock_guest_var = ctk.BooleanVar(value=True)
+        ctk.CTkCheckBox(
+            guest_row, text="Lock 1 Guest", variable=self.lock_guest_var, width=96, command=self._refresh_clip_list
+        ).grid(row=0, column=2)
+
+        acad_row = ctk.CTkFrame(p1, fg_color="transparent")
+        acad_row.grid(row=10, column=0, padx=12, pady=2, sticky="ew")
+        acad_row.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(acad_row, text="Academic Style:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
+        self.academic_level_menu = ctk.CTkOptionMenu(acad_row, values=ACADEMIC_LEVELS)
+        self.academic_level_menu.set("University Documentary")
+        self.academic_level_menu.grid(row=0, column=1, sticky="ew")
 
         # Kokoro Per-Character Voice Pickers + Instant Audition Buttons
         doc_v_row = ctk.CTkFrame(p1, fg_color="transparent")
-        doc_v_row.grid(row=10, column=0, padx=12, pady=2, sticky="ew")
+        doc_v_row.grid(row=11, column=0, padx=12, pady=2, sticky="ew")
         doc_v_row.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(doc_v_row, text="Host Voice:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
         self.doc_voice_menu = ctk.CTkOptionMenu(doc_v_row, values=KOKORO_VOICE_OPTIONS)
@@ -186,7 +199,7 @@ class AstroLabStudioApp(ctk.CTk):
         self.btn_test_doc.grid(row=0, column=2)
 
         fr_v_row = ctk.CTkFrame(p1, fg_color="transparent")
-        fr_v_row.grid(row=11, column=0, padx=12, pady=2, sticky="ew")
+        fr_v_row.grid(row=12, column=0, padx=12, pady=2, sticky="ew")
         fr_v_row.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(fr_v_row, text="Guest Voice:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
         self.friend_voice_menu = ctk.CTkOptionMenu(fr_v_row, values=KOKORO_VOICE_OPTIONS)
@@ -202,28 +215,32 @@ class AstroLabStudioApp(ctk.CTk):
         self.bg_music_var = ctk.BooleanVar(value=True)
         self.smooth_trans_var = ctk.BooleanVar(value=True)
         self.title_card_var = ctk.BooleanVar(value=True)
+        self.chapter_bar_var = ctk.BooleanVar(value=True)
+        self.summary_card_var = ctk.BooleanVar(value=True)
 
         polish_row1 = ctk.CTkFrame(p1, fg_color="transparent")
-        polish_row1.grid(row=12, column=0, padx=12, pady=(4, 2), sticky="ew")
-        ctk.CTkCheckBox(polish_row1, text="Nameplates", variable=self.show_nameplates_var).pack(side="left", padx=(0, 10))
-        ctk.CTkCheckBox(polish_row1, text="Animated Captions", variable=self.show_captions_var).pack(side="left", padx=(0, 10))
-        ctk.CTkCheckBox(polish_row1, text="Title Card", variable=self.title_card_var).pack(side="left")
+        polish_row1.grid(row=13, column=0, padx=12, pady=(4, 2), sticky="ew")
+        ctk.CTkCheckBox(polish_row1, text="Captions", variable=self.show_captions_var).pack(side="left", padx=(0, 8))
+        ctk.CTkCheckBox(polish_row1, text="Chapter Bar", variable=self.chapter_bar_var).pack(side="left", padx=(0, 8))
+        ctk.CTkCheckBox(polish_row1, text="Title Card", variable=self.title_card_var).pack(side="left", padx=(0, 8))
+        ctk.CTkCheckBox(polish_row1, text="Recap Card", variable=self.summary_card_var).pack(side="left")
 
         polish_row2 = ctk.CTkFrame(p1, fg_color="transparent")
-        polish_row2.grid(row=13, column=0, padx=12, pady=2, sticky="ew")
-        ctk.CTkCheckBox(polish_row2, text="Space Music (Auto-Duck)", variable=self.bg_music_var).pack(side="left", padx=(0, 10))
-        ctk.CTkCheckBox(polish_row2, text="Smooth Crossfades", variable=self.smooth_trans_var).pack(side="left")
+        polish_row2.grid(row=14, column=0, padx=12, pady=2, sticky="ew")
+        ctk.CTkCheckBox(polish_row2, text="Space Music", variable=self.bg_music_var).pack(side="left", padx=(0, 8))
+        ctk.CTkCheckBox(polish_row2, text="Crossfades", variable=self.smooth_trans_var).pack(side="left", padx=(0, 8))
+        ctk.CTkCheckBox(polish_row2, text="Nameplates", variable=self.show_nameplates_var).pack(side="left")
 
         title_row = ctk.CTkFrame(p1, fg_color="transparent")
-        title_row.grid(row=14, column=0, padx=12, pady=2, sticky="ew")
+        title_row.grid(row=15, column=0, padx=12, pady=2, sticky="ew")
         title_row.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(title_row, text="Episode Title:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
-        self.ep_title_entry = ctk.CTkEntry(title_row, placeholder_text="e.g., Inside a Black Hole")
-        self.ep_title_entry.insert(0, "Inside a Black Hole")
+        self.ep_title_entry = ctk.CTkEntry(title_row, placeholder_text="e.g., Event Horizons & Relativity")
+        self.ep_title_entry.insert(0, "Event Horizons & Relativity")
         self.ep_title_entry.grid(row=0, column=1, sticky="ew")
 
         music_row = ctk.CTkFrame(p1, fg_color="transparent")
-        music_row.grid(row=15, column=0, padx=12, pady=(2, 12), sticky="ew")
+        music_row.grid(row=16, column=0, padx=12, pady=(2, 12), sticky="ew")
         music_row.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(music_row, text="Music Bed:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
         self.bg_music_entry = ctk.CTkEntry(music_row, placeholder_text="Built-in Space Ambient (or Browse .mp3/.wav)")
@@ -297,13 +314,27 @@ class AstroLabStudioApp(ctk.CTk):
         ctk.CTkCheckBox(sketch_chk_row, text="Reveal Color", variable=self.reveal_color_var).pack(side="left", padx=(0, 12))
         ctk.CTkCheckBox(sketch_chk_row, text="Clip Nameplate", variable=self.clip_nameplate_var).pack(side="left")
 
-        ctk.CTkLabel(p3, text="Whiteboard Text:").grid(row=14, column=0, padx=10, pady=3, sticky="w")
-        self.wb_entry = ctk.CTkEntry(p3, placeholder_text="Line 1\\nLine 2")
+        ctk.CTkLabel(p3, text="Whiteboard / Equations:").grid(row=14, column=0, padx=10, pady=3, sticky="w")
+        self.wb_entry = ctk.CTkEntry(p3, placeholder_text="Title\\n$$r_s = \\frac{2GM}{c^2}$$")
         self.wb_entry.grid(row=14, column=1, padx=10, pady=3, sticky="ew")
 
-        ctk.CTkLabel(p3, text="Board Media (Image / Video):").grid(row=15, column=0, padx=10, pady=3, sticky="w")
+        ctk.CTkLabel(p3, text="Chapter / Citation:").grid(row=15, column=0, padx=10, pady=3, sticky="w")
+        acad_meta_row = ctk.CTkFrame(p3, fg_color="transparent")
+        acad_meta_row.grid(row=15, column=1, padx=10, pady=3, sticky="ew")
+        acad_meta_row.grid_columnconfigure(0, weight=2)
+        acad_meta_row.grid_columnconfigure(1, weight=3)
+        self.chapter_entry = ctk.CTkEntry(acad_meta_row, placeholder_text="01. Phenomenon")
+        self.chapter_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
+        self.citation_entry = ctk.CTkEntry(acad_meta_row, placeholder_text="Ref: Einstein (1915)")
+        self.citation_entry.grid(row=0, column=1, sticky="ew")
+
+        ctk.CTkLabel(p3, text="Data Chart (Label:Val | ...):").grid(row=16, column=0, padx=10, pady=3, sticky="w")
+        self.chart_entry = ctk.CTkEntry(p3, placeholder_text="Earth: 11.2 km/s | Sun: 618 km/s | Neutron Star: 150000 km/s")
+        self.chart_entry.grid(row=16, column=1, padx=10, pady=3, sticky="ew")
+
+        ctk.CTkLabel(p3, text="Board Media (Image / Video):").grid(row=17, column=0, padx=10, pady=3, sticky="w")
         img_row = ctk.CTkFrame(p3, fg_color="transparent")
-        img_row.grid(row=15, column=1, padx=10, pady=3, sticky="ew")
+        img_row.grid(row=17, column=1, padx=10, pady=3, sticky="ew")
         img_row.grid_columnconfigure(0, weight=1)
         self.img_entry = ctk.CTkEntry(img_row)
         self.img_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
@@ -313,35 +344,35 @@ class AstroLabStudioApp(ctk.CTk):
         )
         self.btn_gen_sketch.grid(row=0, column=2)
 
-        ctk.CTkLabel(p3, text="Board Reveal Delay (sec):").grid(row=16, column=0, padx=10, pady=3, sticky="w")
+        ctk.CTkLabel(p3, text="Board Reveal Delay (sec):").grid(row=18, column=0, padx=10, pady=3, sticky="w")
         self.delay_entry = ctk.CTkEntry(p3, placeholder_text="0.0 (e.g. 1.5 for zoom_to_board)")
-        self.delay_entry.grid(row=16, column=1, padx=10, pady=3, sticky="ew")
+        self.delay_entry.grid(row=18, column=1, padx=10, pady=3, sticky="ew")
 
-        ctk.CTkLabel(p3, text="Custom Audio (.wav/.mp3):").grid(row=17, column=0, padx=10, pady=3, sticky="w")
+        ctk.CTkLabel(p3, text="Custom Audio (.wav/.mp3):").grid(row=19, column=0, padx=10, pady=3, sticky="w")
         aud_row = ctk.CTkFrame(p3, fg_color="transparent")
-        aud_row.grid(row=17, column=1, padx=10, pady=3, sticky="ew")
+        aud_row.grid(row=19, column=1, padx=10, pady=3, sticky="ew")
         aud_row.grid_columnconfigure(0, weight=1)
         self.custom_audio_entry = ctk.CTkEntry(aud_row, placeholder_text="Optional: overrides TTS")
         self.custom_audio_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
         ctk.CTkButton(aud_row, text="Browse", width=70, command=self._browse_audio).grid(row=0, column=1)
 
-        ctk.CTkLabel(p3, text="Dialogue Text:").grid(row=18, column=0, padx=10, pady=(6, 2), sticky="nw")
+        ctk.CTkLabel(p3, text="Dialogue Text:").grid(row=20, column=0, padx=10, pady=(6, 2), sticky="nw")
         self.clip_text_box = ctk.CTkTextbox(p3, height=74, wrap="word")
-        self.clip_text_box.grid(row=18, column=1, padx=10, pady=3, sticky="ew")
+        self.clip_text_box.grid(row=20, column=1, padx=10, pady=3, sticky="ew")
 
         ctk.CTkButton(p3, text="Apply Changes to Clip", command=self._apply_clip_edits).grid(
-            row=19, column=0, columnspan=2, padx=10, pady=(6, 10), sticky="ew"
+            row=21, column=0, columnspan=2, padx=10, pady=(6, 10), sticky="ew"
         )
 
         # Export Mode Selector
-        ctk.CTkLabel(p3, text="Export Mode:").grid(row=20, column=0, padx=10, pady=3, sticky="w")
+        ctk.CTkLabel(p3, text="Export Mode:").grid(row=22, column=0, padx=10, pady=3, sticky="w")
         self.export_menu = ctk.CTkOptionMenu(p3, values=EXPORT_MODES)
-        self.export_menu.set("Separate Clips Only")
-        self.export_menu.grid(row=20, column=1, padx=10, pady=3, sticky="ew")
+        self.export_menu.set("Both (Clips + Full Video)")
+        self.export_menu.grid(row=22, column=1, padx=10, pady=3, sticky="ew")
 
         # Render Buttons
         render_row = ctk.CTkFrame(p3, fg_color="transparent")
-        render_row.grid(row=21, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
+        render_row.grid(row=23, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
         render_row.grid_columnconfigure(0, weight=1)
         render_row.grid_columnconfigure(1, weight=1)
         self.btn_render_one = ctk.CTkButton(
@@ -355,7 +386,7 @@ class AstroLabStudioApp(ctk.CTk):
 
         # Dedicated 1-Click Merge Button + Open Clips Folder
         merge_row = ctk.CTkFrame(p3, fg_color="transparent")
-        merge_row.grid(row=22, column=0, columnspan=2, padx=10, pady=4, sticky="ew")
+        merge_row.grid(row=24, column=0, columnspan=2, padx=10, pady=4, sticky="ew")
         merge_row.grid_columnconfigure(0, weight=2)
         merge_row.grid_columnconfigure(1, weight=1)
         ctk.CTkButton(
@@ -367,18 +398,18 @@ class AstroLabStudioApp(ctk.CTk):
 
         self.progress_bar = ctk.CTkProgressBar(p3)
         self.progress_bar.set(0.0)
-        self.progress_bar.grid(row=23, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
+        self.progress_bar.grid(row=25, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
 
         ctk.CTkLabel(p3, text="Live Log:", font=ctk.CTkFont(size=12, weight="bold")).grid(
-            row=24, column=0, columnspan=2, padx=10, pady=(4, 0), sticky="w"
+            row=26, column=0, columnspan=2, padx=10, pady=(4, 0), sticky="w"
         )
         self.log_box = ctk.CTkTextbox(p3, height=110, wrap="word")
-        self.log_box.grid(row=25, column=0, columnspan=2, padx=10, pady=(2, 10), sticky="ew")
+        self.log_box.grid(row=27, column=0, columnspan=2, padx=10, pady=(2, 10), sticky="ew")
         prof = load_channel_profile(BASE_DIR)
         key_cnt = get_key_pool(BASE_DIR).count
         self._log(
-            f"AstroLab Studio v8 ready | Host=Astro ({HOST_PROFILE['kokoro_voice']}) | "
-            f"6 Documentary Guests loaded | {key_cnt} Gemini key(s) loaded."
+            f"AstroLab Studio v9 ready | University Documentary Mode | 1-Guest Lock ON | "
+            f"Host=Astro ({HOST_PROFILE['kokoro_voice']}) | {key_cnt} Gemini key(s) loaded."
         )
 
     def _poll_ui_queue(self) -> None:
@@ -475,13 +506,14 @@ class AstroLabStudioApp(ctk.CTk):
         self._clip_buttons.clear()
 
         ep_guest = self._get_episode_guest_id()
+        lock_guest = bool(self.lock_guest_var.get())
         for idx, c in enumerate(self.clips):
             preview = (c.get("text") or "")[:38]
             mode_lbl = c.get("mode") or "two_shot"
             if (c.get("speaker") or "doc") == "doc":
                 spk_lbl = "Astro"
             else:
-                gid = normalize_guest_id(c.get("guest"), fallback=ep_guest)
+                gid = ep_guest if lock_guest else normalize_guest_id(c.get("guest"), fallback=ep_guest)
                 spk_lbl = get_guest_info(gid)["name"].title()
             label = f"#{idx+1:02d} [{mode_lbl}] {spk_lbl}: {preview}..."
             btn = ctk.CTkButton(
@@ -532,6 +564,12 @@ class AstroLabStudioApp(ctk.CTk):
         self.overlay_menu.set(ov_val if ov_val in OVERLAY_FORMATS else "green_screen")
         self.wb_entry.delete(0, "end")
         self.wb_entry.insert(0, str(c.get("whiteboard_text") or "").replace("\n", "\\n"))
+        self.chapter_entry.delete(0, "end")
+        self.chapter_entry.insert(0, str(c.get("chapter") or ""))
+        self.citation_entry.delete(0, "end")
+        self.citation_entry.insert(0, str(c.get("citation") or ""))
+        self.chart_entry.delete(0, "end")
+        self.chart_entry.insert(0, str(c.get("chart_data") or ""))
         self.img_entry.delete(0, "end")
         self.img_entry.insert(0, c.get("whiteboard_image") or "")
         self.delay_entry.delete(0, "end")
@@ -567,6 +605,9 @@ class AstroLabStudioApp(ctk.CTk):
         c["show_nameplate"] = bool(self.clip_nameplate_var.get())
         c["overlay_format"] = self.overlay_menu.get()
         c["whiteboard_text"] = self.wb_entry.get().replace("\\n", "\n")
+        c["chapter"] = self.chapter_entry.get().strip()
+        c["citation"] = self.citation_entry.get().strip()
+        c["chart_data"] = self.chart_entry.get().strip()
         c["whiteboard_image"] = self.img_entry.get().strip()
         try:
             c["board_reveal_delay"] = float(self.delay_entry.get().strip() or "0.0")
@@ -719,10 +760,12 @@ class AstroLabStudioApp(ctk.CTk):
         instructions = (self.inst_entry.get() or "").strip()
         backend = "offline" if self.offline_fast_var.get() else self.backend_var.get()
         model_choice = self.gemini_model_menu.get()
+        acad_level = "university" if "University" in self.academic_level_menu.get() else "general"
+        lock_guest = bool(self.lock_guest_var.get())
 
         self._director_running = True
         self.btn_run_director.configure(state="disabled", text="Running...")
-        self._log("Running Offline Fast Split..." if backend == "offline" else "Running AI Director...")
+        self._log("Running Offline Fast Split..." if backend == "offline" else f"Running AI Director ({acad_level})...")
 
         def worker() -> None:
             try:
@@ -732,6 +775,8 @@ class AstroLabStudioApp(ctk.CTk):
                     backend=backend,
                     base_dir=BASE_DIR,
                     model_choice=model_choice,
+                    academic_level=acad_level,
+                    lock_episode_guest=lock_guest,
                     log_cb=self._log,
                 )
                 self._ui_queue.put(("call", lambda c=clips, m=msg: self._on_director_success(c, m)))
@@ -784,9 +829,12 @@ class AstroLabStudioApp(ctk.CTk):
                 "friend": parse_kokoro_voice_id(self.friend_voice_menu.get(), "af_bella"),
             }
         default_guest = self._get_episode_guest_id()
+        lock_guest = bool(self.lock_guest_var.get())
         show_nameplates = bool(self.show_nameplates_var.get())
         show_captions = bool(self.show_captions_var.get())
+        show_chapter_bar = bool(self.chapter_bar_var.get())
         include_title_card = bool(self.title_card_var.get()) and not selected_only
+        include_summary_card = bool(self.summary_card_var.get()) and not selected_only
         ep_title = (self.ep_title_entry.get() or "").strip() or project.replace("_", " ")
         bg_music_enabled = bool(self.bg_music_var.get())
         bg_music_path = (self.bg_music_entry.get() or "").strip()
@@ -802,9 +850,9 @@ class AstroLabStudioApp(ctk.CTk):
             else voice_engine
         )
         self._log(
-            f"Starting render ({len(indices)} clip(s), guest={default_guest}, "
-            f"captions={'ON' if show_captions else 'OFF'}, title_card={'ON' if include_title_card else 'OFF'}, "
-            f"music={'ON' if bg_music_enabled else 'OFF'}, voice={voice_note}, export={export_mode})..."
+            f"Starting render ({len(indices)} clip(s), guest={default_guest} "
+            f"[{'LOCKED' if lock_guest else 'multi'}], chapters={'ON' if show_chapter_bar else 'OFF'}, "
+            f"recap={'ON' if include_summary_card else 'OFF'}, voice={voice_note}, export={export_mode})..."
         )
 
         def worker():
@@ -819,9 +867,12 @@ class AstroLabStudioApp(ctk.CTk):
                     voice_overrides=voice_overrides,
                     director_instructions=instructions,
                     default_guest=default_guest,
+                    lock_episode_guest=lock_guest,
                     show_nameplates=show_nameplates,
                     show_captions=show_captions,
+                    show_chapter_bar=show_chapter_bar,
                     include_title_card=include_title_card,
+                    include_summary_card=include_summary_card,
                     episode_title=ep_title,
                     bg_music_enabled=bg_music_enabled,
                     bg_music_path=bg_music_path,

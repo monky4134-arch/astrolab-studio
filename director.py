@@ -44,16 +44,19 @@ Vary the visual "mode" across clips so the video is dynamic and balanced:
 - "floating_overlay": single active character on green screen / transparent overlay
 
 Each clip MUST be a JSON object with these exact keys:
-- "mode": "two_shot" | "whiteboard_ref" | "whiteboard_sketch" | "solo_focus" | "floating_overlay" (NEVER output "whiteboard_reference"; use "whiteboard_ref" for text+highlights and "whiteboard_sketch" ONLY for drawn diagrams!)
+- "mode": "two_shot" | "whiteboard_ref" | "whiteboard_sketch" | "solo_focus" | "chapter_card" | "floating_overlay" (NEVER output "whiteboard_reference"; use "whiteboard_ref" for equations/text+highlights and "whiteboard_sketch" ONLY for drawn diagrams!)
 - "background": "observatory_lounge" | "astro_whiteboard" | "star_map_board" | "physics_chalkboard" | "deep_space_stage"
-- "speaker": "doc" | "friend" (use "doc" for Astro/Host lines, and "friend" for any Guest line: Dr. Nova, Commander, Prof. Orion, Eng. Lyra, Sam/Friend, or ARIA)
-- "guest": "" | "dr_nova" | "commander" | "prof_orion" | "eng_lyra" | "friend" | "aria_ai" (set to the matching guest ID if the script names a specific guest, or "" to use the episode's default guest)
+- "speaker": "doc" | "friend" (use "doc" for Astro/Host lines, and "friend" for the Guest's lines)
+- "guest": "" (ALWAYS leave "" by default so the entire episode uses ONE consistent guest; only set a specific guest ID if multi-guest mode is explicitly requested)
+- "chapter": short section title for the top documentary progress bar (e.g., "01. Phenomenon", "02. Relativity Math", "03. Observations")
+- "citation": optional brief academic reference when citing a theory, constant, or mission (e.g., "Ref: Einstein (1915), General Relativity" or "Source: EHT Collaboration (2019)"), else ""
+- "chart_data": optional quantitative scale comparison for "whiteboard_ref" formatted as "Label A: 11.2 km/s | Label B: 618 km/s | Label C: 150,000 km/s", else ""
 - "text": ONLY the clean spoken words. NEVER include stage directions in parentheses/brackets like (smiling) or [shocked], and NEVER include literal laughter like "Ha ha ha".
 - "doc_emotion": "neutral" | "playful" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
 - "friend_emotion": "neutral" | "playful" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
 - "doc_arm": "rest" | "explain_open" | "both_hands_open" | "point_up" | "point_friend" | "hip" | "shrug" | "fist" | "wave" | "hands_on_head" | "facepalm" | "scratch_head"
 - "friend_arm": same options
-- "whiteboard_text": ALWAYS populate concise Title + 1-3 short bullet points whenever mode is "whiteboard_ref" or "whiteboard_sketch" (or background is a board). Wrap key astrophysics terms, constants, or equations in double brackets like [[Event Horizon]] or [[300,000 km/s]] for yellow highlighter sweeps. Leave "" on observatory lounge / deep space dialogue clips.
+- "whiteboard_text": ALWAYS populate concise Title + 1-3 short bullet points whenever mode is "whiteboard_ref" or "whiteboard_sketch" (or background is a board). Wrap key astrophysics terms, constants, or values in double brackets like [[Event Horizon]] or [[300,000 km/s]] for yellow highlighter sweeps, and wrap real physics equations in $$...$$ (e.g. $$r_s = \\frac{2GM}{c^2}$$ or $$t' = \\frac{t}{\\sqrt{1 - v^2/c^2}}$$) on "physics_chalkboard" for university-grade math rendering! Leave "" on outer-space planet lounge dialogue clips.
 - "sketch_prompt": ONLY populate when mode is "whiteboard_sketch" (leave "" for all other modes). Write a concise, clear image-generation prompt describing a minimalist black-ink physics/astrophysics textbook line-art diagram on a pure white (#FFFFFF) background with clean pointer arrows, orbital/vector lines, and short legible labels matching this clip's explanation.
 - "sfx": "" | "pop" | "whoosh" | "ding" | "cosmic_boom" | "sparkle" | "sci_fi_blip" | "chalk" | "boing" (use "cosmic_boom" for mind-blowing cosmic reveals, "sparkle" for awe/ideas, "sci_fi_blip" for A.R.I.A., "chalk" for physics_chalkboard, "boing" for funny reactions)
 - "prop_icon": "" (leave "" by default unless the user explicitly asks for pop-up icons)
@@ -176,8 +179,12 @@ def _extract_highlight_board_text(text: str) -> str:
     return f"[[KEY POINT]]\n- {snippet}"
 
 
-def _normalize_clips(clips: list[dict], force_all_sketch: bool = False) -> list[dict]:
-    valid_modes = {"two_shot", "whiteboard_ref", "whiteboard_sketch", "solo_focus", "floating_overlay"}
+def _normalize_clips(
+    clips: list[dict],
+    force_all_sketch: bool = False,
+    lock_episode_guest: bool = True,
+) -> list[dict]:
+    valid_modes = {"two_shot", "whiteboard_ref", "whiteboard_sketch", "solo_focus", "chapter_card", "floating_overlay"}
     valid_bgs = {"observatory_lounge", "astro_whiteboard", "star_map_board", "physics_chalkboard", "deep_space_stage"}
     bg_aliases = {
         "vanilla_tea_room": "observatory_lounge",
@@ -217,7 +224,7 @@ def _normalize_clips(clips: list[dict], force_all_sketch: bool = False) -> list[
             bg = "astro_whiteboard"
 
         speaker_raw = _coerce_str(c.get("speaker"), "doc").strip().lower()
-        guest_raw = _coerce_str(c.get("guest"), "").strip().lower()
+        guest_raw = "" if lock_episode_guest else _coerce_str(c.get("guest"), "").strip().lower()
         valid_guests = {"", "dr_nova", "commander", "prof_orion", "eng_lyra", "friend", "aria_ai"}
         if guest_raw not in valid_guests:
             guest_raw = ""
@@ -242,7 +249,10 @@ def _normalize_clips(clips: list[dict], force_all_sketch: bool = False) -> list[
                 "background": bg,
                 "speaker": "friend" if speaker_raw == "friend" else "doc",
                 "guest": guest_raw,
-                "show_nameplate": bool(True if c.get("show_nameplate") is None else c.get("show_nameplate")),
+                "chapter": _coerce_str(c.get("chapter"), "").strip(),
+                "citation": _coerce_str(c.get("citation"), "").strip(),
+                "chart_data": _coerce_str(c.get("chart_data"), "").strip(),
+                "show_nameplate": bool(False if c.get("show_nameplate") is None else c.get("show_nameplate")),
                 "text": clean_text,
                 "doc_emotion": _coerce_str(c.get("doc_emotion"), "neutral").strip() or "neutral",
                 "friend_emotion": _coerce_str(c.get("friend_emotion"), "neutral").strip() or "neutral",
@@ -401,7 +411,12 @@ def _call_ollama(prompt: str, model: str = "llama3.2") -> list[dict]:
     return _normalize_clips(json.loads(raw[start : end + 1]), force_all_sketch=False)
 
 
-def _offline_parse(raw_script: str | None, instructions: str | None = "") -> list[dict]:
+def _offline_parse(
+    raw_script: str | None,
+    instructions: str | None = "",
+    lock_episode_guest: bool = True,
+    academic_level: str = "university",
+) -> list[dict]:
     """
     Smart local rule-based splitter that produces a realistic mix of:
       - two_shot (tea room banter)
@@ -524,13 +539,36 @@ def _offline_parse(raw_script: str | None, instructions: str | None = "") -> lis
         elif idx == 0:
             sfx = "whoosh"
 
+        # Assign clean university documentary chapters & optional citations
+        n_total = max(1, len(parsed_lines))
+        if idx < max(1, n_total // 3):
+            chapter = "01. Phenomenon"
+        elif idx < max(2, (2 * n_total) // 3):
+            chapter = "02. Physics & Math"
+        else:
+            chapter = "03. Observations"
+
+        citation = ""
+        if academic_level == "university":
+            if any(k in low for k in ("einstein", "relativity", "time dilation", "spacetime")):
+                citation = "Ref: A. Einstein (1905 / 1915), Relativity"
+            elif any(k in low for k in ("black hole", "event horizon", "schwarzschild", "photon sphere")):
+                citation = "Ref: Schwarzschild (1916) • EHT Collaboration (2019)"
+            elif any(k in low for k in ("gps", "atomic clock", "satellite")):
+                citation = "Ref: Ashby (2003), Relativity in the GPS"
+            elif any(k in low for k in ("neutron star", "pulsar", "supernova")):
+                citation = "Ref: Hewish et al. (1968), Nature"
+
         clips.append(
             {
                 "mode": mode,
                 "background": bg,
                 "speaker": speaker,
-                "guest": guest_id,
-                "show_nameplate": True,
+                "guest": "" if lock_episode_guest else guest_id,
+                "chapter": chapter if academic_level == "university" else "",
+                "citation": citation,
+                "chart_data": "",
+                "show_nameplate": False,
                 "text": text,
                 "doc_emotion": "playful" if idx == 0 else "neutral",
                 "friend_emotion": "skeptical" if speaker == "friend" else "neutral",
@@ -551,7 +589,7 @@ def _offline_parse(raw_script: str | None, instructions: str | None = "") -> lis
                 "overlay_format": "green_screen",
             }
         )
-    return _normalize_clips(clips, force_all_sketch=force_all)
+    return _normalize_clips(clips, force_all_sketch=force_all, lock_episode_guest=lock_episode_guest)
 
 
 def _log_mode_summary_and_sketch_prompts(clips: list[dict], log) -> None:
@@ -576,6 +614,8 @@ def generate_clips(
     backend: str = "gemini",
     base_dir: Path | None = None,
     model_choice: str | None = "Auto (Latest Flash)",
+    academic_level: str = "university",
+    lock_episode_guest: bool = True,
     log_cb=None,
 ) -> tuple[list[dict], str]:
     """
@@ -591,24 +631,36 @@ def generate_clips(
     safe_model_choice = _coerce_str(model_choice, "Auto (Latest Flash)").strip() or "Auto (Latest Flash)"
     safe_backend = _coerce_str(backend, "gemini").strip().lower() or "gemini"
 
+    acad_note = (
+        "ACADEMIC DEPTH: UNIVERSITY ASTROPHYSICS DOCUMENTARY. Include real LaTeX equations in $$...$$ on physics_chalkboard, "
+        "tag every clip with a concise 'chapter' (e.g. '01. Phenomenon', '02. Formulation', '03. Evidence'), "
+        "add credible 'citation' footnotes where relevant, and include quantitative 'chart_data' on at least 1 comparison board."
+        if academic_level == "university"
+        else "ACADEMIC DEPTH: GENERAL EDUTAINMENT. Keep concepts intuitive, playful, and accessible."
+    )
+    guest_note = (
+        "GUEST RULE: STRICT SINGLE GUEST PER VIDEO. Leave 'guest' as '' on EVERY clip so the entire video uses the episode's single chosen guest."
+        if lock_episode_guest
+        else "GUEST RULE: Multi-guest documentary allowed if the script names specific guests."
+    )
     prompt = (
         f"RAW SCRIPT:\n{safe_script}\n\n"
-        f"DIRECTOR INSTRUCTIONS:\n{safe_instructions or 'Create a lively, well-paced astrophysics & astronomy explainer with varied modes.'}"
+        f"{acad_note}\n{guest_note}\n\n"
+        f"DIRECTOR INSTRUCTIONS:\n{safe_instructions or 'Create a lively, rigorous astrophysics documentary with varied modes.'}"
     )
 
     line_count = len([ln for ln in safe_script.splitlines() if ln.strip()])
     force_all = _wants_all_clips_sketch(safe_instructions, line_count)
 
     if safe_backend == "offline":
-        clips = _offline_parse(safe_script, safe_instructions)
+        clips = _offline_parse(safe_script, safe_instructions, lock_episode_guest=lock_episode_guest, academic_level=academic_level)
         _log_mode_summary_and_sketch_prompts(clips, log)
         return clips, f"Offline Parser: created {len(clips)} clips."
 
     if safe_backend == "ollama":
         try:
             clips = _call_ollama(prompt)
-            if force_all:
-                clips = _normalize_clips(clips, force_all_sketch=True)
+            clips = _normalize_clips(clips, force_all_sketch=force_all, lock_episode_guest=lock_episode_guest)
             _log_mode_summary_and_sketch_prompts(clips, log)
             return clips, f"AI Director (Ollama): generated {len(clips)} clips."
         except Exception as exc:
@@ -617,7 +669,7 @@ def generate_clips(
     pool = get_key_pool(base)
     if not pool.has_keys():
         log("[Director] Warning: No Gemini API keys configured; falling back to local rule-based splitter.")
-        clips = _offline_parse(safe_script, safe_instructions)
+        clips = _offline_parse(safe_script, safe_instructions, lock_episode_guest=lock_episode_guest, academic_level=academic_level)
         _log_mode_summary_and_sketch_prompts(clips, log)
         return clips, f"Rule-Based Fallback (No API Key): created {len(clips)} clips."
 
@@ -632,7 +684,7 @@ def generate_clips(
         primary_model = available[0]
     else:
         log("[Director] Warning: Could not discover Gemini models; falling back to local rule-based splitter.")
-        clips = _offline_parse(safe_script, safe_instructions)
+        clips = _offline_parse(safe_script, safe_instructions, lock_episode_guest=lock_episode_guest, academic_level=academic_level)
         _log_mode_summary_and_sketch_prompts(clips, log)
         return clips, f"Rule-Based Fallback (Model Discovery Failed): created {len(clips)} clips."
 
@@ -641,8 +693,7 @@ def generate_clips(
     for idx, model_name in enumerate(candidates):
         try:
             clips = pool.execute_with_failover(lambda k, m=model_name: _call_gemini(prompt, k, model=m))
-            if force_all:
-                clips = _normalize_clips(clips, force_all_sketch=True)
+            clips = _normalize_clips(clips, force_all_sketch=force_all, lock_episode_guest=lock_episode_guest)
             log(f"[Director] Used Gemini model: {model_name}")
             _log_mode_summary_and_sketch_prompts(clips, log)
             return clips, f"AI Director ({model_name}): generated {len(clips)} clips."
@@ -670,7 +721,7 @@ def generate_clips(
             break
 
     log("[Director] Running local rule-based script splitter fallback.")
-    clips = _offline_parse(safe_script, safe_instructions)
+    clips = _offline_parse(safe_script, safe_instructions, lock_episode_guest=lock_episode_guest, academic_level=academic_level)
     _log_mode_summary_and_sketch_prompts(clips, log)
     reason = str(last_err) if last_err else "Gemini unavailable"
     return clips, f"Rule-Based Fallback ({reason}): created {len(clips)} clips."
