@@ -432,7 +432,7 @@ def merge_project_clips(
                     ffmpeg_exe, "-y", *inputs,
                     "-filter_complex", fc,
                     "-map", "[vout]", "-map", "[aout]",
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "20",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
                     "-c:a", "aac", "-b:a", "192k",
                     str(stitched_tmp),
                 ]
@@ -538,14 +538,15 @@ def _render_title_card_clip(
         ffmpeg_exe, "-y",
         "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(FPS), "-i", "-",
         "-i", str(wav_mix),
-        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
+        "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_file),
     ]
     proc = subprocess.Popen(
         ffmpeg_cmd,
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
         **silent_popen_kwargs(),
     )
     for f_idx in range(total_frames):
@@ -559,12 +560,19 @@ def _render_title_card_clip(
             "title_subtitle": subtitle_text,
         }
         page.evaluate("window.applyFrame", payload)
-        proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+        try:
+            proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+        except BrokenPipeError:
+            break
     if proc.stdin:
-        proc.stdin.close()
-    proc.wait()
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+    _, err_bytes = proc.communicate()
     if proc.returncode != 0:
-        raise RuntimeError("ffmpeg failed on title card clip")
+        err_tail = (err_bytes or b"").decode("utf-8", errors="replace").strip()[-300:]
+        raise RuntimeError(f"ffmpeg failed on title card clip: {err_tail}")
     return out_file
 
 
@@ -799,7 +807,8 @@ def render_project_clips(
                         ffmpeg_exe, "-y",
                         "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(FPS), "-i", "-",
                         "-i", str(wav_mix),
-                        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                        "-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
+                        "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_file),
                     ]
 
@@ -807,7 +816,7 @@ def render_project_clips(
                     ffmpeg_cmd,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
                     **silent_popen_kwargs(),
                 )
                 raw_bg = clip_cfg.get("background") or ("astro_whiteboard" if mode == "whiteboard_ref" else "observatory_lounge")
@@ -947,17 +956,24 @@ def render_project_clips(
 
                     page.evaluate("window.applyFrame", payload)
                     frame_bytes = page.screenshot(type="png", omit_background=True) if is_transparent else page.screenshot(type="jpeg", quality=94)
-                    proc.stdin.write(frame_bytes)
+                    try:
+                        proc.stdin.write(frame_bytes)
+                    except BrokenPipeError:
+                        break
 
                     if progress_cb and (f_idx % 15 == 0 or f_idx + 1 == total_frames):
                         overall = (step_i + (f_idx + 1) / total_frames) / max(1, len(indices))
                         progress_cb(overall, f"Rendering {out_file.name} ({f_idx + 1}/{total_frames})")
 
                 if proc.stdin:
-                    proc.stdin.close()
-                proc.wait()
+                    try:
+                        proc.stdin.close()
+                    except OSError:
+                        pass
+                _, err_bytes = proc.communicate()
                 if proc.returncode != 0:
-                    raise RuntimeError(f"ffmpeg failed on {out_file.name}")
+                    err_tail = (err_bytes or b"").decode("utf-8", errors="replace").strip()[-300:]
+                    raise RuntimeError(f"ffmpeg failed on {out_file.name}: {err_tail}")
 
                 rendered_paths.append(out_file)
                 print(f"[Studio] Rendered {out_file}")
