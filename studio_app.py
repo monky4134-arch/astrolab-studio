@@ -42,10 +42,151 @@ from engine.voice import (
 
 BASE_DIR = Path(__file__).resolve().parent
 
-CLIP_GUEST_OPTIONS = ["(الضيف الافتراضي للحلقة)"] + GUEST_LABELS
+UI_STRINGS = {
+    "ar": {
+        "title": "AstroLab Studio v9 — استوديو وثائقيات الفيزياء الفلكية",
+        "lang_btn": "🌐 English",
+        "p1_hdr": "1. السكريبت والمخرج الذكي",
+        "project": "اسم المشروع:",
+        "script_lbl": "السكريبت / الحوار (باللغة الإنجليزية للفيديو):",
+        "inst_lbl": "توجيهات المخرج (اختياري):",
+        "run_dir": "تشغيل المخرج الذكي",
+        "offline_fast": "تقسيم سريع أوفلاين",
+        "voice_eng": "محرك الصوت:",
+        "ep_guest": "ضيف الحلقة:",
+        "lock_guest": "ضيف واحد فقط",
+        "acad_style": "الأسلوب الأكاديمي:",
+        "host_voice": "صوت المحاور:",
+        "guest_voice": "صوت الضيف:",
+        "captions": "ترجمة",
+        "chapter_bar": "شريط الفصول",
+        "title_card": "مقدمة",
+        "recap_card": "ملخص",
+        "space_music": "موسيقى فضائية",
+        "crossfades": "انتقالات ناعمة",
+        "nameplates": "شريط الاسم",
+        "ep_title": "عنوان الحلقة:",
+        "music_bed": "موسيقى الخلفية:",
+        "browse": "استعراض",
+        "p2_hdr": "2. مشاهد الحلقة (Storyboard)",
+        "add_clip": "+ إضافة مشهد",
+        "save_json": "حفظ المشروع (JSON)",
+        "p3_hdr": "3. إعدادات المشهد والرندر",
+        "f_mode": "نمط المشهد:",
+        "f_bg": "الخلفية:",
+        "f_speaker": "المتحدث:",
+        "f_cguest": "ضيف المشهد:",
+        "f_hem": "تعبير المحاور:",
+        "f_gem": "تعبير الضيف:",
+        "f_sfx": "المؤثر الصوتي:",
+        "f_prop": "أيقونة منبثقة:",
+        "f_cam": "حركة الكاميرا:",
+        "f_move": "حركة الشخصية:",
+        "f_sketch": "نمط الرسم:",
+        "f_overlay": "صيغة الشفافية:",
+        "show_hand": "إظهار يد الرسم",
+        "reveal_col": "تلوين بالنهاية",
+        "clip_np": "شريط الاسم للمشهد",
+        "wb_eq": "نص السبورة / المعادلات:",
+        "chap_cit": "الفصل / المرجع العلمي:",
+        "chart_lbl": "رسم بياني مقارن:",
+        "board_media": "وسائط السبورة (صورة/فيديو):",
+        "gen_sketch": "توليد رسم ذكي",
+        "delay_lbl": "تأخير ظهور السبورة (ث):",
+        "cust_aud": "صوت مخصص (.wav/.mp3):",
+        "dlg_lbl": "نص الحوار (إنجليزي):",
+        "apply_clip": "تطبيق التعديلات على المشهد",
+        "export_lbl": "وضع التصدير:",
+        "render_one": "رندر المشهد المحدد",
+        "render_all": "رندر كل المشاهد",
+        "merge_all": "دمج كل المشاهد في فيديو كامل",
+        "open_clips": "فتح المجلد",
+        "live_log": "السجل المباشر:",
+        "voice_engines": [
+            "Kokoro محلي (أوفلاين واقعي)",
+            "مسودة سريعة (Edge TTS - مجاني)",
+            "نهائي احترافي (أصوات Gemini)",
+        ],
+        "acad_levels": ["وثائقي جامعي (University)", "تعليمي ممتع (General)"],
+        "export_modes": ["كليبات منفصلة فقط", "فيديو كامل مدمج فقط", "الاثنين معًا (كليبات + فيديو كامل)"],
+        "speakers": ["المحاور (Astro)", "الضيف"],
+        "ep_default_guest": "(الضيف الافتراضي للحلقة)",
+    },
+    "en": {
+        "title": "AstroLab Studio v9 — University Astrophysics Documentary Pipeline",
+        "lang_btn": "🌐 العربية",
+        "p1_hdr": "1. Script & AI Director",
+        "project": "Project:",
+        "script_lbl": "Raw Dialogue / Astrophysics Script:",
+        "inst_lbl": "Director Instructions:",
+        "run_dir": "Run AI Director",
+        "offline_fast": "Offline Fast Split",
+        "voice_eng": "Voice Engine:",
+        "ep_guest": "Episode Guest:",
+        "lock_guest": "Lock 1 Guest",
+        "acad_style": "Academic Style:",
+        "host_voice": "Host Voice:",
+        "guest_voice": "Guest Voice:",
+        "captions": "Captions",
+        "chapter_bar": "Chapter Bar",
+        "title_card": "Title Card",
+        "recap_card": "Recap Card",
+        "space_music": "Space Music",
+        "crossfades": "Crossfades",
+        "nameplates": "Nameplates",
+        "ep_title": "Episode Title:",
+        "music_bed": "Music Bed:",
+        "browse": "Browse",
+        "p2_hdr": "2. Storyboard Clips",
+        "add_clip": "+ Add Clip",
+        "save_json": "Save JSON",
+        "p3_hdr": "3. Clip Inspector & Render",
+        "f_mode": "Clip Mode:",
+        "f_bg": "Background:",
+        "f_speaker": "Speaker:",
+        "f_cguest": "Clip Guest:",
+        "f_hem": "Host Emotion:",
+        "f_gem": "Guest Emotion:",
+        "f_sfx": "SFX:",
+        "f_prop": "Pop-up Icon:",
+        "f_cam": "Camera:",
+        "f_move": "Move Action:",
+        "f_sketch": "Sketch Style:",
+        "f_overlay": "Overlay Format:",
+        "show_hand": "Show Drawing Hand",
+        "reveal_col": "Reveal Color",
+        "clip_np": "Clip Nameplate",
+        "wb_eq": "Whiteboard / Equations:",
+        "chap_cit": "Chapter / Citation:",
+        "chart_lbl": "Data Chart (Label:Val | ...):",
+        "board_media": "Board Media (Image / Video):",
+        "gen_sketch": "Generate Sketch",
+        "delay_lbl": "Board Reveal Delay (sec):",
+        "cust_aud": "Custom Audio (.wav/.mp3):",
+        "dlg_lbl": "Dialogue Text:",
+        "apply_clip": "Apply Changes to Clip",
+        "export_lbl": "Export Mode:",
+        "render_one": "Render Selected Clip",
+        "render_all": "Render All Clips",
+        "merge_all": "Merge All Clips into Full Video",
+        "open_clips": "Open Clips",
+        "live_log": "Live Log:",
+        "voice_engines": [
+            "Kokoro Local (Offline High-Realism)",
+            "Draft Mode (Edge TTS - Fast/Free)",
+            "Final Mode (Locked Gemini Voices)",
+        ],
+        "acad_levels": ["University Documentary", "General Edutainment"],
+        "export_modes": ["Separate Clips Only", "Full Merged Video Only", "Both (Clips + Full Video)"],
+        "speakers": ["host (Astro)", "guest"],
+        "ep_default_guest": "(Episode Default)",
+    },
+}
+
+CLIP_GUEST_OPTIONS = [UI_STRINGS["ar"]["ep_default_guest"]] + GUEST_LABELS
 
 MODES = ["two_shot", "whiteboard_ref", "whiteboard_sketch", "solo_focus", "chapter_card", "floating_overlay"]
-ACADEMIC_LEVELS = ["وثائقي جامعي (University)", "تعليمي ممتع (General)"]
+ACADEMIC_LEVELS = UI_STRINGS["ar"]["acad_levels"]
 SKETCH_STYLES = ["diagram", "photo"]
 BACKGROUNDS = ["observatory_lounge", "astro_whiteboard", "star_map_board", "physics_chalkboard", "deep_space_stage"]
 EMOTIONS = ["neutral", "playful", "sarcastic", "angry", "shocked", "laughing", "facepalm", "skeptical", "confused"]
@@ -53,17 +194,16 @@ SFX_OPTIONS = ["", "pop", "whoosh", "ding", "cosmic_boom", "sparkle", "sci_fi_bl
 CAMERAS = ["auto_speaker_focus", "none", "slow_zoom_in", "focus_speaker", "zoom_to_board"]
 MOVE_ACTIONS = ["none", "walk_to_board", "step_forward", "step_back"]
 OVERLAY_FORMATS = ["green_screen", "transparent"]
-EXPORT_MODES = ["كليبات منفصلة فقط", "فيديو كامل مدمج فقط", "الاثنين معًا (كليبات + فيديو كامل)"]
+EXPORT_MODES = UI_STRINGS["ar"]["export_modes"]
 EXPORT_MAP = {
     "كليبات منفصلة فقط": "separate",
     "فيديو كامل مدمج فقط": "full_only",
     "الاثنين معًا (كليبات + فيديو كامل)": "both",
+    "Separate Clips Only": "separate",
+    "Full Merged Video Only": "full_only",
+    "Both (Clips + Full Video)": "both",
 }
-VOICE_ENGINES_AR = [
-    "Kokoro محلي (أوفلاين واقعي)",
-    "مسودة سريعة (Edge TTS - مجاني)",
-    "نهائي احترافي (أصوات Gemini)",
-]
+VOICE_ENGINES_AR = UI_STRINGS["ar"]["voice_engines"]
 
 
 class AstroLabStudioApp(ctk.CTk):
@@ -81,11 +221,44 @@ class AstroLabStudioApp(ctk.CTk):
         self._clip_buttons: list[ctk.CTkButton] = []
         self._director_running = False
         self._ui_queue: queue.Queue = queue.Queue()
+        self.ui_lang = "ar"
+        self._i18n_widgets: list[tuple[object, str]] = []
 
         self._build_ui()
         self._load_default_storyboard()
         self.after(100, self._poll_ui_queue)
         threading.Thread(target=self._populate_gemini_models, daemon=True).start()
+
+    def _reg(self, widget, key: str):
+        self._i18n_widgets.append((widget, key))
+        return widget
+
+    def _toggle_language(self) -> None:
+        old_lang = self.ui_lang
+        new_lang = "en" if old_lang == "ar" else "ar"
+        self.ui_lang = new_lang
+        old_s = UI_STRINGS[old_lang]
+        s = UI_STRINGS[new_lang]
+
+        self.title(s["title"])
+        for widget, key in self._i18n_widgets:
+            widget.configure(text=s[key])
+
+        def _swap_menu(menu, old_vals: list[str], new_vals: list[str]) -> None:
+            cur = menu.get()
+            idx = old_vals.index(cur) if cur in old_vals else 0
+            menu.configure(values=new_vals)
+            menu.set(new_vals[idx])
+
+        _swap_menu(self.voice_engine_menu, old_s["voice_engines"], s["voice_engines"])
+        _swap_menu(self.academic_level_menu, old_s["acad_levels"], s["acad_levels"])
+        _swap_menu(self.export_menu, old_s["export_modes"], s["export_modes"])
+        _swap_menu(self.speaker_menu, old_s["speakers"], s["speakers"])
+
+        old_cg = [old_s["ep_default_guest"]] + GUEST_LABELS
+        new_cg = [s["ep_default_guest"]] + GUEST_LABELS
+        _swap_menu(self.clip_guest_menu, old_cg, new_cg)
+        self._log("تم التبديل إلى الواجهة العربية" if new_lang == "ar" else "Switched UI to English")
 
     def _build_ui(self) -> None:
         self.grid_columnconfigure(0, weight=3)
@@ -93,25 +266,37 @@ class AstroLabStudioApp(ctk.CTk):
         self.grid_columnconfigure(2, weight=4)
         self.grid_rowconfigure(0, weight=1)
 
+        s = UI_STRINGS[self.ui_lang]
         # --- PANEL 1: Script & AI Director ---
         p1 = ctk.CTkFrame(self, corner_radius=10)
         p1.grid(row=0, column=0, padx=(12, 6), pady=12, sticky="nsew")
         p1.grid_rowconfigure(3, weight=1)
         p1.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(p1, text="1. السكريبت والمخرج الذكي", font=ctk.CTkFont(size=16, weight="bold")).grid(
-            row=0, column=0, padx=12, pady=(12, 6), sticky="e"
-        )
+        p1_hdr_row = ctk.CTkFrame(p1, fg_color="transparent")
+        p1_hdr_row.grid(row=0, column=0, padx=12, pady=(12, 6), sticky="ew")
+        p1_hdr_row.grid_columnconfigure(0, weight=1)
+        self._reg(
+            ctk.CTkLabel(p1_hdr_row, text=s["p1_hdr"], font=ctk.CTkFont(size=16, weight="bold")),
+            "p1_hdr",
+        ).grid(row=0, column=0, sticky="w")
+        self._reg(
+            ctk.CTkButton(
+                p1_hdr_row, text=s["lang_btn"], width=94, height=28,
+                fg_color="#3B5B92", hover_color="#2A4470", command=self._toggle_language
+            ),
+            "lang_btn",
+        ).grid(row=0, column=1, sticky="e")
 
         proj_row = ctk.CTkFrame(p1, fg_color="transparent")
         proj_row.grid(row=1, column=0, padx=12, pady=4, sticky="ew")
         proj_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(proj_row, text="اسم المشروع:").grid(row=0, column=0, padx=(0, 8))
+        self._reg(ctk.CTkLabel(proj_row, text=s["project"]), "project").grid(row=0, column=0, padx=(0, 8))
         self.project_entry = ctk.CTkEntry(proj_row)
         self.project_entry.insert(0, "astro_demo")
         self.project_entry.grid(row=0, column=1, sticky="ew")
 
-        ctk.CTkLabel(p1, text="السكريبت / الحوار (باللغة الإنجليزية للفيديو):").grid(row=2, column=0, padx=12, pady=(8, 2), sticky="e")
+        self._reg(ctk.CTkLabel(p1, text=s["script_lbl"]), "script_lbl").grid(row=2, column=0, padx=12, pady=(8, 2), sticky="w")
         self.script_box = ctk.CTkTextbox(p1, wrap="word")
         self.script_box.grid(row=3, column=0, padx=12, pady=4, sticky="nsew")
         self.script_box.insert(
@@ -122,8 +307,8 @@ class AstroLabStudioApp(ctk.CTk):
             "Dr. Nova: Earth needs just eleven kilometers per second, a neutron star requires half the speed of light, and at the horizon nothing escapes—confirmed directly by the Event Horizon Telescope.\n",
         )
 
-        ctk.CTkLabel(p1, text="توجيهات المخرج (اختياري):").grid(row=4, column=0, padx=12, pady=(8, 2), sticky="e")
-        self.inst_entry = ctk.CTkEntry(p1, placeholder_text="مثال: ابدأ بـ physics_chalkboard مع zoom_to_board...")
+        self._reg(ctk.CTkLabel(p1, text=s["inst_lbl"]), "inst_lbl").grid(row=4, column=0, padx=12, pady=(8, 2), sticky="w")
+        self.inst_entry = ctk.CTkEntry(p1, placeholder_text="e.g., physics_chalkboard + zoom_to_board...")
         self.inst_entry.grid(row=5, column=0, padx=12, pady=4, sticky="ew")
 
         backend_row = ctk.CTkFrame(p1, fg_color="transparent")
@@ -142,52 +327,57 @@ class AstroLabStudioApp(ctk.CTk):
         director_row = ctk.CTkFrame(p1, fg_color="transparent")
         director_row.grid(row=7, column=0, padx=12, pady=(4, 6), sticky="ew")
         director_row.grid_columnconfigure(0, weight=1)
-        self.btn_run_director = ctk.CTkButton(
-            director_row, text="تشغيل المخرج الذكي", command=self._run_director, fg_color="#3A7CA5"
+        self.btn_run_director = self._reg(
+            ctk.CTkButton(director_row, text=s["run_dir"], command=self._run_director, fg_color="#3A7CA5"),
+            "run_dir",
         )
         self.btn_run_director.grid(row=0, column=0, padx=(0, 8), sticky="ew")
         self.offline_fast_var = ctk.BooleanVar(value=False)
-        self.offline_fast_chk = ctk.CTkCheckBox(
-            director_row, text="تقسيم سريع أوفلاين", variable=self.offline_fast_var
+        self.offline_fast_chk = self._reg(
+            ctk.CTkCheckBox(director_row, text=s["offline_fast"], variable=self.offline_fast_var),
+            "offline_fast",
         )
         self.offline_fast_chk.grid(row=0, column=1, sticky="e")
 
         voice_row = ctk.CTkFrame(p1, fg_color="transparent")
         voice_row.grid(row=8, column=0, padx=12, pady=(2, 4), sticky="ew")
         voice_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(voice_row, text="محرك الصوت:").grid(row=0, column=0, padx=(0, 8))
-        self.voice_engine_menu = ctk.CTkOptionMenu(voice_row, values=VOICE_ENGINES_AR)
-        self.voice_engine_menu.set(VOICE_ENGINES_AR[0])
+        self._reg(ctk.CTkLabel(voice_row, text=s["voice_eng"]), "voice_eng").grid(row=0, column=0, padx=(0, 8))
+        self.voice_engine_menu = ctk.CTkOptionMenu(voice_row, values=s["voice_engines"])
+        self.voice_engine_menu.set(s["voice_engines"][0])
         self.voice_engine_menu.grid(row=0, column=1, sticky="ew")
 
         # Documentary Episode Cast & Academic Level Controls
         guest_row = ctk.CTkFrame(p1, fg_color="transparent")
         guest_row.grid(row=9, column=0, padx=12, pady=(4, 2), sticky="ew")
         guest_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(guest_row, text="ضيف الحلقة:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
+        self._reg(ctk.CTkLabel(guest_row, text=s["ep_guest"], width=92, anchor="w"), "ep_guest").grid(row=0, column=0, padx=(0, 6))
         self.episode_guest_menu = ctk.CTkOptionMenu(
             guest_row, values=GUEST_LABELS, command=self._on_episode_guest_changed
         )
         self.episode_guest_menu.set(GUEST_CAST["dr_nova"]["label"])
         self.episode_guest_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
         self.lock_guest_var = ctk.BooleanVar(value=True)
-        ctk.CTkCheckBox(
-            guest_row, text="ضيف واحد فقط", variable=self.lock_guest_var, width=102, command=self._refresh_clip_list
+        self._reg(
+            ctk.CTkCheckBox(
+                guest_row, text=s["lock_guest"], variable=self.lock_guest_var, width=102, command=self._refresh_clip_list
+            ),
+            "lock_guest",
         ).grid(row=0, column=2)
 
         acad_row = ctk.CTkFrame(p1, fg_color="transparent")
         acad_row.grid(row=10, column=0, padx=12, pady=2, sticky="ew")
         acad_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(acad_row, text="الأسلوب الأكاديمي:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
-        self.academic_level_menu = ctk.CTkOptionMenu(acad_row, values=ACADEMIC_LEVELS)
-        self.academic_level_menu.set(ACADEMIC_LEVELS[0])
+        self._reg(ctk.CTkLabel(acad_row, text=s["acad_style"], width=92, anchor="w"), "acad_style").grid(row=0, column=0, padx=(0, 6))
+        self.academic_level_menu = ctk.CTkOptionMenu(acad_row, values=s["acad_levels"])
+        self.academic_level_menu.set(s["acad_levels"][0])
         self.academic_level_menu.grid(row=0, column=1, sticky="ew")
 
         # Kokoro Per-Character Voice Pickers + Instant Audition Buttons
         doc_v_row = ctk.CTkFrame(p1, fg_color="transparent")
         doc_v_row.grid(row=11, column=0, padx=12, pady=2, sticky="ew")
         doc_v_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(doc_v_row, text="صوت المحاور:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
+        self._reg(ctk.CTkLabel(doc_v_row, text=s["host_voice"], width=92, anchor="w"), "host_voice").grid(row=0, column=0, padx=(0, 6))
         self.doc_voice_menu = ctk.CTkOptionMenu(doc_v_row, values=KOKORO_VOICE_OPTIONS)
         self.doc_voice_menu.set(get_kokoro_option_for_voice(HOST_PROFILE["kokoro_voice"]))
         self.doc_voice_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
@@ -199,7 +389,7 @@ class AstroLabStudioApp(ctk.CTk):
         fr_v_row = ctk.CTkFrame(p1, fg_color="transparent")
         fr_v_row.grid(row=12, column=0, padx=12, pady=2, sticky="ew")
         fr_v_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(fr_v_row, text="صوت الضيف:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
+        self._reg(ctk.CTkLabel(fr_v_row, text=s["guest_voice"], width=92, anchor="w"), "guest_voice").grid(row=0, column=0, padx=(0, 6))
         self.friend_voice_menu = ctk.CTkOptionMenu(fr_v_row, values=KOKORO_VOICE_OPTIONS)
         self.friend_voice_menu.set(get_kokoro_option_for_voice(GUEST_CAST["dr_nova"]["kokoro_voice"]))
         self.friend_voice_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
@@ -218,32 +408,32 @@ class AstroLabStudioApp(ctk.CTk):
 
         polish_row1 = ctk.CTkFrame(p1, fg_color="transparent")
         polish_row1.grid(row=13, column=0, padx=12, pady=(4, 2), sticky="ew")
-        ctk.CTkCheckBox(polish_row1, text="ترجمة", variable=self.show_captions_var).pack(side="left", padx=(0, 8))
-        ctk.CTkCheckBox(polish_row1, text="شريط الفصول", variable=self.chapter_bar_var).pack(side="left", padx=(0, 8))
-        ctk.CTkCheckBox(polish_row1, text="مقدمة", variable=self.title_card_var).pack(side="left", padx=(0, 8))
-        ctk.CTkCheckBox(polish_row1, text="ملخص", variable=self.summary_card_var).pack(side="left")
+        self._reg(ctk.CTkCheckBox(polish_row1, text=s["captions"], variable=self.show_captions_var), "captions").pack(side="left", padx=(0, 8))
+        self._reg(ctk.CTkCheckBox(polish_row1, text=s["chapter_bar"], variable=self.chapter_bar_var), "chapter_bar").pack(side="left", padx=(0, 8))
+        self._reg(ctk.CTkCheckBox(polish_row1, text=s["title_card"], variable=self.title_card_var), "title_card").pack(side="left", padx=(0, 8))
+        self._reg(ctk.CTkCheckBox(polish_row1, text=s["recap_card"], variable=self.summary_card_var), "recap_card").pack(side="left")
 
         polish_row2 = ctk.CTkFrame(p1, fg_color="transparent")
         polish_row2.grid(row=14, column=0, padx=12, pady=2, sticky="ew")
-        ctk.CTkCheckBox(polish_row2, text="موسيقى فضائية", variable=self.bg_music_var).pack(side="left", padx=(0, 8))
-        ctk.CTkCheckBox(polish_row2, text="انتقالات ناعمة", variable=self.smooth_trans_var).pack(side="left", padx=(0, 8))
-        ctk.CTkCheckBox(polish_row2, text="شريط الاسم", variable=self.show_nameplates_var).pack(side="left")
+        self._reg(ctk.CTkCheckBox(polish_row2, text=s["space_music"], variable=self.bg_music_var), "space_music").pack(side="left", padx=(0, 8))
+        self._reg(ctk.CTkCheckBox(polish_row2, text=s["crossfades"], variable=self.smooth_trans_var), "crossfades").pack(side="left", padx=(0, 8))
+        self._reg(ctk.CTkCheckBox(polish_row2, text=s["nameplates"], variable=self.show_nameplates_var), "nameplates").pack(side="left")
 
         title_row = ctk.CTkFrame(p1, fg_color="transparent")
         title_row.grid(row=15, column=0, padx=12, pady=2, sticky="ew")
         title_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(title_row, text="عنوان الحلقة:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
-        self.ep_title_entry = ctk.CTkEntry(title_row, placeholder_text="مثال: Event Horizons & Relativity")
+        self._reg(ctk.CTkLabel(title_row, text=s["ep_title"], width=92, anchor="w"), "ep_title").grid(row=0, column=0, padx=(0, 6))
+        self.ep_title_entry = ctk.CTkEntry(title_row, placeholder_text="Event Horizons & Relativity")
         self.ep_title_entry.insert(0, "Event Horizons & Relativity")
         self.ep_title_entry.grid(row=0, column=1, sticky="ew")
 
         music_row = ctk.CTkFrame(p1, fg_color="transparent")
         music_row.grid(row=16, column=0, padx=12, pady=(2, 12), sticky="ew")
         music_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(music_row, text="موسيقى الخلفية:", width=92, anchor="w").grid(row=0, column=0, padx=(0, 6))
-        self.bg_music_entry = ctk.CTkEntry(music_row, placeholder_text="موسيقى فضائية افتراضية (أو اختر ملف .mp3/.wav)")
+        self._reg(ctk.CTkLabel(music_row, text=s["music_bed"], width=92, anchor="w"), "music_bed").grid(row=0, column=0, padx=(0, 6))
+        self.bg_music_entry = ctk.CTkEntry(music_row, placeholder_text="Built-in Space Ambient (.mp3/.wav)")
         self.bg_music_entry.grid(row=0, column=1, sticky="ew", padx=(0, 6))
-        ctk.CTkButton(music_row, text="استعراض", width=68, command=self._browse_music).grid(row=0, column=2)
+        self._reg(ctk.CTkButton(music_row, text=s["browse"], width=68, command=self._browse_music), "browse").grid(row=0, column=2)
 
         # --- PANEL 2: Interactive Clip List ---
         p2 = ctk.CTkFrame(self, corner_radius=10)
@@ -251,30 +441,32 @@ class AstroLabStudioApp(ctk.CTk):
         p2.grid_rowconfigure(1, weight=1)
         p2.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(p2, text="2. مشاهد الحلقة (Storyboard)", font=ctk.CTkFont(size=16, weight="bold")).grid(
-            row=0, column=0, padx=12, pady=(12, 6), sticky="e"
-        )
+        self._reg(
+            ctk.CTkLabel(p2, text=s["p2_hdr"], font=ctk.CTkFont(size=16, weight="bold")),
+            "p2_hdr",
+        ).grid(row=0, column=0, padx=12, pady=(12, 6), sticky="w")
         self.clip_scroll = ctk.CTkScrollableFrame(p2)
         self.clip_scroll.grid(row=1, column=0, padx=10, pady=6, sticky="nsew")
         self.clip_scroll.grid_columnconfigure(0, weight=1)
 
         btn_bar = ctk.CTkFrame(p2, fg_color="transparent")
         btn_bar.grid(row=2, column=0, padx=10, pady=(4, 12), sticky="ew")
-        ctk.CTkButton(btn_bar, text="+ إضافة مشهد", width=110, command=self._add_clip).pack(side="left", padx=4)
-        ctk.CTkButton(btn_bar, text="حفظ المشروع (JSON)", width=130, command=self._save_json).pack(side="left", padx=4)
+        self._reg(ctk.CTkButton(btn_bar, text=s["add_clip"], width=110, command=self._add_clip), "add_clip").pack(side="left", padx=4)
+        self._reg(ctk.CTkButton(btn_bar, text=s["save_json"], width=130, command=self._save_json), "save_json").pack(side="left", padx=4)
 
         # --- PANEL 3: Clip Inspector, Export Mode, Merge & Live Log ---
         p3 = ctk.CTkScrollableFrame(self, corner_radius=10)
         p3.grid(row=0, column=2, padx=(6, 12), pady=12, sticky="nsew")
         p3.grid_columnconfigure(1, weight=1)
 
-        ctk.CTkLabel(p3, text="3. إعدادات المشهد والرندر", font=ctk.CTkFont(size=16, weight="bold")).grid(
-            row=0, column=0, columnspan=2, padx=12, pady=(10, 6), sticky="e"
-        )
+        self._reg(
+            ctk.CTkLabel(p3, text=s["p3_hdr"], font=ctk.CTkFont(size=16, weight="bold")),
+            "p3_hdr",
+        ).grid(row=0, column=0, columnspan=2, padx=12, pady=(10, 6), sticky="w")
 
         self.mode_menu = ctk.CTkOptionMenu(p3, values=MODES, command=self._on_mode_changed)
         self.bg_menu = ctk.CTkOptionMenu(p3, values=BACKGROUNDS)
-        self.speaker_menu = ctk.CTkOptionMenu(p3, values=["المحاور (Astro)", "الضيف"])
+        self.speaker_menu = ctk.CTkOptionMenu(p3, values=s["speakers"])
         self.clip_guest_menu = ctk.CTkOptionMenu(p3, values=CLIP_GUEST_OPTIONS)
         self.doc_em_menu = ctk.CTkOptionMenu(p3, values=EMOTIONS)
         self.fr_em_menu = ctk.CTkOptionMenu(p3, values=EMOTIONS)
@@ -289,34 +481,34 @@ class AstroLabStudioApp(ctk.CTk):
         self.clip_nameplate_var = ctk.BooleanVar(value=False)
 
         fields = [
-            ("نمط المشهد:", self.mode_menu),
-            ("الخلفية:", self.bg_menu),
-            ("المتحدث:", self.speaker_menu),
-            ("ضيف المشهد:", self.clip_guest_menu),
-            ("تعبير المحاور:", self.doc_em_menu),
-            ("تعبير الضيف:", self.fr_em_menu),
-            ("المؤثر الصوتي:", self.sfx_menu),
-            ("أيقونة منبثقة:", self.prop_icon_menu),
-            ("حركة الكاميرا:", self.cam_menu),
-            ("حركة الشخصية:", self.move_menu),
-            ("نمط الرسم:", self.sketch_style_menu),
-            ("صيغة الشفافية:", self.overlay_menu),
+            ("f_mode", self.mode_menu),
+            ("f_bg", self.bg_menu),
+            ("f_speaker", self.speaker_menu),
+            ("f_cguest", self.clip_guest_menu),
+            ("f_hem", self.doc_em_menu),
+            ("f_gem", self.fr_em_menu),
+            ("f_sfx", self.sfx_menu),
+            ("f_prop", self.prop_icon_menu),
+            ("f_cam", self.cam_menu),
+            ("f_move", self.move_menu),
+            ("f_sketch", self.sketch_style_menu),
+            ("f_overlay", self.overlay_menu),
         ]
-        for r_idx, (label, widget) in enumerate(fields, start=1):
-            ctk.CTkLabel(p3, text=label).grid(row=r_idx, column=0, padx=10, pady=3, sticky="w")
+        for r_idx, (key, widget) in enumerate(fields, start=1):
+            self._reg(ctk.CTkLabel(p3, text=s[key]), key).grid(row=r_idx, column=0, padx=10, pady=3, sticky="w")
             widget.grid(row=r_idx, column=1, padx=10, pady=3, sticky="ew")
 
         sketch_chk_row = ctk.CTkFrame(p3, fg_color="transparent")
         sketch_chk_row.grid(row=13, column=0, columnspan=2, padx=10, pady=2, sticky="ew")
-        ctk.CTkCheckBox(sketch_chk_row, text="إظهار يد الرسم", variable=self.show_hand_var).pack(side="left", padx=(0, 12))
-        ctk.CTkCheckBox(sketch_chk_row, text="تلوين بالنهاية", variable=self.reveal_color_var).pack(side="left", padx=(0, 12))
-        ctk.CTkCheckBox(sketch_chk_row, text="شريط الاسم للمشهد", variable=self.clip_nameplate_var).pack(side="left")
+        self._reg(ctk.CTkCheckBox(sketch_chk_row, text=s["show_hand"], variable=self.show_hand_var), "show_hand").pack(side="left", padx=(0, 12))
+        self._reg(ctk.CTkCheckBox(sketch_chk_row, text=s["reveal_col"], variable=self.reveal_color_var), "reveal_col").pack(side="left", padx=(0, 12))
+        self._reg(ctk.CTkCheckBox(sketch_chk_row, text=s["clip_np"], variable=self.clip_nameplate_var), "clip_np").pack(side="left")
 
-        ctk.CTkLabel(p3, text="نص السبورة / المعادلات:").grid(row=14, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["wb_eq"]), "wb_eq").grid(row=14, column=0, padx=10, pady=3, sticky="w")
         self.wb_entry = ctk.CTkEntry(p3, placeholder_text="Title\\n$$r_s = \\frac{2GM}{c^2}$$")
         self.wb_entry.grid(row=14, column=1, padx=10, pady=3, sticky="ew")
 
-        ctk.CTkLabel(p3, text="الفصل / المرجع العلمي:").grid(row=15, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["chap_cit"]), "chap_cit").grid(row=15, column=0, padx=10, pady=3, sticky="w")
         acad_meta_row = ctk.CTkFrame(p3, fg_color="transparent")
         acad_meta_row.grid(row=15, column=1, padx=10, pady=3, sticky="ew")
         acad_meta_row.grid_columnconfigure(0, weight=2)
@@ -326,46 +518,48 @@ class AstroLabStudioApp(ctk.CTk):
         self.citation_entry = ctk.CTkEntry(acad_meta_row, placeholder_text="Ref: Einstein (1915)")
         self.citation_entry.grid(row=0, column=1, sticky="ew")
 
-        ctk.CTkLabel(p3, text="رسم بياني مقارن:").grid(row=16, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["chart_lbl"]), "chart_lbl").grid(row=16, column=0, padx=10, pady=3, sticky="w")
         self.chart_entry = ctk.CTkEntry(p3, placeholder_text="Earth: 11.2 km/s | Sun: 618 km/s | Neutron Star: 150000 km/s")
         self.chart_entry.grid(row=16, column=1, padx=10, pady=3, sticky="ew")
 
-        ctk.CTkLabel(p3, text="وسائط السبورة (صورة/فيديو):").grid(row=17, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["board_media"]), "board_media").grid(row=17, column=0, padx=10, pady=3, sticky="w")
         img_row = ctk.CTkFrame(p3, fg_color="transparent")
         img_row.grid(row=17, column=1, padx=10, pady=3, sticky="ew")
         img_row.grid_columnconfigure(0, weight=1)
         self.img_entry = ctk.CTkEntry(img_row)
         self.img_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
-        ctk.CTkButton(img_row, text="استعراض", width=68, command=self._browse_media).grid(row=0, column=1, padx=(0, 6))
-        self.btn_gen_sketch = ctk.CTkButton(
-            img_row, text="توليد رسم ذكي", width=116, fg_color="#6C5CE7", command=self._generate_sketch_now
+        self._reg(ctk.CTkButton(img_row, text=s["browse"], width=68, command=self._browse_media), "browse").grid(row=0, column=1, padx=(0, 6))
+        self.btn_gen_sketch = self._reg(
+            ctk.CTkButton(img_row, text=s["gen_sketch"], width=116, fg_color="#6C5CE7", command=self._generate_sketch_now),
+            "gen_sketch",
         )
         self.btn_gen_sketch.grid(row=0, column=2)
 
-        ctk.CTkLabel(p3, text="تأخير ظهور السبورة (ث):").grid(row=18, column=0, padx=10, pady=3, sticky="w")
-        self.delay_entry = ctk.CTkEntry(p3, placeholder_text="0.0 (مثال: 1.5 مع zoom_to_board)")
+        self._reg(ctk.CTkLabel(p3, text=s["delay_lbl"]), "delay_lbl").grid(row=18, column=0, padx=10, pady=3, sticky="w")
+        self.delay_entry = ctk.CTkEntry(p3, placeholder_text="0.0")
         self.delay_entry.grid(row=18, column=1, padx=10, pady=3, sticky="ew")
 
-        ctk.CTkLabel(p3, text="صوت مخصص (.wav/.mp3):").grid(row=19, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["cust_aud"]), "cust_aud").grid(row=19, column=0, padx=10, pady=3, sticky="w")
         aud_row = ctk.CTkFrame(p3, fg_color="transparent")
         aud_row.grid(row=19, column=1, padx=10, pady=3, sticky="ew")
         aud_row.grid_columnconfigure(0, weight=1)
-        self.custom_audio_entry = ctk.CTkEntry(aud_row, placeholder_text="اختياري: يستبدل الصوت الآلي")
+        self.custom_audio_entry = ctk.CTkEntry(aud_row, placeholder_text="Optional: overrides TTS")
         self.custom_audio_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
-        ctk.CTkButton(aud_row, text="استعراض", width=70, command=self._browse_audio).grid(row=0, column=1)
+        self._reg(ctk.CTkButton(aud_row, text=s["browse"], width=70, command=self._browse_audio), "browse").grid(row=0, column=1)
 
-        ctk.CTkLabel(p3, text="نص الحوار (إنجليزي):").grid(row=20, column=0, padx=10, pady=(6, 2), sticky="nw")
+        self._reg(ctk.CTkLabel(p3, text=s["dlg_lbl"]), "dlg_lbl").grid(row=20, column=0, padx=10, pady=(6, 2), sticky="nw")
         self.clip_text_box = ctk.CTkTextbox(p3, height=74, wrap="word")
         self.clip_text_box.grid(row=20, column=1, padx=10, pady=3, sticky="ew")
 
-        ctk.CTkButton(p3, text="تطبيق التعديلات على المشهد", command=self._apply_clip_edits).grid(
-            row=21, column=0, columnspan=2, padx=10, pady=(6, 10), sticky="ew"
-        )
+        self._reg(
+            ctk.CTkButton(p3, text=s["apply_clip"], command=self._apply_clip_edits),
+            "apply_clip",
+        ).grid(row=21, column=0, columnspan=2, padx=10, pady=(6, 10), sticky="ew")
 
         # Export Mode Selector
-        ctk.CTkLabel(p3, text="وضع التصدير:").grid(row=22, column=0, padx=10, pady=3, sticky="w")
-        self.export_menu = ctk.CTkOptionMenu(p3, values=EXPORT_MODES)
-        self.export_menu.set(EXPORT_MODES[2])
+        self._reg(ctk.CTkLabel(p3, text=s["export_lbl"]), "export_lbl").grid(row=22, column=0, padx=10, pady=3, sticky="w")
+        self.export_menu = ctk.CTkOptionMenu(p3, values=s["export_modes"])
+        self.export_menu.set(s["export_modes"][2])
         self.export_menu.grid(row=22, column=1, padx=10, pady=3, sticky="ew")
 
         # Render Buttons
@@ -373,12 +567,14 @@ class AstroLabStudioApp(ctk.CTk):
         render_row.grid(row=23, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
         render_row.grid_columnconfigure(0, weight=1)
         render_row.grid_columnconfigure(1, weight=1)
-        self.btn_render_one = ctk.CTkButton(
-            render_row, text="رندر المشهد المحدد", command=lambda: self._start_render(selected_only=True)
+        self.btn_render_one = self._reg(
+            ctk.CTkButton(render_row, text=s["render_one"], command=lambda: self._start_render(selected_only=True)),
+            "render_one",
         )
         self.btn_render_one.grid(row=0, column=0, padx=(0, 5), sticky="ew")
-        self.btn_render_all = ctk.CTkButton(
-            render_row, text="رندر كل المشاهد", fg_color="#2A9D8F", command=lambda: self._start_render(selected_only=False)
+        self.btn_render_all = self._reg(
+            ctk.CTkButton(render_row, text=s["render_all"], fg_color="#2A9D8F", command=lambda: self._start_render(selected_only=False)),
+            "render_all",
         )
         self.btn_render_all.grid(row=0, column=1, padx=(5, 0), sticky="ew")
 
@@ -387,20 +583,23 @@ class AstroLabStudioApp(ctk.CTk):
         merge_row.grid(row=24, column=0, columnspan=2, padx=10, pady=4, sticky="ew")
         merge_row.grid_columnconfigure(0, weight=2)
         merge_row.grid_columnconfigure(1, weight=1)
-        ctk.CTkButton(
-            merge_row, text="دمج كل المشاهد في فيديو كامل", fg_color="#E76F51", command=self._merge_now
+        self._reg(
+            ctk.CTkButton(merge_row, text=s["merge_all"], fg_color="#E76F51", command=self._merge_now),
+            "merge_all",
         ).grid(row=0, column=0, padx=(0, 5), sticky="ew")
-        ctk.CTkButton(
-            merge_row, text="فتح المجلد", fg_color="#444444", command=self._open_clips_folder
+        self._reg(
+            ctk.CTkButton(merge_row, text=s["open_clips"], fg_color="#444444", command=self._open_clips_folder),
+            "open_clips",
         ).grid(row=0, column=1, padx=(5, 0), sticky="ew")
 
         self.progress_bar = ctk.CTkProgressBar(p3)
         self.progress_bar.set(0.0)
         self.progress_bar.grid(row=25, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
 
-        ctk.CTkLabel(p3, text="السجل المباشر:", font=ctk.CTkFont(size=12, weight="bold")).grid(
-            row=26, column=0, columnspan=2, padx=10, pady=(4, 0), sticky="e"
-        )
+        self._reg(
+            ctk.CTkLabel(p3, text=s["live_log"], font=ctk.CTkFont(size=12, weight="bold")),
+            "live_log",
+        ).grid(row=26, column=0, columnspan=2, padx=10, pady=(4, 0), sticky="w")
         self.log_box = ctk.CTkTextbox(p3, height=110, wrap="word")
         self.log_box.grid(row=27, column=0, columnspan=2, padx=10, pady=(2, 10), sticky="ew")
         prof = load_channel_profile(BASE_DIR)
@@ -534,13 +733,14 @@ class AstroLabStudioApp(ctk.CTk):
         default_bg = "astro_whiteboard" if mode_val in ("whiteboard_ref", "whiteboard_sketch") else "observatory_lounge"
         bg_val = c.get("background") or default_bg
         self.bg_menu.set(bg_val if bg_val in BACKGROUNDS else default_bg)
+        s = UI_STRINGS[self.ui_lang]
         spk_val = c.get("speaker") or "doc"
-        self.speaker_menu.set("الضيف" if spk_val == "friend" else "المحاور (Astro)")
+        self.speaker_menu.set(s["speakers"][1] if spk_val == "friend" else s["speakers"][0])
         clip_guest_raw = (c.get("guest") or "").strip()
         if clip_guest_raw and clip_guest_raw in GUEST_CAST:
             self.clip_guest_menu.set(GUEST_CAST[clip_guest_raw]["label"])
         else:
-            self.clip_guest_menu.set("(الضيف الافتراضي للحلقة)")
+            self.clip_guest_menu.set(s["ep_default_guest"])
         doc_em = c.get("doc_emotion") or "neutral"
         self.doc_em_menu.set(doc_em if doc_em in EMOTIONS else "neutral")
         fr_em = c.get("friend_emotion") or "neutral"
@@ -588,9 +788,9 @@ class AstroLabStudioApp(ctk.CTk):
         c = self.clips[self.selected_idx]
         c["mode"] = self.mode_menu.get()
         c["background"] = self.bg_menu.get()
-        c["speaker"] = "friend" if self.speaker_menu.get() == "الضيف" else "doc"
+        c["speaker"] = "friend" if self.speaker_menu.get() in ("الضيف", "guest") else "doc"
         cg_val = self.clip_guest_menu.get()
-        c["guest"] = "" if cg_val == "(الضيف الافتراضي للحلقة)" else GUEST_LABEL_TO_ID.get(cg_val, "")
+        c["guest"] = "" if cg_val in ("(الضيف الافتراضي للحلقة)", "(Episode Default)") else GUEST_LABEL_TO_ID.get(cg_val, "")
         c["doc_emotion"] = self.doc_em_menu.get()
         c["friend_emotion"] = self.fr_em_menu.get()
         c["sfx"] = self.sfx_menu.get()
@@ -698,13 +898,13 @@ class AstroLabStudioApp(ctk.CTk):
             else:
                 self._log(f"Clip #{clip_idx + 1}: Could not generate AI sketch (check API key/model access).")
         finally:
-            self.btn_gen_sketch.configure(state="normal", text="توليد رسم ذكي")
+            self.btn_gen_sketch.configure(state="normal", text=UI_STRINGS[self.ui_lang]["gen_sketch"])
 
     def _on_sketch_error(self, err_msg: str) -> None:
         try:
             self._log(f"خطأ في توليد الرسم: {err_msg}")
         finally:
-            self.btn_gen_sketch.configure(state="normal", text="توليد رسم ذكي")
+            self.btn_gen_sketch.configure(state="normal", text=UI_STRINGS[self.ui_lang]["gen_sketch"])
 
     def _browse_audio(self) -> None:
         path = filedialog.askopenfilename(filetypes=[("Audio Files", "*.wav;*.mp3;*.ogg;*.m4a")])
@@ -794,15 +994,15 @@ class AstroLabStudioApp(ctk.CTk):
             self._log(msg)
         finally:
             self._director_running = False
-            self.btn_run_director.configure(state="normal", text="تشغيل المخرج الذكي")
+            self.btn_run_director.configure(state="normal", text=UI_STRINGS[self.ui_lang]["run_dir"])
 
     def _on_director_error(self, err_msg: str) -> None:
         try:
             self._log(f"خطأ المخرج الذكي: {err_msg}")
-            messagebox.showerror("خطأ المخرج الذكي", err_msg)
+            messagebox.showerror("AI Director Error", err_msg)
         finally:
             self._director_running = False
-            self.btn_run_director.configure(state="normal", text="تشغيل المخرج الذكي")
+            self.btn_run_director.configure(state="normal", text=UI_STRINGS[self.ui_lang]["run_dir"])
 
     def _start_render(self, selected_only: bool) -> None:
         if not self.clips:
