@@ -28,3 +28,5 @@ tools/rhubarb/
 Thumbs.db
 .vscode/
 .idea/
+
+session_state.json

@@ -103,6 +103,7 @@ UI_STRINGS = {
         "dlg_lbl": "نص الحوار (إنجليزي):",
         "apply_clip": "تطبيق التعديلات على المشهد",
         "export_lbl": "وضع التصدير:",
+        "resume_render": "استكمال الرندر (تخطي المشاهد المكتملة)",
         "render_one": "رندر المشهد المحدد",
         "render_all": "رندر كل المشاهد",
         "merge_all": "دمج كل المشاهد في فيديو كامل",
@@ -181,6 +182,7 @@ UI_STRINGS = {
         "dlg_lbl": "Dialogue Text:",
         "apply_clip": "Apply Changes to Clip",
         "export_lbl": "Export Mode:",
+        "resume_render": "Resume Render (Skip Done Clips)",
         "render_one": "Render Selected Clip",
         "render_all": "Render All Clips",
         "merge_all": "Merge All Clips into Full Video",
@@ -254,7 +256,8 @@ class AstroLabStudioApp(ctk.CTk):
         self._i18n_widgets: list[tuple[object, str]] = []
 
         self._build_ui()
-        self._load_default_storyboard()
+        self._load_session()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._poll_ui_queue)
         threading.Thread(target=self._populate_gemini_models, daemon=True).start()
 
@@ -614,11 +617,19 @@ class AstroLabStudioApp(ctk.CTk):
             "apply_clip",
         ).grid(row=22, column=0, columnspan=2, padx=10, pady=(6, 10), sticky="ew")
 
-        # Export Mode Selector
+        # Export Mode Selector + Resume Render Checkbox
         self._reg(ctk.CTkLabel(p3, text=s["export_lbl"]), "export_lbl").grid(row=23, column=0, padx=10, pady=3, sticky="w")
-        self.export_menu = ctk.CTkOptionMenu(p3, values=s["export_modes"])
+        exp_row = ctk.CTkFrame(p3, fg_color="transparent")
+        exp_row.grid(row=23, column=1, padx=10, pady=3, sticky="ew")
+        exp_row.grid_columnconfigure(0, weight=1)
+        self.export_menu = ctk.CTkOptionMenu(exp_row, values=s["export_modes"])
         self.export_menu.set(s["export_modes"][2])
-        self.export_menu.grid(row=23, column=1, padx=10, pady=3, sticky="ew")
+        self.export_menu.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+        self.resume_render_var = ctk.BooleanVar(value=False)
+        self._reg(
+            ctk.CTkCheckBox(exp_row, text=s["resume_render"], variable=self.resume_render_var),
+            "resume_render",
+        ).grid(row=0, column=1, sticky="e")
 
         # Render Buttons
         render_row = ctk.CTkFrame(p3, fg_color="transparent")
@@ -721,6 +732,121 @@ class AstroLabStudioApp(ctk.CTk):
                 self._ui_queue.put(("call", lambda opts=options: self.gemini_model_menu.configure(values=opts)))
         except Exception:
             pass
+
+    def _save_session(self, silent: bool = True) -> None:
+        """Auto-save entire studio workspace (script, settings, clips) so nothing is ever lost."""
+        try:
+            self._apply_clip_edits(silent=True)
+            state = {
+                "project_name": self.project_entry.get().strip() or "astro_demo",
+                "script_text": self.script_box.get("1.0", "end").strip(),
+                "instructions": self.inst_entry.get().strip(),
+                "episode_title": self.ep_title_entry.get().strip(),
+                "episode_guest": self._get_episode_guest_id(),
+                "lock_guest": bool(self.lock_guest_var.get()),
+                "academic_level": "university" if "University" in self.academic_level_menu.get() else "general",
+                "voice_engine": self.voice_engine_menu.get(),
+                "host_voice": self.doc_voice_menu.get(),
+                "guest_voice": self.friend_voice_menu.get(),
+                "music_style": MUSIC_PRESET_MAP.get(self.music_preset_menu.get(), "interstellar_organ"),
+                "music_volume": round(float(self.bg_music_vol_var.get()), 3),
+                "custom_music_path": self.bg_music_entry.get().strip(),
+                "export_mode": EXPORT_MAP.get(self.export_menu.get(), "both"),
+                "show_captions": bool(self.show_captions_var.get()),
+                "show_chapter_bar": bool(self.chapter_bar_var.get()),
+                "include_title_card": bool(self.title_card_var.get()),
+                "include_summary_card": bool(self.summary_card_var.get()),
+                "bg_music_enabled": bool(self.bg_music_var.get()),
+                "smooth_transitions": bool(self.smooth_trans_var.get()),
+                "lively_mode": bool(self.lively_mode_var.get()),
+                "show_nameplates": bool(self.show_nameplates_var.get()),
+                "clips": self.clips,
+            }
+            (BASE_DIR / "session_state.json").write_text(
+                json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            if self.clips:
+                (BASE_DIR / "storyboard.json").write_text(
+                    json.dumps(self.clips, indent=2, ensure_ascii=False), encoding="utf-8"
+                )
+            if not silent:
+                self._log("تم حفظ الجلسة والمشروع بالكامل (session_state.json)")
+        except Exception:
+            pass
+
+    def _load_session(self) -> None:
+        """Restore the last saved workspace (script, title, settings, storyboard) on startup."""
+        sf = BASE_DIR / "session_state.json"
+        if not sf.exists():
+            self._load_default_storyboard()
+            return
+        try:
+            st = json.loads(sf.read_text(encoding="utf-8"))
+            s = UI_STRINGS[self.ui_lang]
+            if st.get("project_name"):
+                self.project_entry.delete(0, "end")
+                self.project_entry.insert(0, st["project_name"])
+            if st.get("script_text"):
+                self.script_box.delete("1.0", "end")
+                self.script_box.insert("1.0", st["script_text"])
+            if st.get("instructions") is not None:
+                self.inst_entry.delete(0, "end")
+                self.inst_entry.insert(0, st["instructions"])
+            if st.get("episode_title"):
+                self.ep_title_entry.delete(0, "end")
+                self.ep_title_entry.insert(0, st["episode_title"])
+            if st.get("episode_guest") in GUEST_CAST:
+                self.episode_guest_menu.set(GUEST_CAST[st["episode_guest"]]["label"])
+            if "lock_guest" in st:
+                self.lock_guest_var.set(bool(st["lock_guest"]))
+            if st.get("academic_level") == "general":
+                self.academic_level_menu.set(s["acad_levels"][1])
+            if st.get("host_voice") in KOKORO_VOICE_OPTIONS:
+                self.doc_voice_menu.set(st["host_voice"])
+            if st.get("guest_voice") in KOKORO_VOICE_OPTIONS:
+                self.friend_voice_menu.set(st["guest_voice"])
+            ms = st.get("music_style", "interstellar_organ")
+            ms_idx = 0 if ms == "interstellar_organ" else (1 if ms == "space_ambient" else 2)
+            self.music_preset_menu.set(s["music_presets"][ms_idx])
+            if "music_volume" in st:
+                v = max(0.05, min(0.60, float(st["music_volume"])))
+                self.bg_music_vol_var.set(v)
+                self._on_music_vol_changed(v)
+            if st.get("custom_music_path"):
+                self.bg_music_entry.delete(0, "end")
+                self.bg_music_entry.insert(0, st["custom_music_path"])
+            em = st.get("export_mode", "both")
+            em_idx = 0 if em == "separate" else (1 if em == "full_only" else 2)
+            self.export_menu.set(s["export_modes"][em_idx])
+            for key, var in [
+                ("show_captions", self.show_captions_var),
+                ("show_chapter_bar", self.chapter_bar_var),
+                ("include_title_card", self.title_card_var),
+                ("include_summary_card", self.summary_card_var),
+                ("bg_music_enabled", self.bg_music_var),
+                ("smooth_transitions", self.smooth_trans_var),
+                ("lively_mode", self.lively_mode_var),
+                ("show_nameplates", self.show_nameplates_var),
+            ]:
+                if key in st:
+                    var.set(bool(st[key]))
+            if isinstance(st.get("clips"), list) and st["clips"]:
+                self.clips = st["clips"]
+                self._refresh_clip_list()
+                self._select_clip(0)
+            else:
+                self._load_default_storyboard()
+            self._log(f"تم استرجاع آخر جلسة عمل تلقائياً ({st.get('project_name', 'astro_demo')} — {len(self.clips)} مشهد)")
+        except Exception:
+            self._load_default_storyboard()
+
+    def _on_close(self) -> None:
+        self._save_session(silent=True)
+        try:
+            winsound.PlaySound(None, winsound.SND_PURGE)
+        except Exception:
+            pass
+        self.destroy()
 
     def _load_default_storyboard(self) -> None:
         sb = BASE_DIR / "storyboard.json"
@@ -876,6 +1002,7 @@ class AstroLabStudioApp(ctk.CTk):
         c["text"] = self.clip_text_box.get("1.0", "end").strip()
         if not silent:
             self._refresh_clip_list()
+            self._save_session(silent=True)
             self._log(f"تم تحديث المشهد #{self.selected_idx + 1} [{c['mode']} | {c['background']}].")
 
     def _add_clip(self) -> None:
@@ -898,10 +1025,8 @@ class AstroLabStudioApp(ctk.CTk):
         self._select_clip(len(self.clips) - 1)
 
     def _save_json(self) -> None:
-        self._apply_clip_edits(silent=True)
-        out = BASE_DIR / "storyboard.json"
-        out.write_text(json.dumps(self.clips, indent=2), encoding="utf-8")
-        self._log(f"تم حفظ {len(self.clips)} مشهد في storyboard.json")
+        self._save_session(silent=False)
+        self._log(f"تم حفظ {len(self.clips)} مشهد + السكريبت والإعدادات تلقائياً")
 
     def _browse_media(self) -> None:
         path = filedialog.askopenfilename(
@@ -1104,6 +1229,7 @@ class AstroLabStudioApp(ctk.CTk):
             self._refresh_clip_list()
             if self.clips:
                 self._select_clip(0)
+            self._save_session(silent=True)
             self._log(msg)
         finally:
             self._director_running = False
@@ -1121,7 +1247,7 @@ class AstroLabStudioApp(ctk.CTk):
         if not self.clips:
             messagebox.showwarning("لا توجد مشاهد", "أضف مشاهد أو شغّل المخرج الذكي قبل الرندر.")
             return
-        self._apply_clip_edits(silent=True)
+        self._save_session(silent=True)
         indices = [self.selected_idx] if (selected_only and self.selected_idx is not None) else list(range(len(self.clips)))
         project = self.project_entry.get().strip() or "astro_demo"
         export_mode = "separate" if selected_only else EXPORT_MAP.get(self.export_menu.get(), "separate")
@@ -1150,6 +1276,7 @@ class AstroLabStudioApp(ctk.CTk):
         bg_music_enabled, bg_music_path, bg_music_preset, bg_music_volume = self._get_music_settings()
         smooth_transitions = bool(self.smooth_trans_var.get())
         lively_mode = bool(self.lively_mode_var.get())
+        resume_existing = bool(self.resume_render_var.get()) and not selected_only
         instructions = (self.inst_entry.get() or "").strip()
 
         self.btn_render_one.configure(state="disabled")
@@ -1191,6 +1318,7 @@ class AstroLabStudioApp(ctk.CTk):
                     bg_music_volume=bg_music_volume,
                     smooth_transitions=smooth_transitions,
                     lively_mode=lively_mode,
+                    resume_existing=resume_existing,
                     progress_cb=lambda pct, msg: self._ui_queue.put(
                         ("call", lambda p=pct, m=msg: self._update_progress(p, m))
                     ),
@@ -1199,7 +1327,9 @@ class AstroLabStudioApp(ctk.CTk):
                 self._ui_queue.put(("call", self._open_clips_folder))
             except Exception as exc:
                 err_msg = str(exc)
-                self._ui_queue.put(("call", lambda m=err_msg: self._log(f"Render Error: {m}")))
+                self._ui_queue.put(
+                    ("call", lambda m=err_msg: self._log(f"Render Error: {m}\n💡 نصيحة: فعّل خيار 'استكمال الرندر' واضغط 'رندر كل المشاهد' ليكمل من آخر مشهد بدون إعادة البداية."))
+                )
             finally:
                 self._ui_queue.put(("call", self._enable_buttons))
 

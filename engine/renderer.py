@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import math
 import random
 import re
@@ -471,9 +472,10 @@ def merge_project_clips(
     stitched_tmp = temp_dir / "stitched_raw.mp4"
     full_out = out_root / "full_video.mp4"
 
-    # Step A: Stitch video + audio (smooth 0.22s crossfade transitions if enabled and >1 clip)
+    # Step A: Stitch video + audio (smooth 0.22s crossfade transitions for <=10 clips;
+    # for long videos >10 clips use low-RAM lossless concat so 8GB laptops never OOM!)
     used_xfade = False
-    if smooth_transitions and len(mp4s) > 1:
+    if smooth_transitions and 1 < len(mp4s) <= 10:
         try:
             fade_d = 0.22
             durs = [_probe_duration(ffmpeg_exe, p) for p in mp4s]
@@ -801,6 +803,7 @@ def render_project_clips(
     bg_music_volume: float = 0.18,
     smooth_transitions: bool = True,
     lively_mode: bool = True,
+    resume_existing: bool = False,
     progress_cb: Callable[[float, str], None] | None = None,
 ) -> list[Path]:
     """Render selected (or all) clips in V7 AstroLab Studio."""
@@ -822,14 +825,16 @@ def render_project_clips(
     indices = clip_indices if clip_indices is not None else list(range(len(clips)))
     is_full_render = (clip_indices is None) or (len(indices) == len(clips))
 
-    # AUTO-CLEAN STALE CLIPS so old broken/mismatched clips NEVER pollute full_video.mp4!
-    if is_full_render:
-        for old_clip in list(clips_dir.glob("clip_*.mp4")) + list(clips_dir.glob("clip_*.webm")):
-            old_clip.unlink(missing_ok=True)
-    else:
-        for idx in indices:
-            for old_clip in list(clips_dir.glob(f"clip_{idx + 1:02d}_*.mp4")) + list(clips_dir.glob(f"clip_{idx + 1:02d}_*.webm")):
+    # AUTO-CLEAN STALE CLIPS so old broken/mismatched clips NEVER pollute full_video.mp4
+    # (Unless resume_existing=True, in which case we keep valid rendered clips and skip them!)
+    if not resume_existing:
+        if is_full_render:
+            for old_clip in list(clips_dir.glob("clip_*.mp4")) + list(clips_dir.glob("clip_*.webm")):
                 old_clip.unlink(missing_ok=True)
+        else:
+            for idx in indices:
+                for old_clip in list(clips_dir.glob(f"clip_{idx + 1:02d}_*.mp4")) + list(clips_dir.glob(f"clip_{idx + 1:02d}_*.webm")):
+                    old_clip.unlink(missing_ok=True)
 
     # Collect ordered unique chapters across the storyboard for the Top University Chapter Bar
     ordered_chapters: list[str] = []
@@ -856,6 +861,13 @@ def render_project_clips(
 
         # Enforce 1-Guest-Per-Video when lock_episode_guest is True
         clip_guest = ep_guest if lock_episode_guest else normalize_guest_id(clip_cfg.get("guest"), fallback=ep_guest)
+
+        # Resume mode: skip already-rendered valid clips (> 50 KB)
+        if resume_existing and out_file.exists() and out_file.stat().st_size > 50_000:
+            rendered_paths.append(out_file)
+            if progress_cb:
+                progress_cb(0.05 * ((step_i + 1) / max(1, len(indices))), f"Clip {idx + 1}/{len(clips)}: Already rendered — skipping (Resume)")
+            continue
 
         if mode == "chapter_card":
             prepared.append({
@@ -957,36 +969,67 @@ def render_project_clips(
 
     # Step 2: Render frames (whiteboard_sketch runs natively; other modes via Headless Chromium -> ffmpeg)
     needs_browser = include_title_card or include_summary_card or any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
+    chromium_args = [
+        "--disable-dev-shm-usage",
+        "--disable-gpu-sandbox",
+        "--no-sandbox",
+        "--renderer-process-limit=1",
+    ]
     try:
         browser = None
         page = None
         pw_cm = sync_playwright() if needs_browser else None
-        if pw_cm is not None:
-            p = pw_cm.__enter__()
-            browser = p.chromium.launch(headless=True)
+        p = None
+
+        def _open_browser():
+            nonlocal browser, page
+            if browser is not None:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+                browser = None
+                page = None
+                gc.collect()
+            browser = p.chromium.launch(headless=True, args=chromium_args)
             page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
             page.goto(stage_path.resolve().as_uri())
             page.wait_for_timeout(150)
+
+        if pw_cm is not None:
+            p = pw_cm.__enter__()
+            _open_browser()
 
         try:
             # Optional Documentary Episode Title Card Opener (clip_00_title_card.mp4)
             if include_title_card and page is not None:
                 tc_title = (episode_title or project_name.replace("_", " ")).strip() or "EXPLORING THE COSMOS"
                 tc_out = clips_dir / "clip_00_title_card.mp4"
-                if progress_cb:
-                    progress_cb(0.08, f"Rendering Documentary Title Card ({tc_title})...")
-                _render_title_card_clip(
-                    page=page,
-                    ffmpeg_exe=ffmpeg_exe,
-                    sfx_dir=sfx_dir,
-                    temp_dir=temp_dir,
-                    out_file=tc_out,
-                    title_text=tc_title,
-                    subtitle_text=episode_subtitle or "Astrophysics & Astronomy Explained",
-                )
-                rendered_paths.append(tc_out)
-                print(f"[Studio] Rendered title card {tc_out}")
+                if resume_existing and tc_out.exists() and tc_out.stat().st_size > 50_000:
+                    rendered_paths.append(tc_out)
+                else:
+                    if progress_cb:
+                        progress_cb(0.08, f"Rendering Documentary Title Card ({tc_title})...")
+                    _render_title_card_clip(
+                        page=page,
+                        ffmpeg_exe=ffmpeg_exe,
+                        sfx_dir=sfx_dir,
+                        temp_dir=temp_dir,
+                        out_file=tc_out,
+                        title_text=tc_title,
+                        subtitle_text=episode_subtitle or "Astrophysics & Astronomy Explained",
+                    )
+                    rendered_paths.append(tc_out)
+                    print(f"[Studio] Rendered title card {tc_out}")
+            clips_since_recycle = 0
             for step_i, prep in enumerate(prepared):
+                # Recycle Chromium every 5 clips on long videos so RAM stays flat on 8GB laptops!
+                if needs_browser and prep["mode"] != "whiteboard_sketch" and clips_since_recycle >= 5:
+                    if progress_cb:
+                        progress_cb(step_i / max(1, len(prepared)), "Refreshing Chromium memory for stability...")
+                    _open_browser()
+                    clips_since_recycle = 0
+                clips_since_recycle += 1
                 idx = prep["idx"]
                 clip_cfg = prep["cfg"]
                 mode = prep["mode"]
@@ -1245,7 +1288,7 @@ def render_project_clips(
                     }
 
                     page.evaluate("window.applyFrame", payload)
-                    frame_bytes = page.screenshot(type="png", omit_background=True) if is_transparent else page.screenshot(type="jpeg", quality=94)
+                    frame_bytes = page.screenshot(type="png", omit_background=True, timeout=60000) if is_transparent else page.screenshot(type="jpeg", quality=94, timeout=60000)
                     try:
                         proc.stdin.write(frame_bytes)
                     except BrokenPipeError:
