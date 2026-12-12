@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -956,7 +956,7 @@
       }
     };
 
-    let lang = "ar";
+    let lang = "en";
     let appState = {};
     let meta = {};
     let selectedIdx = 0;
@@ -1268,7 +1268,7 @@
 
       applyStateToUI(data.session || {});
       $("projectsSelect").value = appState.project_name || "astro_demo";
-      applyLang("ar");
+      applyLang("en");
 
       // Events
       document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchPage(b.dataset.page));
