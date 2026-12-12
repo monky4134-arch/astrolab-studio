@@ -831,6 +831,26 @@
             </div>
           </div>
         </div>
+
+        <!-- Character FX Switches & Customizer Card -->
+        <div class="card" style="margin-top:16px;">
+          <div class="card-title" data-i18n="char_fx_hdr">Character FX & Customizer (Toggle Per Video)</div>
+          <div class="grid-2" style="gap:10px; margin-bottom:14px;">
+            <label class="toggle-item"><span data-i18n="fx_rim">Cosmic Rim Lighting</span><div class="switch"><input type="checkbox" id="chkFxRim" checked /><span class="slider"></span></div></label>
+            <label class="toggle-item"><span data-i18n="fx_props">Held Props & Laser Pointer</span><div class="switch"><input type="checkbox" id="chkFxProps" checked /><span class="slider"></span></div></label>
+            <label class="toggle-item"><span data-i18n="fx_react">Active Listener Reactions</span><div class="switch"><input type="checkbox" id="chkFxReact" checked /><span class="slider"></span></div></label>
+            <label class="toggle-item"><span data-i18n="fx_sec">Secondary Hair & Gear Motion</span><div class="switch"><input type="checkbox" id="chkFxSec" checked /><span class="slider"></span></div></label>
+            <label class="toggle-item"><span data-i18n="fx_mics">Studio Podcast Microphones</span><div class="switch"><input type="checkbox" id="chkFxMics" checked /><span class="slider"></span></div></label>
+            <label class="toggle-item"><span data-i18n="fx_custom">Enable Custom Character Colors</span><div class="switch"><input type="checkbox" id="chkFxCustom" /><span class="slider"></span></div></label>
+          </div>
+          <div class="row" style="flex-wrap:wrap; gap:14px; padding-top:8px; border-top:1px solid var(--border);">
+            <div class="row" style="gap:6px;"><label style="font-size:12px;color:var(--muted);" data-i18n="c_host_outfit">Host Hoodie</label><input type="color" id="colHostOutfit" value="#344B75" style="width:36px;height:28px;border:none;background:none;cursor:pointer;" /></div>
+            <div class="row" style="gap:6px;"><label style="font-size:12px;color:var(--muted);" data-i18n="c_host_hair">Host Hair</label><input type="color" id="colHostHair" value="#2B2A33" style="width:36px;height:28px;border:none;background:none;cursor:pointer;" /></div>
+            <div class="row" style="gap:6px;"><label style="font-size:12px;color:var(--muted);" data-i18n="c_guest_outfit">Guest Outfit</label><input type="color" id="colGuestOutfit" value="#4A3F6B" style="width:36px;height:28px;border:none;background:none;cursor:pointer;" /></div>
+            <div class="row" style="gap:6px;"><label style="font-size:12px;color:var(--muted);" data-i18n="c_guest_hair">Guest Hair</label><input type="color" id="colGuestHair" value="#3A2A24" style="width:36px;height:28px;border:none;background:none;cursor:pointer;" /></div>
+            <label class="toggle-item" style="padding:6px 12px; gap:10px;"><span data-i18n="c_host_glasses">Host Glasses</span><div class="switch"><input type="checkbox" id="chkHostGlasses" /><span class="slider"></span></div></label>
+          </div>
+        </div>
         <audio id="audioPlayer" style="display:none"></audio>
       </section>
 
@@ -927,6 +947,10 @@
         music_style:"نوع موسيقى الخلفية", music_vol:"مستوى الموسيقى", custom_music:"ملف موسيقى مخصص (اختياري)",
         captions:"ترجمة متحركة", bg_music:"موسيقى الخلفية", chapter_bar:"شريط الفصول", crossfades:"انتقالات ناعمة",
         title_card:"مقدمة الحلقة", lively_mode:"حيوية عالية", recap_card:"ملخص النهاية", nameplates:"شريط الاسم",
+        char_fx_hdr:"مميزات الشخصيات والتخصيص (تقدر تقفل أي ميزة لكل فيديو)",
+        fx_rim:"إضاءة وتظليل كوني (Rim Lighting)", fx_props:"أدوات حية ومؤشر ليزر", fx_react:"تفاعل المستمع الذكي",
+        fx_sec:"حركة ثانوية للشعر والسماعة", fx_mics:"مايك بودكاست استوديو", fx_custom:"تفعيل تخصيص ألوان الشخصيات",
+        c_host_outfit:"لبس المحاور", c_host_hair:"شعر المحاور", c_guest_outfit:"لبس الضيف", c_guest_hair:"شعر الضيف", c_host_glasses:"نظارة للمحاور",
         p4_title:"التصدير والرندر", p4_sub:"يتم تلقائياً تصدير الفيديو الكامل + ملف الترجمة SRT + فصول اليوتيوب + الصورة المصغرة.",
         export_mode:"وضع التصدير", resume_render:"استكمال الرندر", shorts_9x16:"شورتس 9:16",
         render_all:"رندر كل المشاهد", render_one:"رندر المشهد المحدد", merge_now:"دمج الكليبات", open_folder:"فتح المجلد", live_log:"السجل المباشر"
@@ -950,6 +974,10 @@
         music_style:"Background Music Style", music_vol:"Music Volume", custom_music:"Custom Music File (Optional)",
         captions:"Animated Captions", bg_music:"Background Music", chapter_bar:"Chapter Bar", crossfades:"Smooth Crossfades",
         title_card:"Episode Title Card", lively_mode:"Lively Energy", recap_card:"Closing Recap Card", nameplates:"Nameplates",
+        char_fx_hdr:"Character FX & Customizer (Toggle Per Video)",
+        fx_rim:"Cosmic Rim Lighting", fx_props:"Held Props & Laser Pointer", fx_react:"Active Listener Reactions",
+        fx_sec:"Secondary Hair & Gear Motion", fx_mics:"Studio Podcast Microphones", fx_custom:"Enable Custom Character Colors",
+        c_host_outfit:"Host Hoodie", c_host_hair:"Host Hair", c_guest_outfit:"Guest Outfit", c_guest_hair:"Guest Hair", c_host_glasses:"Host Glasses",
         p4_title:"Render & Export", p4_sub:"Automatically exports full video, SRT subtitles, YouTube chapters, and 1280x720 thumbnail.",
         export_mode:"Export Mode", resume_render:"Resume Render", shorts_9x16:"Export 9:16 Shorts",
         render_all:"Render All Scenes", render_one:"Render Selected", merge_now:"Merge Clips", open_folder:"Open Folder", live_log:"Live Output Log"
@@ -1029,6 +1057,19 @@
       appState.export_mode = $("exportMode").value;
       appState.resume_render = $("chkResume").checked;
       appState.export_shorts_9x16 = $("chkShorts").checked;
+      appState.char_fx = {
+        rim_lighting: $("chkFxRim").checked,
+        held_props: $("chkFxProps").checked,
+        listener_react: $("chkFxReact").checked,
+        secondary_motion: $("chkFxSec").checked,
+        podcast_mics: $("chkFxMics").checked,
+        custom_colors: $("chkFxCustom").checked,
+        host_outfit: $("colHostOutfit").value,
+        host_hair: $("colHostHair").value,
+        host_glasses: $("chkHostGlasses").checked,
+        guest_outfit: $("colGuestOutfit").value,
+        guest_hair: $("colGuestHair").value,
+      };
       return appState;
     }
 
@@ -1062,6 +1103,18 @@
       $("exportMode").value = st.export_mode || "both";
       $("chkResume").checked = !!st.resume_render;
       $("chkShorts").checked = !!st.export_shorts_9x16;
+      const fx = st.char_fx || {};
+      $("chkFxRim").checked = fx.rim_lighting !== false;
+      $("chkFxProps").checked = fx.held_props !== false;
+      $("chkFxReact").checked = fx.listener_react !== false;
+      $("chkFxSec").checked = fx.secondary_motion !== false;
+      $("chkFxMics").checked = fx.podcast_mics !== false;
+      $("chkFxCustom").checked = !!fx.custom_colors;
+      $("colHostOutfit").value = fx.host_outfit || "#344B75";
+      $("colHostHair").value = fx.host_hair || "#2B2A33";
+      $("chkHostGlasses").checked = !!fx.host_glasses;
+      $("colGuestOutfit").value = fx.guest_outfit || "#4A3F6B";
+      $("colGuestHair").value = fx.guest_hair || "#3A2A24";
       selectedIdx = 0;
       renderSceneList();
       if ((appState.clips || []).length) loadClipToInspector(0);
@@ -1330,6 +1383,7 @@
             show_captions: $("chkCaptions").checked,
             show_chapter_bar: $("chkChapterBar").checked,
             chapters,
+            char_fx: collectStateFromUI().char_fx,
           }),
         });
         btn.disabled = false;

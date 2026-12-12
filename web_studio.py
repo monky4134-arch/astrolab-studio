@@ -115,6 +115,19 @@ def _default_session() -> dict:
         "show_nameplates": False,
         "resume_render": False,
         "export_shorts_9x16": False,
+        "char_fx": {
+            "rim_lighting": True,
+            "held_props": True,
+            "listener_react": True,
+            "secondary_motion": True,
+            "podcast_mics": True,
+            "custom_colors": False,
+            "host_outfit": "#344B75",
+            "host_hair": "#2B2A33",
+            "host_glasses": False,
+            "guest_outfit": "#4A3F6B",
+            "guest_hair": "#3A2A24",
+        },
         "clips": clips,
     }
 
@@ -345,6 +358,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     show_captions=bool(body.get("show_captions", True)),
                     show_chapter_bar=bool(body.get("show_chapter_bar", True)),
                     ordered_chapters=body.get("chapters") or [],
+                    char_fx=body.get("char_fx") or {},
                 )
                 return self._send_json({"ok": True, "url": f"/api/preview_image?t={int(time.time()*1000)}"})
             except Exception as exc:
@@ -478,6 +492,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         lively_mode=bool(state.get("lively_mode", True)),
                         resume_existing=bool(state.get("resume_render", False)) and not selected_only,
                         export_shorts_9x16=bool(state.get("export_shorts_9x16", False)) and not selected_only,
+                        char_fx=state.get("char_fx") or {},
                         progress_cb=_prog,
                     )
                     out_dir = BASE_DIR / "output" / project

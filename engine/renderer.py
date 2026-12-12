@@ -806,6 +806,7 @@ def render_project_clips(
     lively_mode: bool = True,
     resume_existing: bool = False,
     export_shorts_9x16: bool = False,
+    char_fx: dict | None = None,
     progress_cb: Callable[[float, str], None] | None = None,
 ) -> list[Path]:
     """Render selected (or all) clips in V7 AstroLab Studio."""
@@ -1173,6 +1174,19 @@ def render_project_clips(
 
                     doc_em = clip_cfg.get("doc_emotion", "neutral")
                     fr_em = clip_cfg.get("friend_emotion", "neutral")
+                    fx_cfg = char_fx if isinstance(char_fx, dict) else {}
+                    # Active Listener Reactions (when enabled, silent listener mirrors wonder/amusement smoothly!)
+                    if fx_cfg.get("listener_react", True) and t > 0.65:
+                        if speaker == "friend" and doc_em == "neutral":
+                            if fr_em in ("amazed", "shocked"):
+                                doc_em = "amazed"
+                            elif fr_em in ("laughing", "playful", "excited"):
+                                doc_em = "playful"
+                        elif speaker == "doc" and fr_em == "neutral":
+                            if doc_em in ("amazed", "shocked"):
+                                fr_em = "amazed"
+                            elif doc_em in ("laughing", "playful", "excited"):
+                                fr_em = "playful"
                     doc_arm = clip_cfg.get("doc_arm") or clip_cfg.get("doc_gesture")
                     fr_arm = clip_cfg.get("friend_arm") or clip_cfg.get("friend_gesture")
                     wb_text = raw_wb_text
@@ -1285,6 +1299,7 @@ def render_project_clips(
                         "cam_shake_y": cam_shake_y,
                         "doc_dx": doc_dx,
                         "friend_dx": fr_dx,
+                        "char_fx": fx_cfg,
                         "doc": doc_track.sample(t, speaking_now and speaker == "doc", doc_em, doc_arm, mouth_shape, t, duration, doc_leg, doc_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
                         "friend": friend_track.sample(t, speaking_now and speaker == "friend", fr_em, fr_arm, mouth_shape, t, duration, fr_leg, fr_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
                     }

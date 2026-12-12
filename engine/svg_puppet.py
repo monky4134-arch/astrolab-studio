@@ -158,15 +158,20 @@ DOC_SVG_INNER = r"""
     <!-- Young Space-Obsessed Host: Space Hoodie + Headphones around neck -->
     <g id="doc_torso">
       <!-- Hoodie hood fold resting behind shoulders -->
-      <path d="M 404 446 C 428 486 552 486 576 446 C 562 418 418 418 404 446 Z"
+      <path id="doc_hoodie_fold" d="M 404 446 C 428 486 552 486 576 446 C 562 418 418 418 404 446 Z"
             fill="#2B3E63" stroke="#1E1E24" stroke-width="10" stroke-linejoin="round"/>
       <!-- Main Hoodie Torso (warm cosmic navy-slate tint, clean doodle ink) -->
-      <path d="M 420 436 C 392 522 375 645 385 692 C 425 724 550 724 592 692 C 605 640 585 515 562 436 Z"
+      <path id="doc_hoodie_main" d="M 420 436 C 392 522 375 645 385 692 C 425 724 550 724 592 692 C 605 640 585 515 562 436 Z"
             fill="#344B75" stroke="#1E1E24" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Cosmic Rim Lighting on Hoodie (toggled via fx.rim_lighting) -->
+      <g id="doc_torso_rim" style="display:none" pointer-events="none">
+        <path d="M 556 448 C 578 520 595 634 584 686" fill="none" stroke="#60A5FA" stroke-width="9" stroke-linecap="round" opacity="0.58"/>
+        <path d="M 396 686 C 435 716 544 716 582 686" fill="none" stroke="rgba(10,16,32,0.34)" stroke-width="14" stroke-linecap="round"/>
+      </g>
       <!-- Hoodie kangaroo pocket seam -->
       <path d="M 416 678 L 434 624 L 548 624 L 566 678" fill="#2A3E63" stroke="#1E1E24" stroke-width="6.5" stroke-linejoin="round"/>
       <!-- Hoodie drawstrings with gold aglets -->
-      <g stroke-linecap="round">
+      <g id="doc_drawstrings" stroke-linecap="round">
         <path d="M 464 468 Q 458 510 462 542" fill="none" stroke="#FAF7F2" stroke-width="6"/>
         <path d="M 522 468 Q 528 510 524 542" fill="none" stroke="#FAF7F2" stroke-width="6"/>
         <circle cx="462" cy="544" r="4.5" fill="#E9C46A" stroke="#1E1E24" stroke-width="2.5"/>
@@ -183,7 +188,7 @@ DOC_SVG_INNER = r"""
         <circle cx="38" cy="24" r="2.8" fill="#FAF7F2"/>
       </g>
       <!-- Over-Ear Studio Headphones resting casually around neck -->
-      <g stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
+      <g id="doc_headphones" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
         <path d="M 432 448 Q 492 492 552 448" fill="none" stroke="#222630" stroke-width="11"/>
         <!-- Left & Right Ear Cups -->
         <rect x="412" y="454" width="32" height="48" rx="14" transform="rotate(-18 428 478)" fill="#E76F51" stroke-width="6"/>
@@ -201,24 +206,36 @@ DOC_SVG_INNER = r"""
     <g id="doc_head_group" transform="rotate(0 490 444)">
       <g id="doc_head_base">
         <!-- Back messy hair tuft silhouette -->
-        <path d="M 332 272 C 304 218 326 150 388 140 C 420 96 510 92 554 128 C 608 118 656 168 648 228 L 622 232 C 612 182 558 164 490 168 C 420 172 364 204 352 268 Z"
+        <path id="doc_hair_back" d="M 332 272 C 304 218 326 150 388 140 C 420 96 510 92 554 128 C 608 118 656 168 648 228 L 622 232 C 612 182 558 164 490 168 C 420 172 364 204 352 268 Z"
               fill="#2B2A33" stroke="#1E1E24" stroke-width="10" stroke-linejoin="round"/>
         <!-- Face -->
         <ellipse cx="490" cy="292" rx="150" ry="154" fill="#FAF7F2" stroke="#1E1E24" stroke-width="13"/>
+        <!-- Cosmic Rim Lighting & Soft Depth Shading on Face (toggled via fx.rim_lighting) -->
+        <g id="doc_head_rim" style="display:none" pointer-events="none">
+          <path d="M 622 238 A 140 144 0 0 1 564 416" fill="none" stroke="#38BDF8" stroke-width="10" stroke-linecap="round" opacity="0.52"/>
+          <path d="M 358 340 A 142 142 0 0 0 562 424" fill="none" stroke="rgba(15,23,42,0.14)" stroke-width="16" stroke-linecap="round"/>
+        </g>
         <!-- Subtle youthful warm cheek blush -->
         <ellipse cx="426" cy="346" rx="20" ry="10" fill="rgba(235,130,120,0.22)"/>
         <ellipse cx="602" cy="340" rx="18" ry="10" fill="rgba(235,130,120,0.22)"/>
         <!-- Youthful spiky / tousled front bangs (space-nerd vibe, NO old-man glasses!) -->
-        <path d="M 342 252 C 350 184 416 138 496 138 C 578 138 634 176 638 238
+        <path id="doc_hair_front" d="M 342 252 C 350 184 416 138 496 138 C 578 138 634 176 638 238
                  C 618 202 588 184 556 208 C 566 184 548 172 512 204
                  C 514 178 486 166 444 206 C 446 182 414 182 384 222
                  C 372 236 356 248 342 252 Z"
               fill="#2B2A33" stroke="#1E1E24" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
         <!-- Energetic cowlick spikes on top -->
-        <path d="M 454 136 Q 436 96 472 114 Q 496 86 516 122" fill="#2B2A33" stroke="#1E1E24" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+        <path id="doc_cowlick" d="M 454 136 Q 436 96 472 114 Q 496 86 516 122" fill="#2B2A33" stroke="#1E1E24" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
       </g>
       <g id="doc_eyes"></g>
       <g id="doc_brows" fill="none" stroke="#1E1E24" stroke-width="9" stroke-linecap="round"></g>
+      <!-- Optional Customizer Glasses for Host -->
+      <g id="doc_custom_glasses" style="display:none" fill="none" stroke="#1E1E24" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="424" y="256" width="84" height="60" rx="18" fill="rgba(56,189,248,0.10)"/>
+        <rect x="532" y="256" width="84" height="60" rx="18" fill="rgba(56,189,248,0.10)"/>
+        <path d="M 508 282 Q 520 274 532 282"/>
+        <path d="M 424 282 L 350 276"/>
+      </g>
       <g id="doc_mouth"></g>
       <g id="doc_accents"></g>
     </g>
@@ -356,6 +373,11 @@ FRIEND_SVG_INNER = r"""
 
       <g id="friend_head_base">
         <ellipse id="friend_face_ellipse" cx="492" cy="300" rx="162" ry="156" fill="#FAF7F2" stroke="#1E1E24" stroke-width="13"/>
+        <!-- Cosmic Rim Lighting & Depth Shading on Guest Face -->
+        <g id="friend_head_rim" style="display:none" pointer-events="none">
+          <path d="M 352 240 A 152 146 0 0 0 416 426" fill="none" stroke="#FBBF24" stroke-width="10" stroke-linecap="round" opacity="0.52"/>
+          <path d="M 412 432 A 150 144 0 0 0 634 344" fill="none" stroke="rgba(15,23,42,0.14)" stroke-width="16" stroke-linecap="round"/>
+        </g>
         <ellipse cx="378" cy="345" rx="20" ry="11" fill="rgba(235,130,120,0.22)"/>
         <ellipse cx="556" cy="348" rx="22" ry="12" fill="rgba(235,130,120,0.22)"/>
 
@@ -1414,6 +1436,41 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     <svg id="svg_doc" class="puppet" viewBox="0 0 1000 1000">{DOC_SVG_INNER}</svg>
     <svg id="svg_friend" class="puppet" viewBox="0 0 1000 1000">{FRIEND_SVG_INNER}</svg>
 
+    <!-- Interactive Held Props & Laser Pointer Layer (toggled via fx.held_props) -->
+    <svg id="char_props_layer" viewBox="0 0 1920 1080" style="position:absolute;inset:0;width:1920px;height:1080px;pointer-events:none;z-index:21;display:none;"></svg>
+
+    <!-- Studio Podcast Microphones Layer (toggled via fx.podcast_mics) -->
+    <svg id="podcast_mics_layer" viewBox="0 0 1920 1080" style="position:absolute;inset:0;width:1920px;height:1080px;pointer-events:none;z-index:22;display:none;">
+      <defs>
+        <filter id="mic_glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="4.5" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <!-- Left Tabletop Studio Condenser Mic (Astro) -->
+      <g stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
+        <ellipse cx="755" cy="662" rx="28" ry="8" fill="#334155" stroke-width="4"/>
+        <line x1="755" y1="660" x2="764" y2="616" stroke="#475569" stroke-width="8"/>
+        <g transform="translate(768, 592) rotate(-14)">
+          <rect x="-15" y="-26" width="30" height="52" rx="14" fill="#1E293B" stroke-width="4.5"/>
+          <line x1="-10" y1="-10" x2="10" y2="-10" stroke="#64748B" stroke-width="2.5"/>
+          <line x1="-10" y1="0" x2="10" y2="0" stroke="#64748B" stroke-width="2.5"/>
+          <rect id="mic_led_doc" x="-11" y="12" width="22" height="5.5" rx="2.8" fill="#38BDF8" stroke="none" filter="url(#mic_glow)"/>
+        </g>
+      </g>
+      <!-- Right Tabletop Studio Condenser Mic (Guest) -->
+      <g stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
+        <ellipse cx="1165" cy="662" rx="28" ry="8" fill="#334155" stroke-width="4"/>
+        <line x1="1165" y1="660" x2="1156" y2="616" stroke="#475569" stroke-width="8"/>
+        <g transform="translate(1152, 592) rotate(14)">
+          <rect x="-15" y="-26" width="30" height="52" rx="14" fill="#1E293B" stroke-width="4.5"/>
+          <line x1="-10" y1="-10" x2="10" y2="-10" stroke="#64748B" stroke-width="2.5"/>
+          <line x1="-10" y1="0" x2="10" y2="0" stroke="#64748B" stroke-width="2.5"/>
+          <rect id="mic_led_friend" x="-11" y="12" width="22" height="5.5" rx="2.8" fill="#FBBF24" stroke="none" filter="url(#mic_glow)"/>
+        </g>
+      </g>
+    </svg>
+
     <!-- Foreground Cozy Wood Tea Table + Ceramic Mugs + Animated Steam -->
     <svg id="fg_tea_table" viewBox="0 0 1920 1080">
       <ellipse cx="965" cy="952" rx="330" ry="26" fill="rgba(40,30,18,0.16)"/>
@@ -2042,6 +2099,110 @@ window.applyFrame = function(frame) {{
   frame.friend.t = tNow;
   setCharacterState("doc", frame.doc);
   setCharacterState("friend", frame.friend);
+
+  // ==================== 6 MODULAR CHARACTER FX & CUSTOMIZER ====================
+  const fx = frame.char_fx || {{}};
+
+  // 1. Cosmic Rim Lighting & Depth Shading
+  const showRim = fx.rim_lighting !== false;
+  ["doc_torso_rim", "doc_head_rim", "friend_head_rim"].forEach(id => {{
+    const el = document.getElementById(id);
+    if (el) el.style.display = showRim ? "inline" : "none";
+  }});
+
+  // 2. Secondary Motion (subtle smooth sway on hair tuft, drawstrings, headphones, guest hair)
+  const useSec = fx.secondary_motion !== false;
+  const docSpeaking = frame.speaker === "doc";
+  const swayA = useSec ? Math.sin(tNow * (docSpeaking ? 5.2 : 2.1)) * (docSpeaking ? 3.2 : 1.2) : 0;
+  const swayB = useSec ? Math.cos(tNow * (docSpeaking ? 4.4 : 1.9)) * (docSpeaking ? 2.4 : 0.9) : 0;
+  const cow = document.getElementById("doc_cowlick");
+  if (cow) cow.setAttribute("transform", `rotate(${{swayA.toFixed(2)}} 485 130)`);
+  const ds = document.getElementById("doc_drawstrings");
+  if (ds) ds.setAttribute("transform", `rotate(${{(swayB * 0.85).toFixed(2)}} 493 470)`);
+  const hp = document.getElementById("doc_headphones");
+  if (hp) hp.setAttribute("transform", `translate(0, ${{(Math.sin(tNow * 2.6) * (useSec ? 2.2 : 0)).toFixed(2)}})`);
+  const fhBack = document.getElementById("friend_hair_back");
+  if (fhBack) fhBack.setAttribute("transform", `rotate(${{(-swayB * 0.7).toFixed(2)}} 492 220)`);
+
+  // 3. Interactive Held Props & Laser Pointer
+  const propsLayer = document.getElementById("char_props_layer");
+  if (propsLayer) {{
+    if (!isOverlay && fx.held_props !== false && mode !== "chapter_card") {{
+      propsLayer.style.display = "block";
+      const spkDoc = frame.speaker === "doc";
+      if (isWB) {{
+        // Sleek Laser Pointer shooting glowing beam directly onto the Observatory Board!
+        const hx = spkDoc ? 415 + docDx : 1505 + frDx;
+        const hy = 678;
+        const tx = 860 + Math.sin(tNow * 1.4) * 165;
+        const ty = 345 + Math.cos(tNow * 1.1) * 58;
+        const col = spkDoc ? "#38BDF8" : "#FBBF24";
+        const pulseR = 9 + Math.sin(tNow * 8.0) * 3;
+        propsLayer.innerHTML = `
+          <line x1="${{hx.toFixed(1)}}" y1="${{hy}}" x2="${{tx.toFixed(1)}}" y2="${{ty.toFixed(1)}}" stroke="${{col}}" stroke-width="5" stroke-linecap="round" opacity="0.28"/>
+          <line x1="${{hx.toFixed(1)}}" y1="${{hy}}" x2="${{tx.toFixed(1)}}" y2="${{ty.toFixed(1)}}" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.82"/>
+          <circle cx="${{tx.toFixed(1)}}" cy="${{ty.toFixed(1)}}" r="${{(pulseR + 5).toFixed(1)}}" fill="${{col}}" opacity="0.32"/>
+          <circle cx="${{tx.toFixed(1)}}" cy="${{ty.toFixed(1)}}" r="${{(pulseR * 0.55).toFixed(1)}}" fill="#FFFFFF"/>
+        `;
+      }} else {{
+        // Floating Mini Holographic Ringed Planet hovering cleanly in center-space above desk!
+        const px = 960;
+        const py = 515 + Math.sin(tNow * 3.1) * 9;
+        const ringRot = -18 + Math.sin(tNow * 1.6) * 8;
+        const col = spkDoc ? "#38BDF8" : "#FBBF24";
+        propsLayer.innerHTML = `
+          <g transform="translate(${{px.toFixed(1)}}, ${{py.toFixed(1)}})">
+            <circle cx="0" cy="0" r="38" fill="${{col}}" opacity="0.14"/>
+            <ellipse cx="0" cy="0" rx="46" ry="13" transform="rotate(${{ringRot.toFixed(1)}})" fill="none" stroke="${{col}}" stroke-width="3.5" opacity="0.75"/>
+            <circle cx="0" cy="0" r="20" fill="${{spkDoc ? '#2563EB' : '#D97706'}}" stroke="#FAF7F2" stroke-width="2.5" opacity="0.9"/>
+            <path d="M -42 12 A 46 13 ${{ringRot.toFixed(1)}} 0 0 0 42 -12" fill="none" stroke="#FEF08A" stroke-width="3.5" stroke-linecap="round"/>
+          </g>
+        `;
+      }}
+    }} else {{
+      propsLayer.style.display = "none";
+    }}
+  }}
+
+  // 4. Studio Podcast Microphones (with active-speaker ON-AIR LED ring)
+  const micLayer = document.getElementById("podcast_mics_layer");
+  if (micLayer) {{
+    const showMics = !isOverlay && fx.podcast_mics !== false && !isWB && mode === "two_shot";
+    micLayer.style.display = showMics ? "block" : "none";
+    if (showMics) {{
+      const ledDoc = document.getElementById("mic_led_doc");
+      const ledFr = document.getElementById("mic_led_friend");
+      if (ledDoc) {{
+        ledDoc.setAttribute("fill", frame.speaker === "doc" ? "#38BDF8" : "#334155");
+        ledDoc.setAttribute("opacity", frame.speaker === "doc" ? "1" : "0.45");
+      }}
+      if (ledFr) {{
+        ledFr.setAttribute("fill", frame.speaker === "friend" ? "#FBBF24" : "#334155");
+        ledFr.setAttribute("opacity", frame.speaker === "friend" ? "1" : "0.45");
+      }}
+    }}
+  }}
+
+  // 5. Character Customizer (Outfit colors, Hair colors, Optional Host Glasses)
+  const useCustom = !!fx.custom_colors;
+  const hostGlasses = document.getElementById("doc_custom_glasses");
+  if (hostGlasses) hostGlasses.style.display = (useCustom && !!fx.host_glasses) ? "inline" : "none";
+  const hoodieMain = document.getElementById("doc_hoodie_main");
+  if (hoodieMain) hoodieMain.setAttribute("fill", (useCustom && fx.host_outfit) ? fx.host_outfit : "#344B75");
+  ["doc_hair_back", "doc_hair_front", "doc_cowlick"].forEach(id => {{
+    const el = document.getElementById(id);
+    if (el) el.setAttribute("fill", (useCustom && fx.host_hair) ? fx.host_hair : "#2B2A33");
+  }});
+  if (useCustom && fx.guest_outfit) {{
+    const gTorso = document.querySelector(`#friend_torso .guest-layer[data-guest="${{gid}}"] path`);
+    if (gTorso) gTorso.setAttribute("fill", fx.guest_outfit);
+  }}
+  if (useCustom && fx.guest_hair) {{
+    document.querySelectorAll(`#friend_hair_back .guest-layer[data-guest="${{gid}}"] path, #friend_hair_back .guest-layer[data-guest="${{gid}}"] circle, #friend_head_base .guest-layer[data-guest="${{gid}}"] path`).forEach(el => {{
+      const curFill = el.getAttribute("fill") || "";
+      if (curFill && curFill !== "none" && !curFill.includes("rgba")) el.setAttribute("fill", fx.guest_hair);
+    }});
+  }}
 
   const sx = frame.cam_shake_x || 0;
   const sy = frame.cam_shake_y || 0;

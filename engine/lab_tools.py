@@ -121,6 +121,7 @@ def render_single_preview_frame(
     show_captions: bool = True,
     show_chapter_bar: bool = True,
     ordered_chapters: list[str] | None = None,
+    char_fx: dict | None = None,
 ) -> Path:
     """Render a single crisp 16:9 PNG preview of the selected clip for the in-app Observatory Monitor."""
     out_png.parent.mkdir(parents=True, exist_ok=True)
@@ -188,6 +189,7 @@ def render_single_preview_frame(
         "cam_shake_y": 0.0,
         "doc_dx": 0.0,
         "friend_dx": 0.0,
+        "char_fx": char_fx if isinstance(char_fx, dict) else {},
         "title_badge": "CHAPTER",
         "title_text": (clip_cfg.get("chapter") or clean_text).upper()[:40],
         "title_subtitle": wb_text.replace("\n", " • ")[:60],
