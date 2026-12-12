@@ -18,7 +18,7 @@ from engine.proc_utils import install_silent_subprocess_patch, silent_popen_kwar
 from engine.sketch_animator import render_whiteboard_sketch
 from engine.svg_puppet import HOST_PROFILE, build_stage_html, get_guest_info, normalize_guest_id
 from engine.voice import synthesize_voice
-from tools.gen_sfx import generate_ambient_space_music, generate_default_sfx
+from tools.gen_sfx import generate_default_sfx, get_builtin_music_path
 
 install_silent_subprocess_patch()
 
@@ -447,7 +447,8 @@ def merge_project_clips(
     include_overlays: bool = False,
     bg_music_enabled: bool = True,
     bg_music_path: str = "",
-    bg_music_volume: float = 0.16,
+    bg_music_preset: str = "interstellar_organ",
+    bg_music_volume: float = 0.18,
     smooth_transitions: bool = True,
 ) -> Path:
     """
@@ -520,16 +521,16 @@ def merge_project_clips(
             **silent_popen_kwargs(),
         )
 
-    # Step B: Mix continuous auto-ducked Ambient Space Music Bed if enabled
+    # Step B: Mix continuous auto-ducked Space Documentary Music Bed if enabled
     music_file: Path | None = None
     if bg_music_enabled:
         if bg_music_path and Path(bg_music_path).exists():
             music_file = Path(bg_music_path)
         else:
-            music_file = generate_ambient_space_music(base_dir / "assets" / "music")
+            music_file = get_builtin_music_path(base_dir / "assets" / "music", preset=bg_music_preset)
 
     if music_file and music_file.exists():
-        vol = max(0.03, min(0.50, float(bg_music_volume)))
+        vol = max(0.02, min(0.80, float(bg_music_volume)))
         # Sidechain-compress music whenever voice speaks so narration stays crystal clear
         fc_music = (
             f"[1:a]volume={vol:.3f}[bgm_raw];"
@@ -796,6 +797,8 @@ def render_project_clips(
     episode_subtitle: str = "University Astrophysics Documentary",
     bg_music_enabled: bool = True,
     bg_music_path: str = "",
+    bg_music_preset: str = "interstellar_organ",
+    bg_music_volume: float = 0.18,
     smooth_transitions: bool = True,
     lively_mode: bool = True,
     progress_cb: Callable[[float, str], None] | None = None,
@@ -1303,6 +1306,8 @@ def render_project_clips(
                 include_overlays=False,
                 bg_music_enabled=bg_music_enabled,
                 bg_music_path=bg_music_path,
+                bg_music_preset=bg_music_preset,
+                bg_music_volume=bg_music_volume,
                 smooth_transitions=smooth_transitions,
             )
             if export_mode == "full_only":

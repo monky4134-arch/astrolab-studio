@@ -40,6 +40,7 @@ from engine.voice import (
     parse_kokoro_voice_id,
     preview_kokoro_voice,
 )
+from tools.gen_sfx import get_builtin_music_path
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -68,7 +69,9 @@ UI_STRINGS = {
         "lively_mode": "طاقة عالية",
         "nameplates": "شريط الاسم",
         "ep_title": "عنوان الحلقة:",
-        "music_bed": "موسيقى الخلفية:",
+        "music_style": "نوع الموسيقى:",
+        "music_vol": "مستوى الموسيقى:",
+        "music_bed": "ملف مخصص:",
         "browse": "استعراض",
         "p2_hdr": "2. مشاهد الحلقة (Storyboard)",
         "add_clip": "+ إضافة مشهد",
@@ -114,6 +117,11 @@ UI_STRINGS = {
         "export_modes": ["كليبات منفصلة فقط", "فيديو كامل مدمج فقط", "الاثنين معًا (كليبات + فيديو كامل)"],
         "speakers": ["المحاور (Astro)", "الضيف"],
         "ep_default_guest": "(الضيف الافتراضي للحلقة)",
+        "music_presets": [
+            "أورجن فضائي (نمط Interstellar)",
+            "موسيقى فضاء هادئة (Ambient)",
+            "ملف مخصص (من الجهاز)",
+        ],
     },
     "en": {
         "title": "AstroLab Studio v9 — University Astrophysics Documentary Pipeline",
@@ -139,7 +147,9 @@ UI_STRINGS = {
         "lively_mode": "Lively Mode",
         "nameplates": "Nameplates",
         "ep_title": "Episode Title:",
-        "music_bed": "Music Bed:",
+        "music_style": "Music Style:",
+        "music_vol": "Music Volume:",
+        "music_bed": "Custom Music:",
         "browse": "Browse",
         "p2_hdr": "2. Storyboard Clips",
         "add_clip": "+ Add Clip",
@@ -185,6 +195,11 @@ UI_STRINGS = {
         "export_modes": ["Separate Clips Only", "Full Merged Video Only", "Both (Clips + Full Video)"],
         "speakers": ["host (Astro)", "guest"],
         "ep_default_guest": "(Episode Default)",
+        "music_presets": [
+            "Interstellar-Style Organ",
+            "Ambient Space Pad",
+            "Custom File (Browse)",
+        ],
     },
 }
 
@@ -209,6 +224,14 @@ EXPORT_MAP = {
     "Both (Clips + Full Video)": "both",
 }
 VOICE_ENGINES_AR = UI_STRINGS["ar"]["voice_engines"]
+MUSIC_PRESET_MAP = {
+    "أورجن فضائي (نمط Interstellar)": "interstellar_organ",
+    "Interstellar-Style Organ": "interstellar_organ",
+    "موسيقى فضاء هادئة (Ambient)": "space_ambient",
+    "Ambient Space Pad": "space_ambient",
+    "ملف مخصص (من الجهاز)": "custom",
+    "Custom File (Browse)": "custom",
+}
 
 
 class AstroLabStudioApp(ctk.CTk):
@@ -225,6 +248,7 @@ class AstroLabStudioApp(ctk.CTk):
         self.selected_idx: int | None = None
         self._clip_buttons: list[ctk.CTkButton] = []
         self._director_running = False
+        self._music_playing = False
         self._ui_queue: queue.Queue = queue.Queue()
         self.ui_lang = "ar"
         self._i18n_widgets: list[tuple[object, str]] = []
@@ -259,6 +283,7 @@ class AstroLabStudioApp(ctk.CTk):
         _swap_menu(self.academic_level_menu, old_s["acad_levels"], s["acad_levels"])
         _swap_menu(self.export_menu, old_s["export_modes"], s["export_modes"])
         _swap_menu(self.speaker_menu, old_s["speakers"], s["speakers"])
+        _swap_menu(self.music_preset_menu, old_s["music_presets"], s["music_presets"])
 
         old_cg = [old_s["ep_default_guest"]] + GUEST_LABELS
         new_cg = [s["ep_default_guest"]] + GUEST_LABELS
@@ -434,11 +459,35 @@ class AstroLabStudioApp(ctk.CTk):
         self.ep_title_entry.insert(0, "Event Horizons & Relativity")
         self.ep_title_entry.grid(row=0, column=1, sticky="ew")
 
+        music_preset_row = ctk.CTkFrame(p1, fg_color="transparent")
+        music_preset_row.grid(row=16, column=0, padx=12, pady=2, sticky="ew")
+        music_preset_row.grid_columnconfigure(1, weight=1)
+        self._reg(ctk.CTkLabel(music_preset_row, text=s["music_style"], width=92, anchor="w"), "music_style").grid(row=0, column=0, padx=(0, 6))
+        self.music_preset_menu = ctk.CTkOptionMenu(music_preset_row, values=s["music_presets"])
+        self.music_preset_menu.set(s["music_presets"][0])
+        self.music_preset_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
+        self.btn_test_music = ctk.CTkButton(
+            music_preset_row, text="▶", width=36, fg_color="#6C5CE7", hover_color="#5346B8", command=self._toggle_music_preview
+        )
+        self.btn_test_music.grid(row=0, column=2)
+
+        music_vol_row = ctk.CTkFrame(p1, fg_color="transparent")
+        music_vol_row.grid(row=17, column=0, padx=12, pady=2, sticky="ew")
+        music_vol_row.grid_columnconfigure(1, weight=1)
+        self._reg(ctk.CTkLabel(music_vol_row, text=s["music_vol"], width=92, anchor="w"), "music_vol").grid(row=0, column=0, padx=(0, 6))
+        self.bg_music_vol_var = ctk.DoubleVar(value=0.18)
+        self.music_vol_slider = ctk.CTkSlider(
+            music_vol_row, from_=0.05, to=0.60, number_of_steps=55, variable=self.bg_music_vol_var, command=self._on_music_vol_changed
+        )
+        self.music_vol_slider.grid(row=0, column=1, sticky="ew", padx=(0, 6))
+        self.music_vol_lbl = ctk.CTkLabel(music_vol_row, text="18%", width=38, anchor="e")
+        self.music_vol_lbl.grid(row=0, column=2)
+
         music_row = ctk.CTkFrame(p1, fg_color="transparent")
-        music_row.grid(row=16, column=0, padx=12, pady=(2, 12), sticky="ew")
+        music_row.grid(row=18, column=0, padx=12, pady=(2, 12), sticky="ew")
         music_row.grid_columnconfigure(1, weight=1)
         self._reg(ctk.CTkLabel(music_row, text=s["music_bed"], width=92, anchor="w"), "music_bed").grid(row=0, column=0, padx=(0, 6))
-        self.bg_music_entry = ctk.CTkEntry(music_row, placeholder_text="Built-in Space Ambient (.mp3/.wav)")
+        self.bg_music_entry = ctk.CTkEntry(music_row, placeholder_text="Optional custom .mp3/.wav (e.g. Interstellar)")
         self.bg_music_entry.grid(row=0, column=1, sticky="ew", padx=(0, 6))
         self._reg(ctk.CTkButton(music_row, text=s["browse"], width=68, command=self._browse_music), "browse").grid(row=0, column=2)
 
@@ -924,11 +973,61 @@ class AstroLabStudioApp(ctk.CTk):
             self.custom_audio_entry.delete(0, "end")
             self.custom_audio_entry.insert(0, path)
 
+    def _on_music_vol_changed(self, val: float) -> None:
+        self.music_vol_lbl.configure(text=f"{int(round(float(val) * 100))}%")
+
+    def _get_music_settings(self) -> tuple[bool, str, str, float]:
+        enabled = bool(self.bg_music_var.get())
+        preset = MUSIC_PRESET_MAP.get(self.music_preset_menu.get(), "interstellar_organ")
+        raw_path = (self.bg_music_entry.get() or "").strip()
+        custom_path = raw_path if (preset == "custom" and raw_path) else ""
+        vol = round(float(self.bg_music_vol_var.get()), 3)
+        return enabled, custom_path, (preset if preset != "custom" else "interstellar_organ"), vol
+
+    def _toggle_music_preview(self) -> None:
+        if self._music_playing:
+            try:
+                winsound.PlaySound(None, winsound.SND_PURGE)
+            except Exception:
+                pass
+            self._music_playing = False
+            self.btn_test_music.configure(text="▶")
+            self._log("[Music Preview] Stopped.")
+            return
+
+        _, custom_path, preset, _ = self._get_music_settings()
+        self.btn_test_music.configure(state="disabled", text="...")
+
+        def worker() -> None:
+            try:
+                if custom_path and Path(custom_path).exists():
+                    target = Path(custom_path)
+                else:
+                    target = get_builtin_music_path(BASE_DIR / "assets" / "music", preset=preset)
+                if target.suffix.lower() == ".wav":
+                    winsound.PlaySound(None, winsound.SND_PURGE)
+                    winsound.PlaySound(str(target), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)
+                    self._music_playing = True
+                    self._ui_queue.put(("call", lambda: self.btn_test_music.configure(state="normal", text="⏹")))
+                    self._log(f"[Music Preview] Playing {target.name} (click ⏹ to stop)")
+                else:
+                    os.startfile(str(target))
+                    self._ui_queue.put(("call", lambda: self.btn_test_music.configure(state="normal", text="▶")))
+                    self._log(f"[Music Preview] Opened external player for {target.name}")
+            except Exception as exc:
+                self._music_playing = False
+                self._ui_queue.put(("call", lambda: self.btn_test_music.configure(state="normal", text="▶")))
+                self._log(f"[Music Preview Error] {exc}")
+
+        threading.Thread(target=worker, daemon=True).start()
+
     def _browse_music(self) -> None:
         path = filedialog.askopenfilename(filetypes=[("Music Files", "*.mp3;*.wav;*.ogg;*.m4a")])
         if path:
             self.bg_music_entry.delete(0, "end")
             self.bg_music_entry.insert(0, path)
+            self.music_preset_menu.set(UI_STRINGS[self.ui_lang]["music_presets"][2])
+            self._log(f"[Music] Selected custom file: {Path(path).name}")
 
     def _open_clips_folder(self) -> None:
         project = self.project_entry.get().strip() or "astro_demo"
@@ -938,8 +1037,7 @@ class AstroLabStudioApp(ctk.CTk):
 
     def _merge_now(self) -> None:
         project = self.project_entry.get().strip() or "astro_demo"
-        bg_music_enabled = bool(self.bg_music_var.get())
-        bg_music_path = (self.bg_music_entry.get() or "").strip()
+        bg_music_enabled, bg_music_path, bg_music_preset, bg_music_volume = self._get_music_settings()
         smooth_transitions = bool(self.smooth_trans_var.get())
         try:
             full_path = merge_project_clips(
@@ -948,11 +1046,14 @@ class AstroLabStudioApp(ctk.CTk):
                 include_overlays=False,
                 bg_music_enabled=bg_music_enabled,
                 bg_music_path=bg_music_path,
+                bg_music_preset=bg_music_preset,
+                bg_music_volume=bg_music_volume,
                 smooth_transitions=smooth_transitions,
             )
             self._log(
                 f"Merged full video: {full_path} "
-                f"(music={'ON' if bg_music_enabled else 'OFF'}, crossfade={'ON' if smooth_transitions else 'OFF'})"
+                f"(music={'ON' if bg_music_enabled else 'OFF'} [{bg_music_preset} @ {int(bg_music_volume*100)}%], "
+                f"crossfade={'ON' if smooth_transitions else 'OFF'})"
             )
             os.startfile(str(full_path.parent))
         except Exception as exc:
@@ -1046,8 +1147,7 @@ class AstroLabStudioApp(ctk.CTk):
         include_title_card = bool(self.title_card_var.get()) and not selected_only
         include_summary_card = bool(self.summary_card_var.get()) and not selected_only
         ep_title = (self.ep_title_entry.get() or "").strip() or project.replace("_", " ")
-        bg_music_enabled = bool(self.bg_music_var.get())
-        bg_music_path = (self.bg_music_entry.get() or "").strip()
+        bg_music_enabled, bg_music_path, bg_music_preset, bg_music_volume = self._get_music_settings()
         smooth_transitions = bool(self.smooth_trans_var.get())
         lively_mode = bool(self.lively_mode_var.get())
         instructions = (self.inst_entry.get() or "").strip()
@@ -1087,6 +1187,8 @@ class AstroLabStudioApp(ctk.CTk):
                     episode_title=ep_title,
                     bg_music_enabled=bg_music_enabled,
                     bg_music_path=bg_music_path,
+                    bg_music_preset=bg_music_preset,
+                    bg_music_volume=bg_music_volume,
                     smooth_transitions=smooth_transitions,
                     lively_mode=lively_mode,
                     progress_cb=lambda pct, msg: self._ui_queue.put(

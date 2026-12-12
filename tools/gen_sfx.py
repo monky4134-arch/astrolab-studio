@@ -238,7 +238,126 @@ def generate_ambient_space_music(music_dir: Path) -> Path:
     return out_wav
 
 
+def generate_interstellar_organ_music(music_dir: Path) -> Path:
+    """
+    Generate a 100% original, copyright-free 32-second seamless cinematic space soundtrack
+    inspired by Interstellar (deep cathedral pipe organ swells + hypnotic felt-piano
+    arpeggio pulse in A minor: Fmaj7 -> G6 -> Am9 -> Em7) in
+    assets/music/interstellar_organ_bed.wav.
+    """
+    music_dir.mkdir(parents=True, exist_ok=True)
+    out_wav = music_dir / "interstellar_organ_bed.wav"
+    if out_wav.exists() and out_wav.stat().st_size > 200_000:
+        return out_wav
+
+    dur = 32.0
+    n = int(SAMPLE_RATE * dur)
+    t = np.linspace(0, dur, n, endpoint=False)
+    mix = np.zeros(n, dtype=np.float64)
+
+    # 4 emotional A-minor cosmic bars, 8 seconds each (Fmaj7 -> G6 -> Am9 -> Em7)
+    organ_chords = [
+        [87.31, 130.81, 174.61, 220.00, 329.63],   # Fmaj7 (F2 C3 F3 A3 E4)
+        [98.00, 146.83, 196.00, 246.94, 329.63],   # G6    (G2 D3 G3 B3 E4)
+        [110.00, 164.81, 220.00, 261.63, 329.63],  # Am9   (A2 E3 A3 C4 E4)
+        [82.41, 123.47, 164.81, 196.00, 293.66],   # Em7   (E2 B2 E3 G3 D4)
+    ]
+    sub_roots = [43.65, 49.00, 55.00, 41.20]  # F1, G1, A1, E1
+    bar_dur = 8.0
+
+    # Layer 1: Cathedral Pipe Organ with rich harmonic stops + slow emotional swell
+    organ_bus = np.zeros(n, dtype=np.float64)
+    for b_idx, freqs in enumerate(organ_chords):
+        start = b_idx * bar_dur
+        end = start + bar_dur
+        mask = (t >= start) & (t < end)
+        lt = t[mask] - start
+
+        # Smooth crossfade + emotional build (bar 3 swells slightly louder)
+        fade_in = np.minimum(1.0, lt / 1.4)
+        fade_out = np.minimum(1.0, (bar_dur - lt) / 1.4)
+        bar_gain = 1.15 if b_idx == 2 else (1.05 if b_idx == 1 else 0.92)
+        swell = 0.72 + 0.28 * np.sin(np.pi * lt / bar_dur) ** 1.2
+        env = fade_in * fade_out * swell * bar_gain
+
+        chord_sig = np.zeros_like(lt)
+        for f_i, f in enumerate(freqs):
+            w = 1.15 if f_i == 0 else 0.85
+            # Pipe organ stops: 8' principal + detuned chorus + 4' octave + soft 2-2/3' twelfth
+            chord_sig += w * (
+                0.52 * np.sin(2 * np.pi * f * lt)
+                + 0.24 * np.sin(2 * np.pi * (f * 1.0024) * lt + 0.4)
+                + 0.16 * np.sin(2 * np.pi * (f * 2.0) * lt + 0.2)
+                + 0.06 * np.sin(2 * np.pi * (f * 3.0) * lt)
+                + 0.03 * np.sin(2 * np.pi * (f * 4.0) * lt)
+            )
+        chord_sig /= len(freqs)
+        # Warm deep 16' pedal sub-bass
+        sub = 0.32 * np.sin(2 * np.pi * sub_roots[b_idx] * lt)
+        organ_bus[mask] += 0.42 * env * (chord_sig + sub)
+
+    # Layer 2: Hypnotic felt-piano / celeste arpeggio pulse (3 notes/sec = 96 steps across 32s)
+    piano_bus = np.zeros(n, dtype=np.float64)
+    arp_patterns = [
+        # Bar 1 (Fmaj7): A4 E5 A4 E5 C5 E5 A4 E5 (repeat x3 = 24 notes)
+        [440.00, 659.25, 440.00, 659.25, 523.25, 659.25, 440.00, 659.25] * 3,
+        # Bar 2 (G6): B4 E5 B4 E5 D5 E5 B4 E5
+        [493.88, 659.25, 493.88, 659.25, 587.33, 659.25, 493.88, 659.25] * 3,
+        # Bar 3 (Am9): C5 E5 C5 E5 A5 E5 C5 E5
+        [523.25, 659.25, 523.25, 659.25, 880.00, 659.25, 523.25, 659.25] * 3,
+        # Bar 4 (Em7): B4 D5 B4 E5 G5 E5 D5 B4
+        [493.88, 587.33, 493.88, 659.25, 783.99, 659.25, 587.33, 493.88] * 3,
+    ]
+    step_dur = bar_dur / 24.0  # 0.33333s exact
+    note_len = 1.15
+    note_samples = int(SAMPLE_RATE * note_len)
+    nt = np.linspace(0, note_len, note_samples, endpoint=False)
+    piano_env = np.minimum(1.0, nt / 0.012) * np.exp(-nt * 3.4)
+
+    for b_idx, notes in enumerate(arp_patterns):
+        for s_idx, f in enumerate(notes):
+            start_s = int((b_idx * bar_dur + s_idx * step_dur) * SAMPLE_RATE)
+            accent = 1.0 if (s_idx % 4 == 0) else 0.72
+            tone = accent * 0.17 * piano_env * (
+                0.76 * np.sin(2 * np.pi * f * nt)
+                + 0.18 * np.sin(2 * np.pi * (f * 2.0) * nt) * np.exp(-nt * 2.5)
+                + 0.06 * np.sin(2 * np.pi * (f * 3.0) * nt) * np.exp(-nt * 5.0)
+            )
+            # Wrap cyclically so the tail seamlessly loops from 32s back to 0s
+            end_s = start_s + note_samples
+            if end_s <= n:
+                piano_bus[start_s:end_s] += tone
+            else:
+                first_part = n - start_s
+                piano_bus[start_s:n] += tone[:first_part]
+                piano_bus[: note_samples - first_part] += tone[first_part:]
+
+    # Layer 3: Subtle cathedral multi-tap reverb (cyclic roll keeps loop 100% seamless!)
+    raw = organ_bus + piano_bus
+    reverb = np.zeros(n, dtype=np.float64)
+    for delay_sec, gain in [(0.17, 0.24), (0.31, 0.17), (0.49, 0.11), (0.73, 0.07)]:
+        shift = int(SAMPLE_RATE * delay_sec)
+        reverb += gain * np.roll(raw, shift)
+
+    mix = 0.78 * raw + 0.38 * reverb
+
+    # Gentle soft-clip warmth + normalize to smooth documentary level
+    mix = np.tanh(mix * 1.15)
+    peak = np.max(np.abs(mix)) + 1e-6
+    mix = mix / peak * 0.36
+    _write_wav(out_wav, mix)
+    print(f"[Music] Generated Interstellar-inspired organ bed: {out_wav}")
+    return out_wav
+
+
+def get_builtin_music_path(music_dir: Path, preset: str = "interstellar_organ") -> Path:
+    if preset == "space_ambient":
+        return generate_ambient_space_music(music_dir)
+    return generate_interstellar_organ_music(music_dir)
+
+
 if __name__ == "__main__":
     base = Path(__file__).resolve().parent.parent
     generate_default_sfx(base / "assets" / "sfx")
     generate_ambient_space_music(base / "assets" / "music")
+    generate_interstellar_organ_music(base / "assets" / "music")
