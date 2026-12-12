@@ -521,6 +521,23 @@
           <div class="page-sub" data-i18n="p1_sub">الصق حوار الحلقة بالإنجليزي واضغط تشغيل المخرج الذكي لتقسيم المشاهد تلقائياً.</div>
         </div>
 
+        <!-- AI Script Generator Card -->
+        <div class="card" style="border-color: var(--accent-glow);">
+          <div class="card-title" style="margin-bottom:10px;">
+            <span data-i18n="gen_script_hdr">AI Script Generator (From Topic)</span>
+          </div>
+          <div class="row">
+            <input type="text" id="topicInput" placeholder="Enter any space/physics topic (English or Arabic)... e.g. Hawking Radiation or الثقوب السوداء" style="flex:1;" />
+            <select id="scriptDuration" style="width:145px;">
+              <option value="1">1 min (Shorts)</option>
+              <option value="3" selected>3 min (Standard)</option>
+              <option value="5">5 min (Documentary)</option>
+              <option value="8">8 min (Deep Dive)</option>
+            </select>
+            <button class="btn btn-primary" id="btnGenScript" data-i18n="gen_script_btn">Generate Script</button>
+          </div>
+        </div>
+
         <div class="card">
           <div class="grid-2">
             <div class="field" style="margin-bottom:0">
@@ -939,7 +956,8 @@
       ar: {
         save:"حفظ", brand_sub:"مختبر وثائقيات الفيزياء الفلكية",
         nav_script:"السكريبت والإخراج", nav_board:"المشاهد والتعديل", nav_audio:"الصوت والموسيقى", nav_render:"التصدير والرندر",
-        p1_title:"السكريبت والمخرج الذكي", p1_sub:"الصق حوار الحلقة بالإنجليزي واضغط تشغيل المخرج الذكي لتقسيم المشاهد تلقائياً.",
+        p1_title:"السكريبت والمخرج الذكي", p1_sub:"اكتب موضوع الحلقة ليولّد السكريبت تلقائياً، أو الصق سكريبتك وشغّل المخرج الذكي.",
+        gen_script_hdr:"توليد السكريبت بالذكاء الاصطناعي (اكتب الموضوع بس)", gen_script_btn:"توليد السكريبت",
         project_name:"اسم المشروع", episode_title:"عنوان الحلقة", script_lbl:"نص السكريبت (إنجليزي)", inst_lbl:"توجيهات إضافية للمخرج (اختياري)",
         run_dir:"تشغيل المخرج الذكي", offline_fast:"تقسيم أوفلاين سريع",
         scenes_lbl:"مشاهد الحلقة", add_scene:"+ مشهد", tab_basic:"الأساسي", tab_science:"السبورة والعلم", tab_adv:"متقدم",
@@ -967,7 +985,8 @@
       en: {
         save:"Save", brand_sub:"Astrophysics Documentary Lab",
         nav_script:"Script & AI", nav_board:"Storyboard", nav_audio:"Audio & Music", nav_render:"Render & Export",
-        p1_title:"Script & AI Director", p1_sub:"Paste your English dialogue script and run the AI Director to build scenes automatically.",
+        p1_title:"Script & AI Director", p1_sub:"Enter a topic to generate a full documentary script, or paste your own and run the AI Director.",
+        gen_script_hdr:"AI Script Generator (From Topic)", gen_script_btn:"Generate Script",
         project_name:"Project Name", episode_title:"Episode Title", script_lbl:"Dialogue Script (English)", inst_lbl:"Director Instructions (Optional)",
         run_dir:"Run AI Director", offline_fast:"Fast Offline Split",
         scenes_lbl:"Storyboard Scenes", add_scene:"+ Scene", tab_basic:"Basic", tab_science:"Board & Science", tab_adv:"Advanced",
@@ -1510,6 +1529,37 @@
         if (r.ok) { $("clipMedia").value = r.path; applyCurrentClipEdits(false); showToast("Sketch generated!"); }
         else showToast(r.error || "Sketch failed");
       };
+
+      async function runGenerateScript() {
+        const topic = $("topicInput").value.trim();
+        if (!topic) return showToast(lang === "ar" ? "اكتب موضوع الحلقة أولاً" : "Enter a topic first");
+        const btn = $("btnGenScript");
+        btn.disabled = true; btn.textContent = lang === "ar" ? "جاري الكتابة..." : "Writing...";
+        const r = await api("/api/generate_script", {
+          method: "POST",
+          body: JSON.stringify({
+            topic,
+            duration_min: Number($("scriptDuration").value || 3),
+            academic_level: $("academicLevel").value,
+            episode_guest: $("episodeGuest").value,
+            gemini_model: $("geminiModel").value,
+          }),
+        });
+        btn.disabled = false; btn.textContent = I18N[lang].gen_script_btn;
+        if (r.ok) {
+          $("scriptText").value = r.script || "";
+          if (r.title) $("episodeTitle").value = r.title;
+          if (r.slug && ($("projectName").value.trim() === "astro_demo" || !$("projectName").value.trim())) {
+            $("projectName").value = r.slug;
+          }
+          await saveSession(false);
+          showToast(lang === "ar" ? `تم توليد سكريبت كامل (${r.word_count} كلمة)!` : `Generated ${r.word_count}-word script!`);
+        } else {
+          alert(r.error || "Script generation failed");
+        }
+      }
+      $("btnGenScript").onclick = runGenerateScript;
+      $("topicInput").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runGenerateScript(); } };
 
       $("btnRunDirector").onclick = async () => {
         const st = collectStateFromUI();

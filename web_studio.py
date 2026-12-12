@@ -44,6 +44,7 @@ from engine.svg_puppet import (
     GUEST_LABELS,
     HOST_PROFILE,
     PROP_ICONS,
+    get_guest_info,
     normalize_guest_id,
 )
 from engine.voice import (
@@ -433,6 +434,89 @@ class StudioHandler(BaseHTTPRequestHandler):
                     return self._send_json({"ok": True, "path": str(gen_path)})
                 return self._send_json({"ok": False, "error": "Could not generate AI sketch."}, status=500)
             except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
+
+        if path == "/api/generate_script":
+            topic = (body.get("topic") or "").strip()
+            if not topic:
+                return self._send_json({"ok": False, "error": "Please enter a topic first."}, status=400)
+            dur_min = float(body.get("duration_min") or 3)
+            acad = body.get("academic_level") or "university"
+            guest_info = get_guest_info(body.get("episode_guest") or "dr_nova")
+            guest_name = guest_info["name"]
+            target_words = max(120, int(dur_min * 150))
+            turns = max(6, int(dur_min * 4.5))
+            style_note = (
+                "University-level astrophysics documentary style: include real physics equations (mention them naturally), "
+                "real quantitative numbers/comparisons, and cite real scientists/telescopes (Einstein, Hawking, JWST, EHT, LIGO, etc.), "
+                "while keeping the banter warm, energetic, curious, and fun to watch."
+                if acad == "university"
+                else "Fun, engaging, accessible science edutainment style with vivid analogies, humor, and awe-inspiring facts."
+            )
+            prompt = (
+                f"Write a complete English documentary dialogue script about: {topic}\n"
+                f"(Even if the topic above is written in Arabic or another language, write the entire script in natural, vivid English.)\n\n"
+                f"CAST:\n"
+                f"- Astro: Young, energetic, space-obsessed documentary host who asks sharp curious questions and reacts with wonder and humor.\n"
+                f"- {guest_name} ({guest_info['role']}): Expert guest who explains the astrophysics clearly and memorably.\n\n"
+                f"REQUIREMENTS:\n"
+                f"- Target length: ~{target_words} words (~{dur_min:g} minutes spoken), roughly {turns} dialogue lines.\n"
+                f"- Style: {style_note}\n"
+                f"- Format EVERY line strictly as either:\n"
+                f"  Astro: <spoken dialogue>\n"
+                f"  {guest_name}: <spoken dialogue>\n"
+                f"- Include a strong hook in line 1, clear chapter-like progression, and a memorable closing takeaway.\n"
+                f"- Do NOT include markdown bold/asterisks, stage directions in brackets, or scene headings—ONLY clean 'Speaker: dialogue' lines.\n"
+                f"- On the VERY FIRST line, output: TITLE: <Short Catchy English Episode Title>\n"
+                f"- Then a blank line, then the dialogue lines."
+            )
+            try:
+                pool = get_key_pool(BASE_DIR)
+                if pool.count == 0:
+                    raise RuntimeError("No Gemini API keys configured in .env")
+                model_choice = (body.get("gemini_model") or "").strip()
+                if not model_choice or "Auto" in model_choice:
+                    avail = get_available_gemini_models(BASE_DIR)
+                    model_id = avail[0] if avail else "gemini-2.5-flash"
+                else:
+                    model_id = model_choice
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
+                payload = {
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.75},
+                }
+
+                def _call_gen(api_key: str) -> str:
+                    resp = requests.post(url, params={"key": api_key}, json=payload, timeout=90)
+                    if not resp.ok:
+                        raise RuntimeError(f"Gemini error ({resp.status_code}): {resp.text[:250]}")
+                    cands = resp.json().get("candidates") or []
+                    if not cands:
+                        raise RuntimeError("Gemini returned empty response.")
+                    parts = (cands[0].get("content") or {}).get("parts") or []
+                    return "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+
+                raw_text = pool.execute_with_failover(_call_gen)
+                lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+                ep_title = topic
+                script_lines = []
+                for ln in lines:
+                    if ln.upper().startswith("TITLE:"):
+                        ep_title = ln.split(":", 1)[1].strip().strip('"').strip("*")
+                    else:
+                        script_lines.append(ln.replace("**", ""))
+                script_out = "\n".join(script_lines)
+                slug = re.sub(r"[^a-z0-9]+", "_", ep_title.lower()).strip("_")[:28] or "astro_episode"
+                _append_log(f"[Script AI] Generated ~{len(script_out.split())} words for '{ep_title}'")
+                return self._send_json({
+                    "ok": True,
+                    "script": script_out,
+                    "title": ep_title,
+                    "slug": slug,
+                    "word_count": len(script_out.split()),
+                })
+            except Exception as exc:
+                _append_log(f"[Script AI Error] {exc}")
                 return self._send_json({"ok": False, "error": str(exc)}, status=500)
 
         if path == "/api/director":
