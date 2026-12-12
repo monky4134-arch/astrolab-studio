@@ -1,9 +1,10 @@
 """
-AstroLab Studio v7 — Native Dark-Themed Windows Desktop GUI (customtkinter).
-- 5 Rich Astrophysics & Doodle Backgrounds (observatory_lounge, astro_whiteboard, star_map_board, physics_chalkboard, deep_space_stage)
-- Flexible Export Mode (Separate Clips Only, Full Merged Video Only, Both) + 1-Click Merge Button
-- Board Media (Image / Video) + Board Reveal Delay + zoom_to_board Camera
-- Dynamic Gemini Model Selector + Per-Character Kokoro Voice Picker & Audition + Live Log
+AstroLab Studio v12 — Modern Tabbed Dark-Cosmic Desktop Studio (customtkinter).
+Clean 4-step studio workflow with zero clutter:
+  1. Script & AI Director
+  2. Storyboard & Tabbed Clip Inspector (Basic / Board & Science / Advanced)
+  3. Cast, Voices (Kokoro / VoiceStudio / Edge / Gemini) & Music (Interstellar Organ + Volume)
+  4. Render & Export Dashboard (Resume Render, Auto-Save Session, Live Terminal Log)
 """
 import json
 import os
@@ -45,39 +46,50 @@ from tools.gen_sfx import get_builtin_music_path
 
 BASE_DIR = Path(__file__).resolve().parent
 
+# --- Modern Cosmic Studio Color Palette ---
+BG_APP = "#0B0F19"
+BG_SIDEBAR = "#101625"
+BG_CARD = "#151D2E"
+BG_CARD_ALT = "#1A2438"
+BG_INPUT = "#0E1422"
+BORDER_SUBTLE = "#24324A"
+ACCENT_BLUE = "#3B82F6"
+ACCENT_BLUE_HOVER = "#2563EB"
+ACCENT_INDIGO = "#6366F1"
+ACCENT_INDIGO_HOVER = "#4F46E5"
+ACCENT_GREEN = "#10B981"
+ACCENT_GREEN_HOVER = "#059669"
+ACCENT_AMBER = "#D97706"
+ACCENT_AMBER_HOVER = "#B45309"
+TEXT_MUTED = "#94A3B8"
+
 UI_STRINGS = {
     "ar": {
-        "title": "AstroLab Studio v9 — استوديو وثائقيات الفيزياء الفلكية",
+        "title": "AstroLab Studio — استوديو وثائقيات الفيزياء الفلكية",
+        "brand_sub": "وثائقيات الفيزياء الفلكية",
         "lang_btn": "🌐 English",
-        "p1_hdr": "1. السكريبت والمخرج الذكي",
-        "project": "اسم المشروع:",
-        "script_lbl": "السكريبت / الحوار (باللغة الإنجليزية للفيديو):",
-        "inst_lbl": "توجيهات المخرج (اختياري):",
-        "run_dir": "تشغيل المخرج الذكي",
-        "offline_fast": "تقسيم سريع أوفلاين",
-        "voice_eng": "محرك الصوت:",
-        "ep_guest": "ضيف الحلقة:",
-        "lock_guest": "ضيف واحد فقط",
-        "acad_style": "الأسلوب الأكاديمي:",
-        "host_voice": "صوت المحاور:",
-        "guest_voice": "صوت الضيف:",
-        "captions": "ترجمة",
-        "chapter_bar": "شريط الفصول",
-        "title_card": "مقدمة",
-        "recap_card": "ملخص",
-        "space_music": "موسيقى فضائية",
-        "crossfades": "انتقالات ناعمة",
-        "lively_mode": "طاقة عالية",
-        "nameplates": "شريط الاسم",
+        "save_btn": "💾 حفظ",
+        "project": "المشروع:",
         "ep_title": "عنوان الحلقة:",
-        "music_style": "نوع الموسيقى:",
-        "music_vol": "مستوى الموسيقى:",
-        "music_bed": "ملف مخصص:",
-        "browse": "استعراض",
-        "p2_hdr": "2. مشاهد الحلقة (Storyboard)",
-        "add_clip": "+ إضافة مشهد",
-        "save_json": "حفظ المشروع (JSON)",
-        "p3_hdr": "3. إعدادات المشهد والرندر",
+        # Navigation tabs
+        "nav_script": "📝  السكريبت والإخراج",
+        "nav_board": "🎬  المشاهد والتعديل",
+        "nav_audio": "🎙️  الأصوات والموسيقى",
+        "nav_render": "🚀  التصدير والرندر",
+        # Page 1: Script
+        "p1_hdr": "السكريبت والمخرج الذكي",
+        "p1_sub": "اكتب أو الصق حوار الحلقة (بالإنجليزي) وسيب المخرج الذكي يقسمه لمشاهد احترافية.",
+        "script_lbl": "نص السكريبت / الحوار:",
+        "inst_lbl": "توجيهات إضافية للمخرج (اختياري):",
+        "acad_style": "الأسلوب الأكاديمي:",
+        "run_dir": "✨ تشغيل المخرج الذكي",
+        "offline_fast": "تقسيم سريع أوفلاين",
+        # Page 2: Storyboard
+        "p2_hdr": "مشاهد الحلقة",
+        "add_clip": "+ مشهد جديد",
+        "tab_basic": "الأساسي",
+        "tab_science": "السبورة والعلم",
+        "tab_adv": "متقدم",
         "f_mode": "نمط المشهد:",
         "f_bg": "الخلفية:",
         "f_speaker": "المتحدث:",
@@ -94,22 +106,46 @@ UI_STRINGS = {
         "show_hand": "إظهار يد الرسم",
         "reveal_col": "تلوين بالنهاية",
         "clip_np": "شريط الاسم للمشهد",
-        "wb_eq": "نص السبورة / المعادلات:",
+        "wb_eq": "نص السبورة / معادلات LaTeX:",
         "chap_cit": "الفصل / المرجع العلمي:",
         "chart_lbl": "رسم بياني مقارن:",
         "board_media": "وسائط السبورة (صورة/فيديو):",
-        "gen_sketch": "توليد رسم ذكي",
+        "gen_sketch": "✨ توليد رسم ذكي",
         "delay_lbl": "تأخير ظهور السبورة (ث):",
         "cust_aud": "صوت مخصص (.wav/.mp3):",
         "dlg_lbl": "نص الحوار (إنجليزي):",
-        "apply_clip": "تطبيق التعديلات على المشهد",
+        "apply_clip": "✅ تطبيق التعديلات على المشهد",
+        "browse": "استعراض",
+        # Page 3: Audio & Cast
+        "p3_cast_hdr": "الشخصيات والأصوات",
+        "p3_music_hdr": "الموسيقى والإخراج البصري",
+        "ep_guest": "ضيف الحلقة:",
+        "lock_guest": "تثبيت ضيف واحد فقط للحلقة",
+        "voice_eng": "محرك الصوت:",
+        "host_voice": "صوت المحاور (Astro):",
+        "guest_voice": "صوت الضيف:",
+        "music_style": "نوع الموسيقى:",
+        "music_vol": "مستوى الموسيقى:",
+        "music_bed": "ملف موسيقى مخصص:",
+        "captions": "ترجمة متحركة (Captions)",
+        "chapter_bar": "شريط الفصول الجامعي",
+        "title_card": "مقدمة الحلقة (Title Card)",
+        "recap_card": "بطاقة ملخص النهاية (Recap)",
+        "space_music": "موسيقى الخلفية التلقائية",
+        "crossfades": "انتقالات ناعمة (Crossfades)",
+        "lively_mode": "تفاعل وحيوية عالية",
+        "nameplates": "إظهار شريط الاسم",
+        # Page 4: Render
+        "p4_hdr": "التصدير والرندر",
+        "p4_sub": "كل التعديلات بتتحفظ تلقائياً — ولو الرندر وقف في النص تقدر تكمله من نفس النقطة.",
         "export_lbl": "وضع التصدير:",
         "resume_render": "استكمال الرندر (تخطي المشاهد المكتملة)",
-        "render_one": "رندر المشهد المحدد",
-        "render_all": "رندر كل المشاهد",
-        "merge_all": "دمج كل المشاهد في فيديو كامل",
-        "open_clips": "فتح المجلد",
-        "live_log": "السجل المباشر:",
+        "render_all": "🎬  رندر كل المشاهد",
+        "render_one": "🎞️  رندر المشهد المحدد",
+        "merge_all": "🧩  دمج الكليبات في فيديو كامل",
+        "open_clips": "📂  فتح مجلد الإخراج",
+        "live_log": "السجل المباشر (Live Log):",
+        # Dropdowns
         "voice_engines": [
             "Kokoro محلي (أوفلاين واقعي)",
             "VoiceStudio محلي (أصواتك المستنسخة)",
@@ -127,37 +163,31 @@ UI_STRINGS = {
         ],
     },
     "en": {
-        "title": "AstroLab Studio v9 — University Astrophysics Documentary Pipeline",
+        "title": "AstroLab Studio — University Astrophysics Documentary Pipeline",
+        "brand_sub": "Astrophysics Documentary Studio",
         "lang_btn": "🌐 العربية",
-        "p1_hdr": "1. Script & AI Director",
+        "save_btn": "💾 Save",
         "project": "Project:",
-        "script_lbl": "Raw Dialogue / Astrophysics Script:",
-        "inst_lbl": "Director Instructions:",
-        "run_dir": "Run AI Director",
-        "offline_fast": "Offline Fast Split",
-        "voice_eng": "Voice Engine:",
-        "ep_guest": "Episode Guest:",
-        "lock_guest": "Lock 1 Guest",
-        "acad_style": "Academic Style:",
-        "host_voice": "Host Voice:",
-        "guest_voice": "Guest Voice:",
-        "captions": "Captions",
-        "chapter_bar": "Chapter Bar",
-        "title_card": "Title Card",
-        "recap_card": "Recap Card",
-        "space_music": "Space Music",
-        "crossfades": "Crossfades",
-        "lively_mode": "Lively Mode",
-        "nameplates": "Nameplates",
         "ep_title": "Episode Title:",
-        "music_style": "Music Style:",
-        "music_vol": "Music Volume:",
-        "music_bed": "Custom Music:",
-        "browse": "Browse",
-        "p2_hdr": "2. Storyboard Clips",
+        # Navigation tabs
+        "nav_script": "📝  Script & AI",
+        "nav_board": "🎬  Storyboard",
+        "nav_audio": "🎙️  Audio & Cast",
+        "nav_render": "🚀  Render & Export",
+        # Page 1: Script
+        "p1_hdr": "Script & AI Director",
+        "p1_sub": "Paste your English dialogue script and let the AI Director build a full documentary storyboard.",
+        "script_lbl": "Dialogue / Documentary Script:",
+        "inst_lbl": "Director Instructions (Optional):",
+        "acad_style": "Academic Style:",
+        "run_dir": "✨ Run AI Director",
+        "offline_fast": "Offline Fast Split",
+        # Page 2: Storyboard
+        "p2_hdr": "Storyboard Clips",
         "add_clip": "+ Add Clip",
-        "save_json": "Save JSON",
-        "p3_hdr": "3. Clip Inspector & Render",
+        "tab_basic": "Basic",
+        "tab_science": "Board & Science",
+        "tab_adv": "Advanced",
         "f_mode": "Clip Mode:",
         "f_bg": "Background:",
         "f_speaker": "Speaker:",
@@ -174,22 +204,46 @@ UI_STRINGS = {
         "show_hand": "Show Drawing Hand",
         "reveal_col": "Reveal Color",
         "clip_np": "Clip Nameplate",
-        "wb_eq": "Whiteboard / Equations:",
+        "wb_eq": "Whiteboard / LaTeX Equations:",
         "chap_cit": "Chapter / Citation:",
         "chart_lbl": "Data Chart (Label:Val | ...):",
         "board_media": "Board Media (Image / Video):",
-        "gen_sketch": "Generate Sketch",
+        "gen_sketch": "✨ Generate Sketch",
         "delay_lbl": "Board Reveal Delay (sec):",
         "cust_aud": "Custom Audio (.wav/.mp3):",
         "dlg_lbl": "Dialogue Text:",
-        "apply_clip": "Apply Changes to Clip",
+        "apply_clip": "✅ Apply Changes to Clip",
+        "browse": "Browse",
+        # Page 3: Audio & Cast
+        "p3_cast_hdr": "Cast & Voices",
+        "p3_music_hdr": "Music & Visual Polish",
+        "ep_guest": "Episode Guest:",
+        "lock_guest": "Lock 1 Guest per Episode",
+        "voice_eng": "Voice Engine:",
+        "host_voice": "Host Voice (Astro):",
+        "guest_voice": "Guest Voice:",
+        "music_style": "Music Style:",
+        "music_vol": "Music Volume:",
+        "music_bed": "Custom Music File:",
+        "captions": "Animated Captions",
+        "chapter_bar": "University Chapter Bar",
+        "title_card": "Episode Title Card",
+        "recap_card": "Closing Recap Card",
+        "space_music": "Background Music Bed",
+        "crossfades": "Smooth Crossfades",
+        "lively_mode": "Lively Energy Mode",
+        "nameplates": "Show Nameplates",
+        # Page 4: Render
+        "p4_hdr": "Render & Export",
+        "p4_sub": "Your workspace auto-saves continuously. Enable Resume Render to continue interrupted renders.",
         "export_lbl": "Export Mode:",
         "resume_render": "Resume Render (Skip Done Clips)",
-        "render_one": "Render Selected Clip",
-        "render_all": "Render All Clips",
-        "merge_all": "Merge All Clips into Full Video",
-        "open_clips": "Open Clips",
+        "render_all": "🎬  Render All Clips",
+        "render_one": "🎞️  Render Selected Clip",
+        "merge_all": "🧩  Merge Clips into Full Video",
+        "open_clips": "📂  Open Output Folder",
         "live_log": "Live Log:",
+        # Dropdowns
         "voice_engines": [
             "Kokoro Local (Offline High-Realism)",
             "VoiceStudio Local (Port 3900)",
@@ -209,9 +263,7 @@ UI_STRINGS = {
 }
 
 CLIP_GUEST_OPTIONS = [UI_STRINGS["ar"]["ep_default_guest"]] + GUEST_LABELS
-
 MODES = ["two_shot", "whiteboard_ref", "whiteboard_sketch", "solo_focus", "chapter_card", "floating_overlay"]
-ACADEMIC_LEVELS = UI_STRINGS["ar"]["acad_levels"]
 SKETCH_STYLES = ["diagram", "photo"]
 BACKGROUNDS = ["observatory_lounge", "astro_whiteboard", "star_map_board", "physics_chalkboard", "deep_space_stage"]
 EMOTIONS = ["neutral", "playful", "excited", "amazed", "laughing", "shocked", "confused", "skeptical", "sarcastic", "angry", "facepalm"]
@@ -219,7 +271,6 @@ SFX_OPTIONS = ["", "pop", "whoosh", "ding", "cosmic_boom", "sparkle", "sci_fi_bl
 CAMERAS = ["auto_speaker_focus", "dramatic_punch_in", "none", "slow_zoom_in", "focus_speaker", "zoom_to_board"]
 MOVE_ACTIONS = ["none", "walk_to_board", "step_forward", "step_back"]
 OVERLAY_FORMATS = ["green_screen", "transparent"]
-EXPORT_MODES = UI_STRINGS["ar"]["export_modes"]
 EXPORT_MAP = {
     "كليبات منفصلة فقط": "separate",
     "فيديو كامل مدمج فقط": "full_only",
@@ -228,7 +279,6 @@ EXPORT_MAP = {
     "Full Merged Video Only": "full_only",
     "Both (Clips + Full Video)": "both",
 }
-VOICE_ENGINES_AR = UI_STRINGS["ar"]["voice_engines"]
 MUSIC_PRESET_MAP = {
     "أورجن فضائي (نمط Interstellar)": "interstellar_organ",
     "Interstellar-Style Organ": "interstellar_organ",
@@ -245,9 +295,10 @@ class AstroLabStudioApp(ctk.CTk):
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
 
-        self.title("AstroLab Studio v9 — استوديو وثائقيات الفيزياء الفلكية")
-        self.geometry("1420x880")
-        self.minsize(1180, 720)
+        self.configure(fg_color=BG_APP)
+        self.title(UI_STRINGS["ar"]["title"])
+        self.geometry("1280x820")
+        self.minsize(1060, 680)
 
         self.clips: list[dict] = []
         self.selected_idx: int | None = None
@@ -257,16 +308,46 @@ class AstroLabStudioApp(ctk.CTk):
         self._ui_queue: queue.Queue = queue.Queue()
         self.ui_lang = "ar"
         self._i18n_widgets: list[tuple[object, str]] = []
+        self._pages: dict[str, ctk.CTkFrame] = {}
+        self._nav_btns: dict[str, ctk.CTkButton] = {}
+        self._active_page = "script"
 
         self._build_ui()
         self._load_session()
+        self._switch_page("script")
+        self._update_render_summary()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
-        self.after(100, self._poll_ui_queue)
+        self.after(80, self._poll_ui_queue)
         threading.Thread(target=self._populate_gemini_models, daemon=True).start()
 
     def _reg(self, widget, key: str):
         self._i18n_widgets.append((widget, key))
         return widget
+
+    def _card(self, parent, **kwargs) -> ctk.CTkFrame:
+        opts = {
+            "fg_color": BG_CARD,
+            "corner_radius": 14,
+            "border_width": 1,
+            "border_color": BORDER_SUBTLE,
+        }
+        opts.update(kwargs)
+        return ctk.CTkFrame(parent, **opts)
+
+    def _switch_page(self, page_id: str) -> None:
+        self._active_page = page_id
+        for pid, frame in self._pages.items():
+            if pid == page_id:
+                frame.grid(row=0, column=0, sticky="nsew")
+            else:
+                frame.grid_forget()
+        for pid, btn in self._nav_btns.items():
+            if pid == page_id:
+                btn.configure(fg_color=ACCENT_BLUE, text_color="#FFFFFF", hover_color=ACCENT_BLUE_HOVER)
+            else:
+                btn.configure(fg_color="transparent", text_color="#CBD5E1", hover_color=BG_CARD_ALT)
+        if page_id == "render":
+            self._update_render_summary()
 
     def _toggle_language(self) -> None:
         old_lang = self.ui_lang
@@ -294,47 +375,183 @@ class AstroLabStudioApp(ctk.CTk):
         old_cg = [old_s["ep_default_guest"]] + GUEST_LABELS
         new_cg = [s["ep_default_guest"]] + GUEST_LABELS
         _swap_menu(self.clip_guest_menu, old_cg, new_cg)
+        self._update_render_summary()
         self._log("تم التبديل إلى الواجهة العربية" if new_lang == "ar" else "Switched UI to English")
 
     def _build_ui(self) -> None:
-        self.grid_columnconfigure(0, weight=3)
-        self.grid_columnconfigure(1, weight=3)
-        self.grid_columnconfigure(2, weight=4)
-        self.grid_rowconfigure(0, weight=1)
-
         s = UI_STRINGS[self.ui_lang]
-        # --- PANEL 1: Script & AI Director ---
-        p1 = ctk.CTkFrame(self, corner_radius=10)
-        p1.grid(row=0, column=0, padx=(12, 6), pady=12, sticky="nsew")
-        p1.grid_rowconfigure(3, weight=1)
-        p1.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(1, weight=1)
+        self.grid_columnconfigure(1, weight=1)
 
-        p1_hdr_row = ctk.CTkFrame(p1, fg_color="transparent")
-        p1_hdr_row.grid(row=0, column=0, padx=12, pady=(12, 6), sticky="ew")
-        p1_hdr_row.grid_columnconfigure(0, weight=1)
-        self._reg(
-            ctk.CTkLabel(p1_hdr_row, text=s["p1_hdr"], font=ctk.CTkFont(size=16, weight="bold")),
-            "p1_hdr",
-        ).grid(row=0, column=0, sticky="w")
+        # ==================== TOP HEADER BAR ====================
+        header = ctk.CTkFrame(self, height=58, fg_color=BG_SIDEBAR, corner_radius=0, border_width=0)
+        header.grid(row=0, column=0, columnspan=2, sticky="ew")
+        header.grid_columnconfigure(2, weight=1)
+
+        brand_box = ctk.CTkFrame(header, fg_color="transparent")
+        brand_box.grid(row=0, column=0, padx=(18, 16), pady=10, sticky="w")
+        ctk.CTkLabel(
+            brand_box, text="🪐  AstroLab Studio", font=ctk.CTkFont(size=18, weight="bold"), text_color="#F8FAFC"
+        ).pack(side="left")
+
+        # Project + Episode Title inline pills
+        meta_bar = ctk.CTkFrame(header, fg_color="transparent")
+        meta_bar.grid(row=0, column=1, columnspan=2, padx=10, pady=10, sticky="ew")
+        meta_bar.grid_columnconfigure(3, weight=1)
+
+        self._reg(ctk.CTkLabel(meta_bar, text=s["project"], text_color=TEXT_MUTED), "project").grid(row=0, column=0, padx=(0, 6))
+        self.project_entry = ctk.CTkEntry(meta_bar, width=155, fg_color=BG_INPUT, border_color=BORDER_SUBTLE)
+        self.project_entry.insert(0, "astro_demo")
+        self.project_entry.grid(row=0, column=1, padx=(0, 14))
+
+        self._reg(ctk.CTkLabel(meta_bar, text=s["ep_title"], text_color=TEXT_MUTED), "ep_title").grid(row=0, column=2, padx=(0, 6))
+        self.ep_title_entry = ctk.CTkEntry(
+            meta_bar, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="Event Horizons & Relativity"
+        )
+        self.ep_title_entry.insert(0, "Event Horizons & Relativity")
+        self.ep_title_entry.grid(row=0, column=3, sticky="ew", padx=(0, 10))
+
+        # Right Header Actions (Save + Lang)
+        hdr_actions = ctk.CTkFrame(header, fg_color="transparent")
+        hdr_actions.grid(row=0, column=3, padx=(6, 18), pady=10, sticky="e")
         self._reg(
             ctk.CTkButton(
-                p1_hdr_row, text=s["lang_btn"], width=94, height=28,
-                fg_color="#3B5B92", hover_color="#2A4470", command=self._toggle_language
+                hdr_actions, text=s["save_btn"], width=86, height=32, corner_radius=8,
+                fg_color=BG_CARD_ALT, hover_color="#26344F", border_width=1, border_color=BORDER_SUBTLE,
+                command=self._save_json,
+            ),
+            "save_btn",
+        ).pack(side="left", padx=(0, 8))
+        self._reg(
+            ctk.CTkButton(
+                hdr_actions, text=s["lang_btn"], width=98, height=32, corner_radius=8,
+                fg_color=ACCENT_INDIGO, hover_color=ACCENT_INDIGO_HOVER, command=self._toggle_language,
             ),
             "lang_btn",
-        ).grid(row=0, column=1, sticky="e")
+        ).pack(side="left")
 
-        proj_row = ctk.CTkFrame(p1, fg_color="transparent")
-        proj_row.grid(row=1, column=0, padx=12, pady=4, sticky="ew")
-        proj_row.grid_columnconfigure(1, weight=1)
-        self._reg(ctk.CTkLabel(proj_row, text=s["project"]), "project").grid(row=0, column=0, padx=(0, 8))
-        self.project_entry = ctk.CTkEntry(proj_row)
-        self.project_entry.insert(0, "astro_demo")
-        self.project_entry.grid(row=0, column=1, sticky="ew")
+        # ==================== LEFT NAVIGATION SIDEBAR ====================
+        sidebar = ctk.CTkFrame(self, width=215, fg_color=BG_SIDEBAR, corner_radius=0)
+        sidebar.grid(row=1, column=0, sticky="nsw")
+        sidebar.grid_propagate(False)
+        sidebar.grid_rowconfigure(6, weight=1)
+        sidebar.grid_columnconfigure(0, weight=1)
 
-        self._reg(ctk.CTkLabel(p1, text=s["script_lbl"]), "script_lbl").grid(row=2, column=0, padx=12, pady=(8, 2), sticky="w")
-        self.script_box = ctk.CTkTextbox(p1, wrap="word")
-        self.script_box.grid(row=3, column=0, padx=12, pady=4, sticky="nsew")
+        self._reg(
+            ctk.CTkLabel(sidebar, text=s["brand_sub"], font=ctk.CTkFont(size=12), text_color=TEXT_MUTED),
+            "brand_sub",
+        ).grid(row=0, column=0, padx=18, pady=(12, 16), sticky="w")
+
+        nav_items = [
+            ("script", "nav_script"),
+            ("board", "nav_board"),
+            ("audio", "nav_audio"),
+            ("render", "nav_render"),
+        ]
+        for idx, (pid, skey) in enumerate(nav_items, start=1):
+            btn = self._reg(
+                ctk.CTkButton(
+                    sidebar,
+                    text=s[skey],
+                    anchor="w",
+                    height=44,
+                    corner_radius=10,
+                    font=ctk.CTkFont(size=14, weight="bold"),
+                    fg_color="transparent",
+                    hover_color=BG_CARD_ALT,
+                    command=lambda p=pid: self._switch_page(p),
+                ),
+                skey,
+            )
+            btn.grid(row=idx, column=0, padx=12, pady=4, sticky="ew")
+            self._nav_btns[pid] = btn
+
+        # Sidebar bottom mini-status card
+        status_card = ctk.CTkFrame(sidebar, fg_color=BG_CARD, corner_radius=10, border_width=1, border_color=BORDER_SUBTLE)
+        status_card.grid(row=7, column=0, padx=12, pady=14, sticky="ew")
+        self.sidebar_status_lbl = ctk.CTkLabel(
+            status_card,
+            text="0 clips  •  Auto-Save ON",
+            font=ctk.CTkFont(size=12),
+            text_color=TEXT_MUTED,
+            justify="left",
+        )
+        self.sidebar_status_lbl.pack(padx=12, pady=10, anchor="w")
+
+        # ==================== MAIN CONTENT CONTAINER ====================
+        main_area = ctk.CTkFrame(self, fg_color=BG_APP, corner_radius=0)
+        main_area.grid(row=1, column=1, sticky="nsew", padx=18, pady=16)
+        main_area.grid_rowconfigure(0, weight=1)
+        main_area.grid_columnconfigure(0, weight=1)
+
+        self._build_page_script(main_area, s)
+        self._build_page_storyboard(main_area, s)
+        self._build_page_audio(main_area, s)
+        self._build_page_render(main_area, s)
+
+        key_cnt = get_key_pool(BASE_DIR).count
+        load_channel_profile(BASE_DIR)
+        self._log(
+            f"AstroLab Studio جاهز | المحاور=Astro ({HOST_PROFILE['kokoro_voice']}) | {key_cnt} مفتاح Gemini | الحفظ التلقائي مُفعّل"
+        )
+
+    # ---------- PAGE 1: SCRIPT & AI DIRECTOR ----------
+    def _build_page_script(self, parent, s: dict) -> None:
+        page = ctk.CTkFrame(parent, fg_color="transparent")
+        page.grid_rowconfigure(2, weight=1)
+        page.grid_columnconfigure(0, weight=1)
+        self._pages["script"] = page
+
+        hdr = ctk.CTkFrame(page, fg_color="transparent")
+        hdr.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        self._reg(
+            ctk.CTkLabel(hdr, text=s["p1_hdr"], font=ctk.CTkFont(size=22, weight="bold"), text_color="#F8FAFC"),
+            "p1_hdr",
+        ).pack(anchor="w")
+        self._reg(
+            ctk.CTkLabel(hdr, text=s["p1_sub"], font=ctk.CTkFont(size=13), text_color=TEXT_MUTED),
+            "p1_sub",
+        ).pack(anchor="w", pady=(2, 0))
+
+        # Director Options Card
+        opt_card = self._card(page)
+        opt_card.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        opt_card.grid_columnconfigure(1, weight=2)
+        opt_card.grid_columnconfigure(3, weight=1)
+
+        self._reg(ctk.CTkLabel(opt_card, text=s["acad_style"], text_color=TEXT_MUTED), "acad_style").grid(
+            row=0, column=0, padx=(16, 8), pady=12, sticky="w"
+        )
+        self.academic_level_menu = ctk.CTkOptionMenu(opt_card, values=s["acad_levels"])
+        self.academic_level_menu.set(s["acad_levels"][0])
+        self.academic_level_menu.grid(row=0, column=1, padx=(0, 16), pady=12, sticky="ew")
+
+        self.backend_var = ctk.StringVar(value="gemini")
+        ctk.CTkOptionMenu(opt_card, values=["gemini", "ollama", "offline"], variable=self.backend_var, width=105).grid(
+            row=0, column=2, padx=(0, 8), pady=12, sticky="w"
+        )
+        self.gemini_model_var = ctk.StringVar(value="Auto (Latest Flash)")
+        self.gemini_model_menu = ctk.CTkOptionMenu(
+            opt_card, values=["Auto (Latest Flash)"], variable=self.gemini_model_var
+        )
+        self.gemini_model_menu.grid(row=0, column=3, padx=(0, 16), pady=12, sticky="ew")
+
+        # Main Script Card
+        script_card = self._card(page)
+        script_card.grid(row=2, column=0, sticky="nsew", pady=(0, 12))
+        script_card.grid_rowconfigure(1, weight=1)
+        script_card.grid_columnconfigure(0, weight=1)
+
+        self._reg(
+            ctk.CTkLabel(script_card, text=s["script_lbl"], font=ctk.CTkFont(size=14, weight="bold")),
+            "script_lbl",
+        ).grid(row=0, column=0, padx=16, pady=(14, 6), sticky="w")
+
+        self.script_box = ctk.CTkTextbox(
+            script_card, wrap="word", fg_color=BG_INPUT, border_width=1, border_color=BORDER_SUBTLE,
+            font=ctk.CTkFont(size=14),
+        )
+        self.script_box.grid(row=1, column=0, padx=16, pady=(0, 12), sticky="nsew")
         self.script_box.insert(
             "1.0",
             "Astro: Welcome back to AstroLab! Today we explore how general relativity defines the exact boundary of a black hole.\n"
@@ -343,352 +560,473 @@ class AstroLabStudioApp(ctk.CTk):
             "Dr. Nova: Earth needs just eleven kilometers per second, a neutron star requires half the speed of light, and at the horizon nothing escapes—confirmed directly by the Event Horizon Telescope.\n",
         )
 
-        self._reg(ctk.CTkLabel(p1, text=s["inst_lbl"]), "inst_lbl").grid(row=4, column=0, padx=12, pady=(8, 2), sticky="w")
-        self.inst_entry = ctk.CTkEntry(p1, placeholder_text="e.g., physics_chalkboard + zoom_to_board...")
-        self.inst_entry.grid(row=5, column=0, padx=12, pady=4, sticky="ew")
-
-        backend_row = ctk.CTkFrame(p1, fg_color="transparent")
-        backend_row.grid(row=6, column=0, padx=12, pady=(8, 4), sticky="ew")
-        backend_row.grid_columnconfigure(1, weight=1)
-        self.backend_var = ctk.StringVar(value="gemini")
-        ctk.CTkOptionMenu(backend_row, values=["gemini", "ollama", "offline"], variable=self.backend_var, width=95).grid(
-            row=0, column=0, padx=(0, 6), sticky="w"
+        inst_row = ctk.CTkFrame(script_card, fg_color="transparent")
+        inst_row.grid(row=2, column=0, padx=16, pady=(0, 14), sticky="ew")
+        inst_row.grid_columnconfigure(1, weight=1)
+        self._reg(ctk.CTkLabel(inst_row, text=s["inst_lbl"], text_color=TEXT_MUTED), "inst_lbl").grid(
+            row=0, column=0, padx=(0, 10), sticky="w"
         )
-        self.gemini_model_var = ctk.StringVar(value="Auto (Latest Flash)")
-        self.gemini_model_menu = ctk.CTkOptionMenu(
-            backend_row, values=["Auto (Latest Flash)"], variable=self.gemini_model_var
+        self.inst_entry = ctk.CTkEntry(
+            inst_row, fg_color=BG_INPUT, border_color=BORDER_SUBTLE,
+            placeholder_text="e.g., physics_chalkboard + black_hole_sim...",
         )
-        self.gemini_model_menu.grid(row=0, column=1, sticky="ew")
+        self.inst_entry.grid(row=0, column=1, sticky="ew")
 
-        director_row = ctk.CTkFrame(p1, fg_color="transparent")
-        director_row.grid(row=7, column=0, padx=12, pady=(4, 6), sticky="ew")
-        director_row.grid_columnconfigure(0, weight=1)
+        # Bottom CTA Bar
+        cta_row = ctk.CTkFrame(page, fg_color="transparent")
+        cta_row.grid(row=3, column=0, sticky="ew")
+        cta_row.grid_columnconfigure(0, weight=1)
         self.btn_run_director = self._reg(
-            ctk.CTkButton(director_row, text=s["run_dir"], command=self._run_director, fg_color="#3A7CA5"),
+            ctk.CTkButton(
+                cta_row, text=s["run_dir"], height=46, corner_radius=12,
+                font=ctk.CTkFont(size=15, weight="bold"),
+                fg_color=ACCENT_BLUE, hover_color=ACCENT_BLUE_HOVER,
+                command=self._run_director,
+            ),
             "run_dir",
         )
-        self.btn_run_director.grid(row=0, column=0, padx=(0, 8), sticky="ew")
+        self.btn_run_director.grid(row=0, column=0, padx=(0, 16), sticky="ew")
+
         self.offline_fast_var = ctk.BooleanVar(value=False)
         self.offline_fast_chk = self._reg(
-            ctk.CTkCheckBox(director_row, text=s["offline_fast"], variable=self.offline_fast_var),
+            ctk.CTkSwitch(cta_row, text=s["offline_fast"], variable=self.offline_fast_var),
             "offline_fast",
         )
         self.offline_fast_chk.grid(row=0, column=1, sticky="e")
 
-        voice_row = ctk.CTkFrame(p1, fg_color="transparent")
-        voice_row.grid(row=8, column=0, padx=12, pady=(2, 4), sticky="ew")
-        voice_row.grid_columnconfigure(1, weight=1)
-        self._reg(ctk.CTkLabel(voice_row, text=s["voice_eng"]), "voice_eng").grid(row=0, column=0, padx=(0, 8))
-        self.voice_engine_menu = ctk.CTkOptionMenu(
-            voice_row, values=s["voice_engines"], command=self._on_voice_engine_changed
-        )
-        self.voice_engine_menu.set(s["voice_engines"][0])
-        self.voice_engine_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
-        self.btn_refresh_vs = ctk.CTkButton(
-            voice_row, text="↻", width=34, fg_color="#3B5B92", hover_color="#2A4470", command=self._refresh_voicestudio_voices
-        )
-        self.btn_refresh_vs.grid(row=0, column=2)
+    # ---------- PAGE 2: STORYBOARD & TABBED INSPECTOR ----------
+    def _build_page_storyboard(self, parent, s: dict) -> None:
+        page = ctk.CTkFrame(parent, fg_color="transparent")
+        page.grid_rowconfigure(0, weight=1)
+        page.grid_columnconfigure(0, weight=4)
+        page.grid_columnconfigure(1, weight=6)
+        self._pages["board"] = page
 
-        # Documentary Episode Cast & Academic Level Controls
-        guest_row = ctk.CTkFrame(p1, fg_color="transparent")
-        guest_row.grid(row=9, column=0, padx=12, pady=(4, 2), sticky="ew")
-        guest_row.grid_columnconfigure(1, weight=1)
-        self._reg(ctk.CTkLabel(guest_row, text=s["ep_guest"], width=92, anchor="w"), "ep_guest").grid(row=0, column=0, padx=(0, 6))
-        self.episode_guest_menu = ctk.CTkOptionMenu(
-            guest_row, values=GUEST_LABELS, command=self._on_episode_guest_changed
-        )
-        self.episode_guest_menu.set(GUEST_CAST["dr_nova"]["label"])
-        self.episode_guest_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
-        self.lock_guest_var = ctk.BooleanVar(value=True)
+        # Left Card: Clip List
+        list_card = self._card(page)
+        list_card.grid(row=0, column=0, padx=(0, 12), sticky="nsew")
+        list_card.grid_rowconfigure(1, weight=1)
+        list_card.grid_columnconfigure(0, weight=1)
+
+        lhdr = ctk.CTkFrame(list_card, fg_color="transparent")
+        lhdr.grid(row=0, column=0, padx=14, pady=(14, 8), sticky="ew")
+        lhdr.grid_columnconfigure(0, weight=1)
         self._reg(
-            ctk.CTkCheckBox(
-                guest_row, text=s["lock_guest"], variable=self.lock_guest_var, width=102, command=self._refresh_clip_list
-            ),
-            "lock_guest",
-        ).grid(row=0, column=2)
-
-        acad_row = ctk.CTkFrame(p1, fg_color="transparent")
-        acad_row.grid(row=10, column=0, padx=12, pady=2, sticky="ew")
-        acad_row.grid_columnconfigure(1, weight=1)
-        self._reg(ctk.CTkLabel(acad_row, text=s["acad_style"], width=92, anchor="w"), "acad_style").grid(row=0, column=0, padx=(0, 6))
-        self.academic_level_menu = ctk.CTkOptionMenu(acad_row, values=s["acad_levels"])
-        self.academic_level_menu.set(s["acad_levels"][0])
-        self.academic_level_menu.grid(row=0, column=1, sticky="ew")
-
-        # Kokoro Per-Character Voice Pickers + Instant Audition Buttons
-        doc_v_row = ctk.CTkFrame(p1, fg_color="transparent")
-        doc_v_row.grid(row=11, column=0, padx=12, pady=2, sticky="ew")
-        doc_v_row.grid_columnconfigure(1, weight=1)
-        self._reg(ctk.CTkLabel(doc_v_row, text=s["host_voice"], width=92, anchor="w"), "host_voice").grid(row=0, column=0, padx=(0, 6))
-        self.doc_voice_menu = ctk.CTkOptionMenu(doc_v_row, values=KOKORO_VOICE_OPTIONS)
-        self.doc_voice_menu.set(get_kokoro_option_for_voice(HOST_PROFILE["kokoro_voice"]))
-        self.doc_voice_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
-        self.btn_test_doc = ctk.CTkButton(
-            doc_v_row, text="▶", width=36, fg_color="#2A9D8F", command=lambda: self._preview_voice("doc")
-        )
-        self.btn_test_doc.grid(row=0, column=2)
-
-        fr_v_row = ctk.CTkFrame(p1, fg_color="transparent")
-        fr_v_row.grid(row=12, column=0, padx=12, pady=2, sticky="ew")
-        fr_v_row.grid_columnconfigure(1, weight=1)
-        self._reg(ctk.CTkLabel(fr_v_row, text=s["guest_voice"], width=92, anchor="w"), "guest_voice").grid(row=0, column=0, padx=(0, 6))
-        self.friend_voice_menu = ctk.CTkOptionMenu(fr_v_row, values=KOKORO_VOICE_OPTIONS)
-        self.friend_voice_menu.set(get_kokoro_option_for_voice(GUEST_CAST["dr_nova"]["kokoro_voice"]))
-        self.friend_voice_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
-        self.btn_test_friend = ctk.CTkButton(
-            fr_v_row, text="▶", width=36, fg_color="#2A9D8F", command=lambda: self._preview_voice("friend")
-        )
-        self.btn_test_friend.grid(row=0, column=2)
-
-        self.show_nameplates_var = ctk.BooleanVar(value=False)
-        self.show_captions_var = ctk.BooleanVar(value=True)
-        self.bg_music_var = ctk.BooleanVar(value=True)
-        self.smooth_trans_var = ctk.BooleanVar(value=True)
-        self.title_card_var = ctk.BooleanVar(value=True)
-        self.chapter_bar_var = ctk.BooleanVar(value=True)
-        self.summary_card_var = ctk.BooleanVar(value=True)
-        self.lively_mode_var = ctk.BooleanVar(value=True)
-
-        polish_row1 = ctk.CTkFrame(p1, fg_color="transparent")
-        polish_row1.grid(row=13, column=0, padx=12, pady=(4, 2), sticky="ew")
-        self._reg(ctk.CTkCheckBox(polish_row1, text=s["captions"], variable=self.show_captions_var), "captions").pack(side="left", padx=(0, 8))
-        self._reg(ctk.CTkCheckBox(polish_row1, text=s["chapter_bar"], variable=self.chapter_bar_var), "chapter_bar").pack(side="left", padx=(0, 8))
-        self._reg(ctk.CTkCheckBox(polish_row1, text=s["title_card"], variable=self.title_card_var), "title_card").pack(side="left", padx=(0, 8))
-        self._reg(ctk.CTkCheckBox(polish_row1, text=s["recap_card"], variable=self.summary_card_var), "recap_card").pack(side="left")
-
-        polish_row2 = ctk.CTkFrame(p1, fg_color="transparent")
-        polish_row2.grid(row=14, column=0, padx=12, pady=2, sticky="ew")
-        self._reg(ctk.CTkCheckBox(polish_row2, text=s["space_music"], variable=self.bg_music_var), "space_music").pack(side="left", padx=(0, 8))
-        self._reg(ctk.CTkCheckBox(polish_row2, text=s["crossfades"], variable=self.smooth_trans_var), "crossfades").pack(side="left", padx=(0, 8))
-        self._reg(ctk.CTkCheckBox(polish_row2, text=s["lively_mode"], variable=self.lively_mode_var), "lively_mode").pack(side="left", padx=(0, 8))
-        self._reg(ctk.CTkCheckBox(polish_row2, text=s["nameplates"], variable=self.show_nameplates_var), "nameplates").pack(side="left")
-
-        title_row = ctk.CTkFrame(p1, fg_color="transparent")
-        title_row.grid(row=15, column=0, padx=12, pady=2, sticky="ew")
-        title_row.grid_columnconfigure(1, weight=1)
-        self._reg(ctk.CTkLabel(title_row, text=s["ep_title"], width=92, anchor="w"), "ep_title").grid(row=0, column=0, padx=(0, 6))
-        self.ep_title_entry = ctk.CTkEntry(title_row, placeholder_text="Event Horizons & Relativity")
-        self.ep_title_entry.insert(0, "Event Horizons & Relativity")
-        self.ep_title_entry.grid(row=0, column=1, sticky="ew")
-
-        music_preset_row = ctk.CTkFrame(p1, fg_color="transparent")
-        music_preset_row.grid(row=16, column=0, padx=12, pady=2, sticky="ew")
-        music_preset_row.grid_columnconfigure(1, weight=1)
-        self._reg(ctk.CTkLabel(music_preset_row, text=s["music_style"], width=92, anchor="w"), "music_style").grid(row=0, column=0, padx=(0, 6))
-        self.music_preset_menu = ctk.CTkOptionMenu(music_preset_row, values=s["music_presets"])
-        self.music_preset_menu.set(s["music_presets"][0])
-        self.music_preset_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
-        self.btn_test_music = ctk.CTkButton(
-            music_preset_row, text="▶", width=36, fg_color="#6C5CE7", hover_color="#5346B8", command=self._toggle_music_preview
-        )
-        self.btn_test_music.grid(row=0, column=2)
-
-        music_vol_row = ctk.CTkFrame(p1, fg_color="transparent")
-        music_vol_row.grid(row=17, column=0, padx=12, pady=2, sticky="ew")
-        music_vol_row.grid_columnconfigure(1, weight=1)
-        self._reg(ctk.CTkLabel(music_vol_row, text=s["music_vol"], width=92, anchor="w"), "music_vol").grid(row=0, column=0, padx=(0, 6))
-        self.bg_music_vol_var = ctk.DoubleVar(value=0.18)
-        self.music_vol_slider = ctk.CTkSlider(
-            music_vol_row, from_=0.05, to=0.60, number_of_steps=55, variable=self.bg_music_vol_var, command=self._on_music_vol_changed
-        )
-        self.music_vol_slider.grid(row=0, column=1, sticky="ew", padx=(0, 6))
-        self.music_vol_lbl = ctk.CTkLabel(music_vol_row, text="18%", width=38, anchor="e")
-        self.music_vol_lbl.grid(row=0, column=2)
-
-        music_row = ctk.CTkFrame(p1, fg_color="transparent")
-        music_row.grid(row=18, column=0, padx=12, pady=(2, 12), sticky="ew")
-        music_row.grid_columnconfigure(1, weight=1)
-        self._reg(ctk.CTkLabel(music_row, text=s["music_bed"], width=92, anchor="w"), "music_bed").grid(row=0, column=0, padx=(0, 6))
-        self.bg_music_entry = ctk.CTkEntry(music_row, placeholder_text="Optional custom .mp3/.wav (e.g. Interstellar)")
-        self.bg_music_entry.grid(row=0, column=1, sticky="ew", padx=(0, 6))
-        self._reg(ctk.CTkButton(music_row, text=s["browse"], width=68, command=self._browse_music), "browse").grid(row=0, column=2)
-
-        # --- PANEL 2: Interactive Clip List ---
-        p2 = ctk.CTkFrame(self, corner_radius=10)
-        p2.grid(row=0, column=1, padx=6, pady=12, sticky="nsew")
-        p2.grid_rowconfigure(1, weight=1)
-        p2.grid_columnconfigure(0, weight=1)
-
-        self._reg(
-            ctk.CTkLabel(p2, text=s["p2_hdr"], font=ctk.CTkFont(size=16, weight="bold")),
+            ctk.CTkLabel(lhdr, text=s["p2_hdr"], font=ctk.CTkFont(size=17, weight="bold")),
             "p2_hdr",
-        ).grid(row=0, column=0, padx=12, pady=(12, 6), sticky="w")
-        self.clip_scroll = ctk.CTkScrollableFrame(p2)
-        self.clip_scroll.grid(row=1, column=0, padx=10, pady=6, sticky="nsew")
+        ).grid(row=0, column=0, sticky="w")
+        self._reg(
+            ctk.CTkButton(
+                lhdr, text=s["add_clip"], width=110, height=32, corner_radius=8,
+                fg_color=ACCENT_BLUE, hover_color=ACCENT_BLUE_HOVER, command=self._add_clip,
+            ),
+            "add_clip",
+        ).grid(row=0, column=1, sticky="e")
+
+        self.clip_scroll = ctk.CTkScrollableFrame(list_card, fg_color=BG_INPUT, corner_radius=10)
+        self.clip_scroll.grid(row=1, column=0, padx=12, pady=(0, 12), sticky="nsew")
         self.clip_scroll.grid_columnconfigure(0, weight=1)
 
-        btn_bar = ctk.CTkFrame(p2, fg_color="transparent")
-        btn_bar.grid(row=2, column=0, padx=10, pady=(4, 12), sticky="ew")
-        self._reg(ctk.CTkButton(btn_bar, text=s["add_clip"], width=110, command=self._add_clip), "add_clip").pack(side="left", padx=4)
-        self._reg(ctk.CTkButton(btn_bar, text=s["save_json"], width=130, command=self._save_json), "save_json").pack(side="left", padx=4)
+        # Right Card: Tabbed Inspector
+        insp_card = self._card(page)
+        insp_card.grid(row=0, column=1, sticky="nsew")
+        insp_card.grid_rowconfigure(0, weight=1)
+        insp_card.grid_columnconfigure(0, weight=1)
 
-        # --- PANEL 3: Clip Inspector, Export Mode, Merge & Live Log ---
-        p3 = ctk.CTkScrollableFrame(self, corner_radius=10)
-        p3.grid(row=0, column=2, padx=(6, 12), pady=12, sticky="nsew")
-        p3.grid_columnconfigure(1, weight=1)
+        self.insp_tabs = ctk.CTkTabview(
+            insp_card, fg_color="transparent",
+            segmented_button_fg_color=BG_INPUT,
+            segmented_button_selected_color=ACCENT_BLUE,
+            segmented_button_selected_hover_color=ACCENT_BLUE_HOVER,
+            segmented_button_unselected_color=BG_INPUT,
+            segmented_button_unselected_hover_color=BG_CARD_ALT,
+        )
+        self.insp_tabs.grid(row=0, column=0, padx=14, pady=(10, 8), sticky="nsew")
 
-        self._reg(
-            ctk.CTkLabel(p3, text=s["p3_hdr"], font=ctk.CTkFont(size=16, weight="bold")),
-            "p3_hdr",
-        ).grid(row=0, column=0, columnspan=2, padx=12, pady=(10, 6), sticky="w")
+        t_basic = self.insp_tabs.add("🎬 Basic / الأساسي")
+        t_sci = self.insp_tabs.add("🧪 Science / السبورة")
+        t_adv = self.insp_tabs.add("⚙️ Advanced / متقدم")
 
-        self.mode_menu = ctk.CTkOptionMenu(p3, values=MODES, command=self._on_mode_changed)
-        self.bg_menu = ctk.CTkOptionMenu(p3, values=BACKGROUNDS)
-        self.speaker_menu = ctk.CTkOptionMenu(p3, values=s["speakers"])
-        self.clip_guest_menu = ctk.CTkOptionMenu(p3, values=CLIP_GUEST_OPTIONS)
-        self.doc_em_menu = ctk.CTkOptionMenu(p3, values=EMOTIONS)
-        self.fr_em_menu = ctk.CTkOptionMenu(p3, values=EMOTIONS)
-        self.sfx_menu = ctk.CTkOptionMenu(p3, values=SFX_OPTIONS)
-        self.prop_icon_menu = ctk.CTkOptionMenu(p3, values=PROP_ICONS)
-        self.board_sim_menu = ctk.CTkOptionMenu(p3, values=BOARD_SIMS)
-        self.cam_menu = ctk.CTkOptionMenu(p3, values=CAMERAS)
-        self.move_menu = ctk.CTkOptionMenu(p3, values=MOVE_ACTIONS)
-        self.sketch_style_menu = ctk.CTkOptionMenu(p3, values=SKETCH_STYLES)
-        self.overlay_menu = ctk.CTkOptionMenu(p3, values=OVERLAY_FORMATS)
-        self.show_hand_var = ctk.BooleanVar(value=True)
-        self.reveal_color_var = ctk.BooleanVar(value=True)
-        self.clip_nameplate_var = ctk.BooleanVar(value=False)
+        for tb in (t_basic, t_sci, t_adv):
+            tb.grid_columnconfigure(1, weight=1)
 
-        fields = [
-            ("f_mode", self.mode_menu),
-            ("f_bg", self.bg_menu),
-            ("f_speaker", self.speaker_menu),
-            ("f_cguest", self.clip_guest_menu),
-            ("f_hem", self.doc_em_menu),
-            ("f_gem", self.fr_em_menu),
-            ("f_sfx", self.sfx_menu),
-            ("f_prop", self.prop_icon_menu),
-            ("f_sim", self.board_sim_menu),
-            ("f_cam", self.cam_menu),
-            ("f_move", self.move_menu),
-            ("f_sketch", self.sketch_style_menu),
-            ("f_overlay", self.overlay_menu),
-        ]
-        for r_idx, (key, widget) in enumerate(fields, start=1):
-            self._reg(ctk.CTkLabel(p3, text=s[key]), key).grid(row=r_idx, column=0, padx=10, pady=3, sticky="w")
-            widget.grid(row=r_idx, column=1, padx=10, pady=3, sticky="ew")
+        # -- Tab 1: Basic --
+        self._reg(ctk.CTkLabel(t_basic, text=s["dlg_lbl"], font=ctk.CTkFont(weight="bold")), "dlg_lbl").grid(
+            row=0, column=0, columnspan=2, padx=8, pady=(8, 4), sticky="w"
+        )
+        self.clip_text_box = ctk.CTkTextbox(
+            t_basic, height=110, wrap="word", fg_color=BG_INPUT, border_width=1, border_color=BORDER_SUBTLE,
+            font=ctk.CTkFont(size=13),
+        )
+        self.clip_text_box.grid(row=1, column=0, columnspan=2, padx=8, pady=(0, 10), sticky="ew")
 
-        sketch_chk_row = ctk.CTkFrame(p3, fg_color="transparent")
-        sketch_chk_row.grid(row=14, column=0, columnspan=2, padx=10, pady=2, sticky="ew")
-        self._reg(ctk.CTkCheckBox(sketch_chk_row, text=s["show_hand"], variable=self.show_hand_var), "show_hand").pack(side="left", padx=(0, 12))
-        self._reg(ctk.CTkCheckBox(sketch_chk_row, text=s["reveal_col"], variable=self.reveal_color_var), "reveal_col").pack(side="left", padx=(0, 12))
-        self._reg(ctk.CTkCheckBox(sketch_chk_row, text=s["clip_np"], variable=self.clip_nameplate_var), "clip_np").pack(side="left")
+        self.speaker_menu = ctk.CTkOptionMenu(t_basic, values=s["speakers"])
+        self.mode_menu = ctk.CTkOptionMenu(t_basic, values=MODES, command=self._on_mode_changed)
+        self.bg_menu = ctk.CTkOptionMenu(t_basic, values=BACKGROUNDS)
+        self.doc_em_menu = ctk.CTkOptionMenu(t_basic, values=EMOTIONS)
+        self.fr_em_menu = ctk.CTkOptionMenu(t_basic, values=EMOTIONS)
+        self.sfx_menu = ctk.CTkOptionMenu(t_basic, values=SFX_OPTIONS)
 
-        self._reg(ctk.CTkLabel(p3, text=s["wb_eq"]), "wb_eq").grid(row=15, column=0, padx=10, pady=3, sticky="w")
-        self.wb_entry = ctk.CTkEntry(p3, placeholder_text="Title\\n$$r_s = \\frac{2GM}{c^2}$$")
-        self.wb_entry.grid(row=15, column=1, padx=10, pady=3, sticky="ew")
+        for r_i, (k, w) in enumerate(
+            [
+                ("f_speaker", self.speaker_menu),
+                ("f_mode", self.mode_menu),
+                ("f_bg", self.bg_menu),
+                ("f_hem", self.doc_em_menu),
+                ("f_gem", self.fr_em_menu),
+                ("f_sfx", self.sfx_menu),
+            ],
+            start=2,
+        ):
+            self._reg(ctk.CTkLabel(t_basic, text=s[k], text_color=TEXT_MUTED), k).grid(
+                row=r_i, column=0, padx=8, pady=6, sticky="w"
+            )
+            w.grid(row=r_i, column=1, padx=8, pady=6, sticky="ew")
 
-        self._reg(ctk.CTkLabel(p3, text=s["chap_cit"]), "chap_cit").grid(row=16, column=0, padx=10, pady=3, sticky="w")
-        acad_meta_row = ctk.CTkFrame(p3, fg_color="transparent")
-        acad_meta_row.grid(row=16, column=1, padx=10, pady=3, sticky="ew")
-        acad_meta_row.grid_columnconfigure(0, weight=2)
-        acad_meta_row.grid_columnconfigure(1, weight=3)
-        self.chapter_entry = ctk.CTkEntry(acad_meta_row, placeholder_text="01. Phenomenon")
+        # -- Tab 2: Board & Science --
+        self._reg(ctk.CTkLabel(t_sci, text=s["wb_eq"], text_color=TEXT_MUTED), "wb_eq").grid(row=0, column=0, padx=8, pady=7, sticky="w")
+        self.wb_entry = ctk.CTkEntry(t_sci, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="Title\\n$$r_s = \\frac{2GM}{c^2}$$")
+        self.wb_entry.grid(row=0, column=1, padx=8, pady=7, sticky="ew")
+
+        self._reg(ctk.CTkLabel(t_sci, text=s["f_sim"], text_color=TEXT_MUTED), "f_sim").grid(row=1, column=0, padx=8, pady=7, sticky="w")
+        self.board_sim_menu = ctk.CTkOptionMenu(t_sci, values=BOARD_SIMS)
+        self.board_sim_menu.grid(row=1, column=1, padx=8, pady=7, sticky="ew")
+
+        self._reg(ctk.CTkLabel(t_sci, text=s["chart_lbl"], text_color=TEXT_MUTED), "chart_lbl").grid(row=2, column=0, padx=8, pady=7, sticky="w")
+        self.chart_entry = ctk.CTkEntry(t_sci, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="Earth: 11.2 km/s | Sun: 618 km/s")
+        self.chart_entry.grid(row=2, column=1, padx=8, pady=7, sticky="ew")
+
+        self._reg(ctk.CTkLabel(t_sci, text=s["chap_cit"], text_color=TEXT_MUTED), "chap_cit").grid(row=3, column=0, padx=8, pady=7, sticky="w")
+        acad_meta = ctk.CTkFrame(t_sci, fg_color="transparent")
+        acad_meta.grid(row=3, column=1, padx=8, pady=7, sticky="ew")
+        acad_meta.grid_columnconfigure(0, weight=2)
+        acad_meta.grid_columnconfigure(1, weight=3)
+        self.chapter_entry = ctk.CTkEntry(acad_meta, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="01. Phenomenon")
         self.chapter_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
-        self.citation_entry = ctk.CTkEntry(acad_meta_row, placeholder_text="Ref: Einstein (1915)")
+        self.citation_entry = ctk.CTkEntry(acad_meta, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="Ref: Einstein (1915)")
         self.citation_entry.grid(row=0, column=1, sticky="ew")
 
-        self._reg(ctk.CTkLabel(p3, text=s["chart_lbl"]), "chart_lbl").grid(row=17, column=0, padx=10, pady=3, sticky="w")
-        self.chart_entry = ctk.CTkEntry(p3, placeholder_text="Earth: 11.2 km/s | Sun: 618 km/s | Neutron Star: 150000 km/s")
-        self.chart_entry.grid(row=17, column=1, padx=10, pady=3, sticky="ew")
-
-        self._reg(ctk.CTkLabel(p3, text=s["board_media"]), "board_media").grid(row=18, column=0, padx=10, pady=3, sticky="w")
-        img_row = ctk.CTkFrame(p3, fg_color="transparent")
-        img_row.grid(row=18, column=1, padx=10, pady=3, sticky="ew")
+        self._reg(ctk.CTkLabel(t_sci, text=s["board_media"], text_color=TEXT_MUTED), "board_media").grid(row=4, column=0, padx=8, pady=7, sticky="w")
+        img_row = ctk.CTkFrame(t_sci, fg_color="transparent")
+        img_row.grid(row=4, column=1, padx=8, pady=7, sticky="ew")
         img_row.grid_columnconfigure(0, weight=1)
-        self.img_entry = ctk.CTkEntry(img_row)
+        self.img_entry = ctk.CTkEntry(img_row, fg_color=BG_INPUT, border_color=BORDER_SUBTLE)
         self.img_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
         self._reg(ctk.CTkButton(img_row, text=s["browse"], width=68, command=self._browse_media), "browse").grid(row=0, column=1, padx=(0, 6))
         self.btn_gen_sketch = self._reg(
-            ctk.CTkButton(img_row, text=s["gen_sketch"], width=116, fg_color="#6C5CE7", command=self._generate_sketch_now),
+            ctk.CTkButton(img_row, text=s["gen_sketch"], width=124, fg_color=ACCENT_INDIGO, hover_color=ACCENT_INDIGO_HOVER, command=self._generate_sketch_now),
             "gen_sketch",
         )
         self.btn_gen_sketch.grid(row=0, column=2)
 
-        self._reg(ctk.CTkLabel(p3, text=s["delay_lbl"]), "delay_lbl").grid(row=19, column=0, padx=10, pady=3, sticky="w")
-        self.delay_entry = ctk.CTkEntry(p3, placeholder_text="0.0")
-        self.delay_entry.grid(row=19, column=1, padx=10, pady=3, sticky="ew")
+        self._reg(ctk.CTkLabel(t_sci, text=s["f_sketch"], text_color=TEXT_MUTED), "f_sketch").grid(row=5, column=0, padx=8, pady=7, sticky="w")
+        self.sketch_style_menu = ctk.CTkOptionMenu(t_sci, values=SKETCH_STYLES)
+        self.sketch_style_menu.grid(row=5, column=1, padx=8, pady=7, sticky="ew")
 
-        self._reg(ctk.CTkLabel(p3, text=s["cust_aud"]), "cust_aud").grid(row=20, column=0, padx=10, pady=3, sticky="w")
-        aud_row = ctk.CTkFrame(p3, fg_color="transparent")
-        aud_row.grid(row=20, column=1, padx=10, pady=3, sticky="ew")
+        self._reg(ctk.CTkLabel(t_sci, text=s["delay_lbl"], text_color=TEXT_MUTED), "delay_lbl").grid(row=6, column=0, padx=8, pady=7, sticky="w")
+        self.delay_entry = ctk.CTkEntry(t_sci, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="0.0")
+        self.delay_entry.grid(row=6, column=1, padx=8, pady=7, sticky="ew")
+
+        sk_row = ctk.CTkFrame(t_sci, fg_color="transparent")
+        sk_row.grid(row=7, column=0, columnspan=2, padx=8, pady=10, sticky="w")
+        self.show_hand_var = ctk.BooleanVar(value=True)
+        self.reveal_color_var = ctk.BooleanVar(value=True)
+        self._reg(ctk.CTkSwitch(sk_row, text=s["show_hand"], variable=self.show_hand_var), "show_hand").pack(side="left", padx=(0, 18))
+        self._reg(ctk.CTkSwitch(sk_row, text=s["reveal_col"], variable=self.reveal_color_var), "reveal_col").pack(side="left")
+
+        # -- Tab 3: Advanced --
+        self.cam_menu = ctk.CTkOptionMenu(t_adv, values=CAMERAS)
+        self.move_menu = ctk.CTkOptionMenu(t_adv, values=MOVE_ACTIONS)
+        self.prop_icon_menu = ctk.CTkOptionMenu(t_adv, values=PROP_ICONS)
+        self.clip_guest_menu = ctk.CTkOptionMenu(t_adv, values=CLIP_GUEST_OPTIONS)
+        self.overlay_menu = ctk.CTkOptionMenu(t_adv, values=OVERLAY_FORMATS)
+
+        for r_i, (k, w) in enumerate(
+            [
+                ("f_cam", self.cam_menu),
+                ("f_move", self.move_menu),
+                ("f_prop", self.prop_icon_menu),
+                ("f_cguest", self.clip_guest_menu),
+                ("f_overlay", self.overlay_menu),
+            ],
+            start=0,
+        ):
+            self._reg(ctk.CTkLabel(t_adv, text=s[k], text_color=TEXT_MUTED), k).grid(row=r_i, column=0, padx=8, pady=7, sticky="w")
+            w.grid(row=r_i, column=1, padx=8, pady=7, sticky="ew")
+
+        self._reg(ctk.CTkLabel(t_adv, text=s["cust_aud"], text_color=TEXT_MUTED), "cust_aud").grid(row=5, column=0, padx=8, pady=7, sticky="w")
+        aud_row = ctk.CTkFrame(t_adv, fg_color="transparent")
+        aud_row.grid(row=5, column=1, padx=8, pady=7, sticky="ew")
         aud_row.grid_columnconfigure(0, weight=1)
-        self.custom_audio_entry = ctk.CTkEntry(aud_row, placeholder_text="Optional: overrides TTS")
+        self.custom_audio_entry = ctk.CTkEntry(aud_row, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="Optional: overrides TTS")
         self.custom_audio_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
         self._reg(ctk.CTkButton(aud_row, text=s["browse"], width=70, command=self._browse_audio), "browse").grid(row=0, column=1)
 
-        self._reg(ctk.CTkLabel(p3, text=s["dlg_lbl"]), "dlg_lbl").grid(row=21, column=0, padx=10, pady=(6, 2), sticky="nw")
-        self.clip_text_box = ctk.CTkTextbox(p3, height=74, wrap="word")
-        self.clip_text_box.grid(row=21, column=1, padx=10, pady=3, sticky="ew")
-
-        self._reg(
-            ctk.CTkButton(p3, text=s["apply_clip"], command=self._apply_clip_edits),
-            "apply_clip",
-        ).grid(row=22, column=0, columnspan=2, padx=10, pady=(6, 10), sticky="ew")
-
-        # Export Mode Selector + Resume Render Checkbox
-        self._reg(ctk.CTkLabel(p3, text=s["export_lbl"]), "export_lbl").grid(row=23, column=0, padx=10, pady=3, sticky="w")
-        exp_row = ctk.CTkFrame(p3, fg_color="transparent")
-        exp_row.grid(row=23, column=1, padx=10, pady=3, sticky="ew")
-        exp_row.grid_columnconfigure(0, weight=1)
-        self.export_menu = ctk.CTkOptionMenu(exp_row, values=s["export_modes"])
-        self.export_menu.set(s["export_modes"][2])
-        self.export_menu.grid(row=0, column=0, sticky="ew", padx=(0, 8))
-        self.resume_render_var = ctk.BooleanVar(value=False)
-        self._reg(
-            ctk.CTkCheckBox(exp_row, text=s["resume_render"], variable=self.resume_render_var),
-            "resume_render",
-        ).grid(row=0, column=1, sticky="e")
-
-        # Render Buttons
-        render_row = ctk.CTkFrame(p3, fg_color="transparent")
-        render_row.grid(row=24, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
-        render_row.grid_columnconfigure(0, weight=1)
-        render_row.grid_columnconfigure(1, weight=1)
-        self.btn_render_one = self._reg(
-            ctk.CTkButton(render_row, text=s["render_one"], command=lambda: self._start_render(selected_only=True)),
-            "render_one",
+        self.clip_nameplate_var = ctk.BooleanVar(value=False)
+        self._reg(ctk.CTkSwitch(t_adv, text=s["clip_np"], variable=self.clip_nameplate_var), "clip_np").grid(
+            row=6, column=0, columnspan=2, padx=8, pady=12, sticky="w"
         )
-        self.btn_render_one.grid(row=0, column=0, padx=(0, 5), sticky="ew")
+
+        # Sticky Apply Button at bottom of Inspector
+        self._reg(
+            ctk.CTkButton(
+                insp_card, text=s["apply_clip"], height=42, corner_radius=10,
+                font=ctk.CTkFont(size=14, weight="bold"),
+                fg_color=ACCENT_GREEN, hover_color=ACCENT_GREEN_HOVER, command=self._apply_clip_edits,
+            ),
+            "apply_clip",
+        ).grid(row=1, column=0, padx=16, pady=(4, 14), sticky="ew")
+
+    # ---------- PAGE 3: AUDIO, CAST & VISUAL POLISH ----------
+    def _build_page_audio(self, parent, s: dict) -> None:
+        page = ctk.CTkFrame(parent, fg_color="transparent")
+        page.grid_rowconfigure(0, weight=1)
+        page.grid_columnconfigure(0, weight=1)
+        page.grid_columnconfigure(1, weight=1)
+        self._pages["audio"] = page
+
+        # Left Card: Cast & Voices
+        cast_card = self._card(page)
+        cast_card.grid(row=0, column=0, padx=(0, 12), sticky="nsew")
+        cast_card.grid_columnconfigure(1, weight=1)
+
+        self._reg(
+            ctk.CTkLabel(cast_card, text=s["p3_cast_hdr"], font=ctk.CTkFont(size=18, weight="bold")),
+            "p3_cast_hdr",
+        ).grid(row=0, column=0, columnspan=3, padx=18, pady=(18, 14), sticky="w")
+
+        self._reg(ctk.CTkLabel(cast_card, text=s["ep_guest"], text_color=TEXT_MUTED), "ep_guest").grid(row=1, column=0, padx=(18, 8), pady=10, sticky="w")
+        self.episode_guest_menu = ctk.CTkOptionMenu(cast_card, values=GUEST_LABELS, command=self._on_episode_guest_changed)
+        self.episode_guest_menu.set(GUEST_CAST["dr_nova"]["label"])
+        self.episode_guest_menu.grid(row=1, column=1, columnspan=2, padx=(0, 18), pady=10, sticky="ew")
+
+        self.lock_guest_var = ctk.BooleanVar(value=True)
+        self._reg(
+            ctk.CTkSwitch(cast_card, text=s["lock_guest"], variable=self.lock_guest_var, command=self._refresh_clip_list),
+            "lock_guest",
+        ).grid(row=2, column=0, columnspan=3, padx=18, pady=(4, 14), sticky="w")
+
+        self._reg(ctk.CTkLabel(cast_card, text=s["voice_eng"], text_color=TEXT_MUTED), "voice_eng").grid(row=3, column=0, padx=(18, 8), pady=10, sticky="w")
+        self.voice_engine_menu = ctk.CTkOptionMenu(cast_card, values=s["voice_engines"], command=self._on_voice_engine_changed)
+        self.voice_engine_menu.set(s["voice_engines"][0])
+        self.voice_engine_menu.grid(row=3, column=1, padx=(0, 8), pady=10, sticky="ew")
+        self.btn_refresh_vs = ctk.CTkButton(
+            cast_card, text="↻", width=38, fg_color=ACCENT_INDIGO, hover_color=ACCENT_INDIGO_HOVER, command=self._refresh_voicestudio_voices
+        )
+        self.btn_refresh_vs.grid(row=3, column=2, padx=(0, 18), pady=10)
+
+        self._reg(ctk.CTkLabel(cast_card, text=s["host_voice"], text_color=TEXT_MUTED), "host_voice").grid(row=4, column=0, padx=(18, 8), pady=10, sticky="w")
+        self.doc_voice_menu = ctk.CTkOptionMenu(cast_card, values=KOKORO_VOICE_OPTIONS)
+        self.doc_voice_menu.set(get_kokoro_option_for_voice(HOST_PROFILE["kokoro_voice"]))
+        self.doc_voice_menu.grid(row=4, column=1, padx=(0, 8), pady=10, sticky="ew")
+        self.btn_test_doc = ctk.CTkButton(
+            cast_card, text="▶", width=38, fg_color=ACCENT_GREEN, hover_color=ACCENT_GREEN_HOVER, command=lambda: self._preview_voice("doc")
+        )
+        self.btn_test_doc.grid(row=4, column=2, padx=(0, 18), pady=10)
+
+        self._reg(ctk.CTkLabel(cast_card, text=s["guest_voice"], text_color=TEXT_MUTED), "guest_voice").grid(row=5, column=0, padx=(18, 8), pady=10, sticky="w")
+        self.friend_voice_menu = ctk.CTkOptionMenu(cast_card, values=KOKORO_VOICE_OPTIONS)
+        self.friend_voice_menu.set(get_kokoro_option_for_voice(GUEST_CAST["dr_nova"]["kokoro_voice"]))
+        self.friend_voice_menu.grid(row=5, column=1, padx=(0, 8), pady=10, sticky="ew")
+        self.btn_test_friend = ctk.CTkButton(
+            cast_card, text="▶", width=38, fg_color=ACCENT_GREEN, hover_color=ACCENT_GREEN_HOVER, command=lambda: self._preview_voice("friend")
+        )
+        self.btn_test_friend.grid(row=5, column=2, padx=(0, 18), pady=10)
+
+        # Right Card: Music & Visual Switches
+        music_card = self._card(page)
+        music_card.grid(row=0, column=1, sticky="nsew")
+        music_card.grid_columnconfigure(1, weight=1)
+
+        self._reg(
+            ctk.CTkLabel(music_card, text=s["p3_music_hdr"], font=ctk.CTkFont(size=18, weight="bold")),
+            "p3_music_hdr",
+        ).grid(row=0, column=0, columnspan=3, padx=18, pady=(18, 14), sticky="w")
+
+        self._reg(ctk.CTkLabel(music_card, text=s["music_style"], text_color=TEXT_MUTED), "music_style").grid(row=1, column=0, padx=(18, 8), pady=8, sticky="w")
+        self.music_preset_menu = ctk.CTkOptionMenu(music_card, values=s["music_presets"])
+        self.music_preset_menu.set(s["music_presets"][0])
+        self.music_preset_menu.grid(row=1, column=1, padx=(0, 8), pady=8, sticky="ew")
+        self.btn_test_music = ctk.CTkButton(
+            music_card, text="▶", width=38, fg_color=ACCENT_INDIGO, hover_color=ACCENT_INDIGO_HOVER, command=self._toggle_music_preview
+        )
+        self.btn_test_music.grid(row=1, column=2, padx=(0, 18), pady=8)
+
+        self._reg(ctk.CTkLabel(music_card, text=s["music_vol"], text_color=TEXT_MUTED), "music_vol").grid(row=2, column=0, padx=(18, 8), pady=8, sticky="w")
+        self.bg_music_vol_var = ctk.DoubleVar(value=0.18)
+        self.music_vol_slider = ctk.CTkSlider(
+            music_card, from_=0.05, to=0.60, number_of_steps=55, variable=self.bg_music_vol_var, command=self._on_music_vol_changed
+        )
+        self.music_vol_slider.grid(row=2, column=1, padx=(0, 8), pady=8, sticky="ew")
+        self.music_vol_lbl = ctk.CTkLabel(music_card, text="18%", width=38, anchor="e")
+        self.music_vol_lbl.grid(row=2, column=2, padx=(0, 18), pady=8)
+
+        self._reg(ctk.CTkLabel(music_card, text=s["music_bed"], text_color=TEXT_MUTED), "music_bed").grid(row=3, column=0, padx=(18, 8), pady=8, sticky="w")
+        self.bg_music_entry = ctk.CTkEntry(
+            music_card, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="Optional .mp3/.wav (e.g. Interstellar)"
+        )
+        self.bg_music_entry.grid(row=3, column=1, padx=(0, 8), pady=8, sticky="ew")
+        self._reg(ctk.CTkButton(music_card, text=s["browse"], width=72, command=self._browse_music), "browse").grid(row=3, column=2, padx=(0, 18), pady=8)
+
+        # Clean 2-column grid of switches
+        sw_frame = ctk.CTkFrame(music_card, fg_color=BG_INPUT, corner_radius=12, border_width=1, border_color=BORDER_SUBTLE)
+        sw_frame.grid(row=4, column=0, columnspan=3, padx=18, pady=(16, 18), sticky="ew")
+        sw_frame.grid_columnconfigure(0, weight=1)
+        sw_frame.grid_columnconfigure(1, weight=1)
+
+        self.show_captions_var = ctk.BooleanVar(value=True)
+        self.chapter_bar_var = ctk.BooleanVar(value=True)
+        self.title_card_var = ctk.BooleanVar(value=True)
+        self.summary_card_var = ctk.BooleanVar(value=True)
+        self.bg_music_var = ctk.BooleanVar(value=True)
+        self.smooth_trans_var = ctk.BooleanVar(value=True)
+        self.lively_mode_var = ctk.BooleanVar(value=True)
+        self.show_nameplates_var = ctk.BooleanVar(value=False)
+
+        switches = [
+            ("captions", self.show_captions_var),
+            ("space_music", self.bg_music_var),
+            ("chapter_bar", self.chapter_bar_var),
+            ("crossfades", self.smooth_trans_var),
+            ("title_card", self.title_card_var),
+            ("lively_mode", self.lively_mode_var),
+            ("recap_card", self.summary_card_var),
+            ("nameplates", self.show_nameplates_var),
+        ]
+        for idx, (k, var) in enumerate(switches):
+            self._reg(ctk.CTkSwitch(sw_frame, text=s[k], variable=var), k).grid(
+                row=idx // 2, column=idx % 2, padx=16, pady=10, sticky="w"
+            )
+
+    # ---------- PAGE 4: RENDER & EXPORT DASHBOARD ----------
+    def _build_page_render(self, parent, s: dict) -> None:
+        page = ctk.CTkFrame(parent, fg_color="transparent")
+        page.grid_rowconfigure(3, weight=1)
+        page.grid_columnconfigure(0, weight=1)
+        self._pages["render"] = page
+
+        hdr = ctk.CTkFrame(page, fg_color="transparent")
+        hdr.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        self._reg(
+            ctk.CTkLabel(hdr, text=s["p4_hdr"], font=ctk.CTkFont(size=22, weight="bold"), text_color="#F8FAFC"),
+            "p4_hdr",
+        ).pack(anchor="w")
+        self._reg(
+            ctk.CTkLabel(hdr, text=s["p4_sub"], font=ctk.CTkFont(size=13), text_color=TEXT_MUTED),
+            "p4_sub",
+        ).pack(anchor="w", pady=(2, 0))
+
+        # Summary Banner Card
+        sum_card = self._card(page, fg_color=BG_CARD_ALT)
+        sum_card.grid(row=1, column=0, sticky="ew", pady=(0, 12))
+        self.render_summary_lbl = ctk.CTkLabel(
+            sum_card, text="", font=ctk.CTkFont(size=14, weight="bold"), text_color="#E2E8F0", justify="left"
+        )
+        self.render_summary_lbl.pack(padx=18, pady=14, anchor="w")
+
+        # Controls Card
+        ctrl_card = self._card(page)
+        ctrl_card.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+        ctrl_card.grid_columnconfigure(1, weight=1)
+
+        self._reg(ctk.CTkLabel(ctrl_card, text=s["export_lbl"], text_color=TEXT_MUTED), "export_lbl").grid(
+            row=0, column=0, padx=(18, 10), pady=14, sticky="w"
+        )
+        self.export_menu = ctk.CTkOptionMenu(ctrl_card, values=s["export_modes"])
+        self.export_menu.set(s["export_modes"][2])
+        self.export_menu.grid(row=0, column=1, padx=(0, 16), pady=14, sticky="ew")
+
+        self.resume_render_var = ctk.BooleanVar(value=False)
+        self._reg(ctk.CTkSwitch(ctrl_card, text=s["resume_render"], variable=self.resume_render_var), "resume_render").grid(
+            row=0, column=2, padx=(0, 18), pady=14, sticky="e"
+        )
+
+        # Primary + Secondary Action Buttons
+        btn_grid = ctk.CTkFrame(ctrl_card, fg_color="transparent")
+        btn_grid.grid(row=1, column=0, columnspan=3, padx=18, pady=(0, 14), sticky="ew")
+        btn_grid.grid_columnconfigure(0, weight=2)
+        btn_grid.grid_columnconfigure(1, weight=1)
+        btn_grid.grid_columnconfigure(2, weight=1)
+        btn_grid.grid_columnconfigure(3, weight=1)
+
         self.btn_render_all = self._reg(
-            ctk.CTkButton(render_row, text=s["render_all"], fg_color="#2A9D8F", command=lambda: self._start_render(selected_only=False)),
+            ctk.CTkButton(
+                btn_grid, text=s["render_all"], height=46, corner_radius=12,
+                font=ctk.CTkFont(size=15, weight="bold"),
+                fg_color=ACCENT_GREEN, hover_color=ACCENT_GREEN_HOVER,
+                command=lambda: self._start_render(selected_only=False),
+            ),
             "render_all",
         )
-        self.btn_render_all.grid(row=0, column=1, padx=(5, 0), sticky="ew")
+        self.btn_render_all.grid(row=0, column=0, padx=(0, 8), sticky="ew")
 
-        # Dedicated 1-Click Merge Button + Open Clips Folder
-        merge_row = ctk.CTkFrame(p3, fg_color="transparent")
-        merge_row.grid(row=25, column=0, columnspan=2, padx=10, pady=4, sticky="ew")
-        merge_row.grid_columnconfigure(0, weight=2)
-        merge_row.grid_columnconfigure(1, weight=1)
+        self.btn_render_one = self._reg(
+            ctk.CTkButton(
+                btn_grid, text=s["render_one"], height=46, corner_radius=12,
+                fg_color=ACCENT_BLUE, hover_color=ACCENT_BLUE_HOVER,
+                command=lambda: self._start_render(selected_only=True),
+            ),
+            "render_one",
+        )
+        self.btn_render_one.grid(row=0, column=1, padx=(0, 8), sticky="ew")
+
         self._reg(
-            ctk.CTkButton(merge_row, text=s["merge_all"], fg_color="#E76F51", command=self._merge_now),
+            ctk.CTkButton(
+                btn_grid, text=s["merge_all"], height=46, corner_radius=12,
+                fg_color=ACCENT_AMBER, hover_color=ACCENT_AMBER_HOVER,
+                command=self._merge_now,
+            ),
             "merge_all",
-        ).grid(row=0, column=0, padx=(0, 5), sticky="ew")
+        ).grid(row=0, column=2, padx=(0, 8), sticky="ew")
+
         self._reg(
-            ctk.CTkButton(merge_row, text=s["open_clips"], fg_color="#444444", command=self._open_clips_folder),
+            ctk.CTkButton(
+                btn_grid, text=s["open_clips"], height=46, corner_radius=12,
+                fg_color=BG_CARD_ALT, hover_color="#26344F", border_width=1, border_color=BORDER_SUBTLE,
+                command=self._open_clips_folder,
+            ),
             "open_clips",
-        ).grid(row=0, column=1, padx=(5, 0), sticky="ew")
+        ).grid(row=0, column=3, sticky="ew")
 
-        self.progress_bar = ctk.CTkProgressBar(p3)
+        # Progress bar
+        prog_row = ctk.CTkFrame(ctrl_card, fg_color="transparent")
+        prog_row.grid(row=2, column=0, columnspan=3, padx=18, pady=(0, 16), sticky="ew")
+        prog_row.grid_columnconfigure(0, weight=1)
+        self.progress_bar = ctk.CTkProgressBar(prog_row, height=12, progress_color=ACCENT_GREEN)
         self.progress_bar.set(0.0)
-        self.progress_bar.grid(row=26, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
+        self.progress_bar.grid(row=0, column=0, padx=(0, 12), sticky="ew")
+        self.progress_pct_lbl = ctk.CTkLabel(prog_row, text="0%", width=42, font=ctk.CTkFont(weight="bold"))
+        self.progress_pct_lbl.grid(row=0, column=1)
+
+        # Terminal Live Log Card
+        log_card = self._card(page)
+        log_card.grid(row=3, column=0, sticky="nsew")
+        log_card.grid_rowconfigure(1, weight=1)
+        log_card.grid_columnconfigure(0, weight=1)
 
         self._reg(
-            ctk.CTkLabel(p3, text=s["live_log"], font=ctk.CTkFont(size=12, weight="bold")),
+            ctk.CTkLabel(log_card, text=s["live_log"], font=ctk.CTkFont(size=13, weight="bold"), text_color=TEXT_MUTED),
             "live_log",
-        ).grid(row=27, column=0, columnspan=2, padx=10, pady=(4, 0), sticky="w")
-        self.log_box = ctk.CTkTextbox(p3, height=110, wrap="word")
-        self.log_box.grid(row=28, column=0, columnspan=2, padx=10, pady=(2, 10), sticky="ew")
-        prof = load_channel_profile(BASE_DIR)
-        key_cnt = get_key_pool(BASE_DIR).count
-        self._log(
-            f"AstroLab Studio v9 جاهز | وضع الوثائقي الجامعي | تثبيت ضيف واحد مُفعّل | "
-            f"المحاور=Astro ({HOST_PROFILE['kokoro_voice']}) | {key_cnt} مفتاح Gemini"
+        ).grid(row=0, column=0, padx=16, pady=(12, 4), sticky="w")
+        self.log_box = ctk.CTkTextbox(
+            log_card, wrap="word", fg_color="#080C14", border_width=1, border_color=BORDER_SUBTLE,
+            font=ctk.CTkFont(family="Consolas", size=12), text_color="#CBD5E1",
+        )
+        self.log_box.grid(row=1, column=0, padx=14, pady=(0, 14), sticky="nsew")
+
+    # ==================== CORE LOGIC & HANDLERS ====================
+    def _update_render_summary(self) -> None:
+        proj = self.project_entry.get().strip() or "astro_demo"
+        guest = get_guest_info(self._get_episode_guest_id())["name"]
+        eng = self._active_voice_engine_id()
+        _, _, preset, vol = self._get_music_settings()
+        n = len(self.clips)
+        self.sidebar_status_lbl.configure(text=f"🎬 {n} clips  •  💾 Auto-Save")
+        self.render_summary_lbl.configure(
+            text=f"📁 {proj}    |    🎬 {n} Clips    |    🧑‍🔬 Astro + {guest}    |    🎙️ {eng}    |    🎵 {preset} ({int(vol*100)}%)"
         )
 
     def _poll_ui_queue(self) -> None:
-        """Drain thread-safe UI queue on the main Tkinter thread every 50ms."""
         try:
             while True:
                 kind, payload = self._ui_queue.get_nowait()
@@ -731,6 +1069,7 @@ class AstroLabStudioApp(ctk.CTk):
             if self.friend_voice_menu.get() not in KOKORO_VOICE_OPTIONS:
                 gid = self._get_episode_guest_id()
                 self.friend_voice_menu.set(get_kokoro_option_for_voice(get_guest_info(gid)["kokoro_voice"]))
+        self._update_render_summary()
 
     def _refresh_voicestudio_voices(self) -> None:
         self.btn_refresh_vs.configure(state="disabled", text="...")
@@ -752,12 +1091,13 @@ class AstroLabStudioApp(ctk.CTk):
                     self.friend_voice_menu.set(cur_fr if cur_fr in vlist else fallback_fr)
                     if "VoiceStudio" not in self.voice_engine_menu.get():
                         self.voice_engine_menu.set(UI_STRINGS[self.ui_lang]["voice_engines"][1])
-                    self._log(f"[VoiceStudio] تم الاتصال بنجاح! تم تحميل {len(vlist)} صوت (بما فيها أصواتك المخصصة).")
+                    self._update_render_summary()
+                    self._log(f"[VoiceStudio] تم الاتصال بنجاح! تم تحميل {len(vlist)} صوت.")
 
                 self._ui_queue.put(("call", _apply))
             except Exception as exc:
                 err = str(exc)
-                self._ui_queue.put(("call", lambda m=err: self._log(f"[VoiceStudio] تعذر الاتصال (تأكد إن برنامج VoiceStudio مفتوح): {m}")))
+                self._ui_queue.put(("call", lambda m=err: self._log(f"[VoiceStudio] تعذر الاتصال: {m}")))
             finally:
                 self._ui_queue.put(("call", lambda: self.btn_refresh_vs.configure(state="normal", text="↻")))
 
@@ -770,7 +1110,7 @@ class AstroLabStudioApp(ctk.CTk):
         eng = "voicestudio" if self._active_voice_engine_id() == "voicestudio" else "kokoro"
         voice_id = parse_kokoro_voice_id(voice_label, fallback="demo0001" if eng == "voicestudio" else "am_echo")
         btn.configure(state="disabled", text="...")
-        self._log(f"[{eng.upper()} Preview] Synthesizing {speaker} sample ({voice_id})...")
+        self._log(f"[{eng.upper()} Preview] Synthesizing {speaker} ({voice_id})...")
 
         def worker() -> None:
             try:
@@ -782,7 +1122,9 @@ class AstroLabStudioApp(ctk.CTk):
                     os.startfile(str(wav_path))
                 self._log(f"[{eng.upper()} Preview] Playing {speaker} = {voice_id}")
             except Exception as exc:
-                self._log(f"[{eng.upper()} Preview Error] {exc}")
+                err = str(exc)
+                self._log(f"[{eng.upper()} Preview Error] {err}")
+                self._ui_queue.put(("call", lambda m=err: messagebox.showwarning("Voice Preview", m)))
             finally:
                 self._ui_queue.put(("call", lambda b=btn: b.configure(state="normal", text="▶")))
 
@@ -798,7 +1140,6 @@ class AstroLabStudioApp(ctk.CTk):
             pass
 
     def _save_session(self, silent: bool = True) -> None:
-        """Auto-save entire studio workspace (script, settings, clips) so nothing is ever lost."""
         try:
             self._apply_clip_edits(silent=True)
             state = {
@@ -839,7 +1180,6 @@ class AstroLabStudioApp(ctk.CTk):
             pass
 
     def _load_session(self) -> None:
-        """Restore the last saved workspace (script, title, settings, storyboard) on startup."""
         sf = BASE_DIR / "session_state.json"
         if not sf.exists():
             self._load_default_storyboard()
@@ -900,7 +1240,7 @@ class AstroLabStudioApp(ctk.CTk):
                 self._select_clip(0)
             else:
                 self._load_default_storyboard()
-            self._log(f"تم استرجاع آخر جلسة عمل تلقائياً ({st.get('project_name', 'astro_demo')} — {len(self.clips)} مشهد)")
+            self._log(f"تم استرجاع آخر جلسة تلقائياً ({st.get('project_name', 'astro_demo')} — {len(self.clips)} مشهد)")
         except Exception:
             self._load_default_storyboard()
 
@@ -944,7 +1284,8 @@ class AstroLabStudioApp(ctk.CTk):
         if self._active_voice_engine_id() != "voicestudio":
             self.friend_voice_menu.set(get_kokoro_option_for_voice(info["kokoro_voice"]))
         self._refresh_clip_list()
-        self._log(f"[Cast] Episode Guest set to {info['label']} (Voice: {info['kokoro_voice']})")
+        self._update_render_summary()
+        self._log(f"[Cast] Episode Guest set to {info['label']}")
 
     def _refresh_clip_list(self) -> None:
         for b in self._clip_buttons:
@@ -954,30 +1295,37 @@ class AstroLabStudioApp(ctk.CTk):
         ep_guest = self._get_episode_guest_id()
         lock_guest = bool(self.lock_guest_var.get())
         for idx, c in enumerate(self.clips):
-            preview = (c.get("text") or "")[:38]
+            preview = (c.get("text") or "")[:36]
             mode_lbl = c.get("mode") or "two_shot"
             if (c.get("speaker") or "doc") == "doc":
                 spk_lbl = "Astro"
             else:
                 gid = ep_guest if lock_guest else normalize_guest_id(c.get("guest"), fallback=ep_guest)
                 spk_lbl = get_guest_info(gid)["name"].title()
-            label = f"#{idx+1:02d} [{mode_lbl}] {spk_lbl}: {preview}..."
+            label = f"#{idx+1:02d}  [{mode_lbl}]  {spk_lbl}: {preview}..."
+            is_sel = idx == self.selected_idx
             btn = ctk.CTkButton(
                 self.clip_scroll,
                 text=label,
                 anchor="w",
-                fg_color="#3A7CA5" if idx == self.selected_idx else "#2B2B2B",
+                height=38,
+                corner_radius=8,
+                fg_color=ACCENT_BLUE if is_sel else BG_CARD,
+                hover_color=ACCENT_BLUE_HOVER if is_sel else BG_CARD_ALT,
+                border_width=1,
+                border_color=ACCENT_BLUE if is_sel else BORDER_SUBTLE,
                 command=lambda i=idx: self._select_clip(i),
             )
             btn.grid(row=idx, column=0, padx=4, pady=3, sticky="ew")
             self._clip_buttons.append(btn)
+        self._update_render_summary()
 
     def _select_clip(self, idx: int) -> None:
         if self.selected_idx is not None and self.selected_idx != idx and 0 <= self.selected_idx < len(self.clips):
             self._apply_clip_edits(silent=True)
         self.selected_idx = idx
         c = self.clips[idx]
-        mode_val = (c.get("mode") or "two_shot")
+        mode_val = c.get("mode") or "two_shot"
         self.mode_menu.set(mode_val if mode_val in MODES else "two_shot")
         default_bg = "astro_whiteboard" if mode_val in ("whiteboard_ref", "whiteboard_sketch") else "observatory_lounge"
         bg_val = c.get("background") or default_bg
@@ -990,41 +1338,29 @@ class AstroLabStudioApp(ctk.CTk):
             self.clip_guest_menu.set(GUEST_CAST[clip_guest_raw]["label"])
         else:
             self.clip_guest_menu.set(s["ep_default_guest"])
-        doc_em = c.get("doc_emotion") or "neutral"
-        self.doc_em_menu.set(doc_em if doc_em in EMOTIONS else "neutral")
-        fr_em = c.get("friend_emotion") or "neutral"
-        self.fr_em_menu.set(fr_em if fr_em in EMOTIONS else "neutral")
-        sfx_val = c.get("sfx") or ""
-        self.sfx_menu.set(sfx_val if sfx_val in SFX_OPTIONS else "")
-        prop_val = c.get("prop_icon") or ""
-        self.prop_icon_menu.set(prop_val if prop_val in PROP_ICONS else "")
-        sim_val = c.get("board_sim") or ""
-        self.board_sim_menu.set(sim_val if sim_val in BOARD_SIMS else "")
-        cam_val = c.get("camera") or "auto_speaker_focus"
-        self.cam_menu.set(cam_val if cam_val in CAMERAS else "auto_speaker_focus")
-        mv_val = c.get("move_action") or "none"
-        self.move_menu.set(mv_val if mv_val in MOVE_ACTIONS else "none")
-        sk_val = c.get("sketch_style") or "diagram"
-        self.sketch_style_menu.set(sk_val if sk_val in SKETCH_STYLES else "diagram")
+        self.doc_em_menu.set(c.get("doc_emotion") if c.get("doc_emotion") in EMOTIONS else "neutral")
+        self.fr_em_menu.set(c.get("friend_emotion") if c.get("friend_emotion") in EMOTIONS else "neutral")
+        self.sfx_menu.set(c.get("sfx") if c.get("sfx") in SFX_OPTIONS else "")
+        self.prop_icon_menu.set(c.get("prop_icon") if c.get("prop_icon") in PROP_ICONS else "")
+        self.board_sim_menu.set(c.get("board_sim") if c.get("board_sim") in BOARD_SIMS else "")
+        self.cam_menu.set(c.get("camera") if c.get("camera") in CAMERAS else "auto_speaker_focus")
+        self.move_menu.set(c.get("move_action") if c.get("move_action") in MOVE_ACTIONS else "none")
+        self.sketch_style_menu.set(c.get("sketch_style") if c.get("sketch_style") in SKETCH_STYLES else "diagram")
         self.show_hand_var.set(bool(True if c.get("show_hand") is None else c.get("show_hand")))
         self.reveal_color_var.set(bool(True if c.get("reveal_color") is None else c.get("reveal_color")))
-        self.clip_nameplate_var.set(bool(True if c.get("show_nameplate") is None else c.get("show_nameplate")))
-        ov_val = c.get("overlay_format") or "green_screen"
-        self.overlay_menu.set(ov_val if ov_val in OVERLAY_FORMATS else "green_screen")
-        self.wb_entry.delete(0, "end")
-        self.wb_entry.insert(0, str(c.get("whiteboard_text") or "").replace("\n", "\\n"))
-        self.chapter_entry.delete(0, "end")
-        self.chapter_entry.insert(0, str(c.get("chapter") or ""))
-        self.citation_entry.delete(0, "end")
-        self.citation_entry.insert(0, str(c.get("citation") or ""))
-        self.chart_entry.delete(0, "end")
-        self.chart_entry.insert(0, str(c.get("chart_data") or ""))
-        self.img_entry.delete(0, "end")
-        self.img_entry.insert(0, c.get("whiteboard_image") or "")
-        self.delay_entry.delete(0, "end")
-        self.delay_entry.insert(0, str(c.get("board_reveal_delay") or 0.0))
-        self.custom_audio_entry.delete(0, "end")
-        self.custom_audio_entry.insert(0, c.get("custom_audio") or "")
+        self.clip_nameplate_var.set(bool(False if c.get("show_nameplate") is None else c.get("show_nameplate")))
+        self.overlay_menu.set(c.get("overlay_format") if c.get("overlay_format") in OVERLAY_FORMATS else "green_screen")
+        for entry, val in [
+            (self.wb_entry, str(c.get("whiteboard_text") or "").replace("\n", "\\n")),
+            (self.chapter_entry, str(c.get("chapter") or "")),
+            (self.citation_entry, str(c.get("citation") or "")),
+            (self.chart_entry, str(c.get("chart_data") or "")),
+            (self.img_entry, c.get("whiteboard_image") or ""),
+            (self.delay_entry, str(c.get("board_reveal_delay") or 0.0)),
+            (self.custom_audio_entry, c.get("custom_audio") or ""),
+        ]:
+            entry.delete(0, "end")
+            entry.insert(0, val)
         self.clip_text_box.delete("1.0", "end")
         self.clip_text_box.insert("1.0", c.get("text") or "")
         self._refresh_clip_list()
@@ -1077,7 +1413,7 @@ class AstroLabStudioApp(ctk.CTk):
                 "background": "observatory_lounge",
                 "speaker": "doc",
                 "guest": "",
-                "show_nameplate": True,
+                "show_nameplate": False,
                 "text": "New dialogue line.",
                 "doc_emotion": "neutral",
                 "friend_emotion": "neutral",
@@ -1088,10 +1424,11 @@ class AstroLabStudioApp(ctk.CTk):
             }
         )
         self._select_clip(len(self.clips) - 1)
+        self._save_session(silent=True)
 
     def _save_json(self) -> None:
         self._save_session(silent=False)
-        self._log(f"تم حفظ {len(self.clips)} مشهد + السكريبت والإعدادات تلقائياً")
+        self._log(f"تم حفظ {len(self.clips)} مشهد + السكريبت والإعدادات.")
 
     def _browse_media(self) -> None:
         path = filedialog.askopenfilename(
@@ -1147,7 +1484,7 @@ class AstroLabStudioApp(ctk.CTk):
                     self.img_entry.insert(0, str(gen_path))
                 self._log(f"Clip #{clip_idx + 1}: Linked AI sketch -> {gen_path.name}")
             else:
-                self._log(f"Clip #{clip_idx + 1}: Could not generate AI sketch (check API key/model access).")
+                self._log(f"Clip #{clip_idx + 1}: Could not generate AI sketch.")
         finally:
             self.btn_gen_sketch.configure(state="normal", text=UI_STRINGS[self.ui_lang]["gen_sketch"])
 
@@ -1199,11 +1536,10 @@ class AstroLabStudioApp(ctk.CTk):
                     winsound.PlaySound(str(target), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)
                     self._music_playing = True
                     self._ui_queue.put(("call", lambda: self.btn_test_music.configure(state="normal", text="⏹")))
-                    self._log(f"[Music Preview] Playing {target.name} (click ⏹ to stop)")
+                    self._log(f"[Music Preview] Playing {target.name}")
                 else:
                     os.startfile(str(target))
                     self._ui_queue.put(("call", lambda: self.btn_test_music.configure(state="normal", text="▶")))
-                    self._log(f"[Music Preview] Opened external player for {target.name}")
             except Exception as exc:
                 self._music_playing = False
                 self._ui_queue.put(("call", lambda: self.btn_test_music.configure(state="normal", text="▶")))
@@ -1240,11 +1576,7 @@ class AstroLabStudioApp(ctk.CTk):
                 bg_music_volume=bg_music_volume,
                 smooth_transitions=smooth_transitions,
             )
-            self._log(
-                f"Merged full video: {full_path} "
-                f"(music={'ON' if bg_music_enabled else 'OFF'} [{bg_music_preset} @ {int(bg_music_volume*100)}%], "
-                f"crossfade={'ON' if smooth_transitions else 'OFF'})"
-            )
+            self._log(f"Merged full video: {full_path}")
             os.startfile(str(full_path.parent))
         except Exception as exc:
             self._log(f"Merge Error: {exc}")
@@ -1265,7 +1597,7 @@ class AstroLabStudioApp(ctk.CTk):
         lock_guest = bool(self.lock_guest_var.get())
 
         self._director_running = True
-        self.btn_run_director.configure(state="disabled", text="جاري الإخراج...")
+        self.btn_run_director.configure(state="disabled", text="⏳ جاري الإخراج...")
         self._log("جاري التقسيم السريع أوفلاين..." if backend == "offline" else f"جاري تشغيل المخرج الذكي ({acad_level})...")
 
         def worker() -> None:
@@ -1296,6 +1628,7 @@ class AstroLabStudioApp(ctk.CTk):
                 self._select_clip(0)
             self._save_session(silent=True)
             self._log(msg)
+            self._switch_page("board")
         finally:
             self._director_running = False
             self.btn_run_director.configure(state="normal", text=UI_STRINGS[self.ui_lang]["run_dir"])
@@ -1313,6 +1646,7 @@ class AstroLabStudioApp(ctk.CTk):
             messagebox.showwarning("لا توجد مشاهد", "أضف مشاهد أو شغّل المخرج الذكي قبل الرندر.")
             return
         self._save_session(silent=True)
+        self._switch_page("render")
         indices = [self.selected_idx] if (selected_only and self.selected_idx is not None) else list(range(len(self.clips)))
         project = self.project_entry.get().strip() or "astro_demo"
         export_mode = "separate" if selected_only else EXPORT_MAP.get(self.export_menu.get(), "separate")
@@ -1329,6 +1663,7 @@ class AstroLabStudioApp(ctk.CTk):
                 "doc": parse_kokoro_voice_id(self.doc_voice_menu.get(), "demo0001"),
                 "friend": parse_kokoro_voice_id(self.friend_voice_menu.get(), "demo0001"),
             }
+
         default_guest = self._get_episode_guest_id()
         lock_guest = bool(self.lock_guest_var.get())
         show_nameplates = bool(self.show_nameplates_var.get())
@@ -1346,15 +1681,10 @@ class AstroLabStudioApp(ctk.CTk):
         self.btn_render_one.configure(state="disabled")
         self.btn_render_all.configure(state="disabled")
         self.progress_bar.set(0.0)
-        voice_note = (
-            f"{voice_engine}(Host={voice_overrides['doc']}, Guest={voice_overrides['friend']})"
-            if voice_overrides
-            else voice_engine
-        )
+        self.progress_pct_lbl.configure(text="0%")
         self._log(
-            f"Starting render ({len(indices)} clip(s), guest={default_guest} "
-            f"[{'LOCKED' if lock_guest else 'multi'}], chapters={'ON' if show_chapter_bar else 'OFF'}, "
-            f"recap={'ON' if include_summary_card else 'OFF'}, voice={voice_note}, export={export_mode})..."
+            f"Starting render ({len(indices)} clip(s), guest={default_guest}, voice={voice_engine}, "
+            f"resume={'ON' if resume_existing else 'OFF'}, export={export_mode})..."
         )
 
         def worker():
@@ -1392,7 +1722,12 @@ class AstroLabStudioApp(ctk.CTk):
             except Exception as exc:
                 err_msg = str(exc)
                 self._ui_queue.put(
-                    ("call", lambda m=err_msg: self._log(f"Render Error: {m}\n💡 نصيحة: فعّل خيار 'استكمال الرندر' واضغط 'رندر كل المشاهد' ليكمل من آخر مشهد بدون إعادة البداية."))
+                    (
+                        "call",
+                        lambda m=err_msg: self._log(
+                            f"Render Error: {m}\n💡 نصيحة: فعّل خيار 'استكمال الرندر' واضغط 'رندر كل المشاهد' ليكمل من آخر مشهد بدون إعادة البداية."
+                        ),
+                    )
                 )
             finally:
                 self._ui_queue.put(("call", self._enable_buttons))
@@ -1407,7 +1742,9 @@ class AstroLabStudioApp(ctk.CTk):
                 self.img_entry.insert(0, wb_img)
 
     def _update_progress(self, pct: float, msg: str) -> None:
-        self.progress_bar.set(max(0.0, min(1.0, pct)))
+        clamped = max(0.0, min(1.0, pct))
+        self.progress_bar.set(clamped)
+        self.progress_pct_lbl.configure(text=f"{int(round(clamped * 100))}%")
         self._log(msg)
 
     def _enable_buttons(self) -> None:
