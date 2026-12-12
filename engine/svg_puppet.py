@@ -2185,6 +2185,7 @@ window.applyFrame = function(frame) {{
 
   // 5. Character Customizer (Outfit colors, Hair colors, Optional Host Glasses)
   const useCustom = !!fx.custom_colors;
+  const activeGuestId = frame.guest_id || "dr_nova";
   const hostGlasses = document.getElementById("doc_custom_glasses");
   if (hostGlasses) hostGlasses.style.display = (useCustom && !!fx.host_glasses) ? "inline" : "none";
   const hoodieMain = document.getElementById("doc_hoodie_main");
@@ -2194,11 +2195,11 @@ window.applyFrame = function(frame) {{
     if (el) el.setAttribute("fill", (useCustom && fx.host_hair) ? fx.host_hair : "#2B2A33");
   }});
   if (useCustom && fx.guest_outfit) {{
-    const gTorso = document.querySelector(`#friend_torso .guest-layer[data-guest="${{gid}}"] path`);
+    const gTorso = document.querySelector(`#friend_torso .guest-layer[data-guest="${{activeGuestId}}"] path`);
     if (gTorso) gTorso.setAttribute("fill", fx.guest_outfit);
   }}
   if (useCustom && fx.guest_hair) {{
-    document.querySelectorAll(`#friend_hair_back .guest-layer[data-guest="${{gid}}"] path, #friend_hair_back .guest-layer[data-guest="${{gid}}"] circle, #friend_head_base .guest-layer[data-guest="${{gid}}"] path`).forEach(el => {{
+    document.querySelectorAll(`#friend_hair_back .guest-layer[data-guest="${{activeGuestId}}"] path, #friend_hair_back .guest-layer[data-guest="${{activeGuestId}}"] circle, #friend_head_base .guest-layer[data-guest="${{activeGuestId}}"] path`).forEach(el => {{
       const curFill = el.getAttribute("fill") || "";
       if (curFill && curFill !== "none" && !curFill.includes("rgba")) el.setAttribute("fill", fx.guest_hair);
     }});
