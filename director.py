@@ -35,7 +35,7 @@ Split the user's raw script and instructions into a JSON array of distinct clips
 Apply the AstroLab Edutainment Documentary Formula:
 1. HOOK: Open clip #1 with high visual energy ("solo_focus" on "deep_space_stage" or lively "two_shot") + a punchy prop_icon and sfx ("cosmic_boom" or "whoosh").
 2. VISUAL RHYTHM: Never keep the exact same mode/framing for more than 2 consecutive clips; alternate naturally between interview ("two_shot"), board callouts ("whiteboard_ref"), full-screen diagrams ("whiteboard_sketch"), and dramatic/funny punchlines ("solo_focus").
-3. PLAYFUL LEARNING: Use expressive emotions ("playful", "shocked", "laughing", "confused", "skeptical") and sprinkle pop-up visual icons ("prop_icon") on key reveals, analogies, and mind-blowing numbers.
+3. PLAYFUL LEARNING & EMOTIONAL ARC (RETENTION): NEVER leave both "doc_emotion" and "friend_emotion" as "neutral" on consecutive clips! Build an engaging rollercoaster of curiosity, wonder, surprise, and humor using "excited", "amazed", "laughing", "shocked", "confused", "playful", and "skeptical". ALWAYS give the listening character an active reaction (e.g., Guest explains with "excited" -> Host listens with "amazed" or "shocked"; Host jokes with "playful" -> Guest reacts with "laughing" or "sarcastic"). Use camera "dramatic_punch_in" on the biggest mind-blowing reveal or funniest punchline!
 Vary the visual "mode" across clips so the video is dynamic and balanced:
 - "two_shot": host and guest in the observatory lounge (default for documentary interview dialogue & back-and-forth)
 - "solo_focus": single character framed cleanly on the deep space stage for dramatic cosmic reveals, thought experiments, or punchlines
@@ -52,15 +52,15 @@ Each clip MUST be a JSON object with these exact keys:
 - "citation": optional brief academic reference when citing a theory, constant, or mission (e.g., "Ref: Einstein (1915), General Relativity" or "Source: EHT Collaboration (2019)"), else ""
 - "chart_data": optional quantitative scale comparison for "whiteboard_ref" formatted as "Label A: 11.2 km/s | Label B: 618 km/s | Label C: 150,000 km/s", else ""
 - "text": ONLY the clean spoken words. NEVER include stage directions in parentheses/brackets like (smiling) or [shocked], and NEVER include literal laughter like "Ha ha ha".
-- "doc_emotion": "neutral" | "playful" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
-- "friend_emotion": "neutral" | "playful" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
+- "doc_emotion": "neutral" | "playful" | "excited" | "amazed" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
+- "friend_emotion": same options (give the listener an active reaction!)
 - "doc_arm": "rest" | "explain_open" | "both_hands_open" | "point_up" | "point_friend" | "hip" | "shrug" | "fist" | "wave" | "hands_on_head" | "facepalm" | "scratch_head"
 - "friend_arm": same options
 - "whiteboard_text": ALWAYS populate concise Title + 1-3 short bullet points whenever mode is "whiteboard_ref" or "whiteboard_sketch" (or background is a board). Wrap key astrophysics terms, constants, or values in double brackets like [[Event Horizon]] or [[300,000 km/s]] for yellow highlighter sweeps, and wrap real physics equations in $$...$$ (e.g. $$r_s = \\frac{2GM}{c^2}$$ or $$t' = \\frac{t}{\\sqrt{1 - v^2/c^2}}$$) on "physics_chalkboard" for university-grade math rendering! Leave "" on outer-space planet lounge dialogue clips.
 - "sketch_prompt": ONLY populate when mode is "whiteboard_sketch" (leave "" for all other modes). Write a concise, clear image-generation prompt describing a minimalist black-ink physics/astrophysics textbook line-art diagram on a pure white (#FFFFFF) background with clean pointer arrows, orbital/vector lines, and short legible labels matching this clip's explanation.
-- "sfx": "" | "pop" | "whoosh" | "ding" | "cosmic_boom" | "sparkle" | "sci_fi_blip" | "chalk" | "boing" (use "cosmic_boom" for mind-blowing cosmic reveals, "sparkle" for awe/ideas, "sci_fi_blip" for A.R.I.A., "chalk" for physics_chalkboard, "boing" for funny reactions)
+- "sfx": "" | "pop" | "whoosh" | "ding" | "cosmic_boom" | "sparkle" | "sci_fi_blip" | "chalk" | "boing" | "wow_shimmer" | "gasp_whoosh" | "comic_pop" (use "wow_shimmer" for amazed cosmic wonder, "gasp_whoosh" for shocked/dramatic_punch_in, "comic_pop" for funny/playful banter, "cosmic_boom" for mind-blowing reveals, "chalk" for physics_chalkboard)
 - "prop_icon": "" (leave "" by default unless the user explicitly asks for pop-up icons)
-- "camera": "auto_speaker_focus" | "none" | "slow_zoom_in" | "focus_speaker" | "zoom_to_board"
+- "camera": "auto_speaker_focus" | "dramatic_punch_in" | "none" | "slow_zoom_in" | "focus_speaker" | "zoom_to_board"
 - "move_action": "none" | "walk_to_board" | "step_forward" | "step_back" (use "walk_to_board" when Astro transitions to explain on "whiteboard_ref")
 - "board_reveal_delay": number in seconds (e.g., 1.5 if camera is "zoom_to_board", else 0)
 - "overlay_format": "green_screen"
@@ -523,6 +523,28 @@ def _offline_parse(
         # Keep prop_icon empty by default for a clean documentary look (user can enable per clip if desired)
         prop_icon = ""
 
+        # Lively emotion choreography & reactive listener pairing (never flat neutral!)
+        if any(k in low for k in ("mind blown", "amazing", "incredible", "beautiful", "universe", "galax", "imagine", "wonder")):
+            spk_em, lst_em = "amazed", "excited"
+        elif any(k in low for k in ("crazy", "insane", "billion", "trillion", "never", "impossible", "spaghett", "freight train", "exploded")):
+            spk_em, lst_em = "shocked", "shocked"
+            if mode in ("two_shot", "solo_focus"):
+                camera = "dramatic_punch_in"
+        elif any(k in low for k in ("haha", "cheat code", "good luck", "lunch", "funny", "joke", "wait")):
+            spk_em, lst_em = "playful", "laughing"
+            if mode == "solo_focus":
+                camera = "dramatic_punch_in"
+        elif "?" in text:
+            spk_em, lst_em = "confused", "playful"
+        elif idx == 0:
+            spk_em, lst_em = "excited", "playful"
+        else:
+            cycle = [("excited", "amazed"), ("playful", "skeptical"), ("amazed", "excited")]
+            spk_em, lst_em = cycle[idx % len(cycle)]
+
+        doc_em = spk_em if speaker == "doc" else lst_em
+        fr_em = spk_em if speaker == "friend" else lst_em
+
         sfx = ""
         if guest_id == "aria_ai" and speaker == "friend":
             sfx = "sci_fi_blip"
@@ -530,12 +552,14 @@ def _offline_parse(
             sfx = "chalk"
         elif mode in ("whiteboard_ref", "whiteboard_sketch"):
             sfx = "pop"
+        elif camera == "dramatic_punch_in" and spk_em == "shocked":
+            sfx = "gasp_whoosh"
+        elif spk_em == "amazed":
+            sfx = "wow_shimmer"
+        elif spk_em == "playful" and lst_em == "laughing":
+            sfx = "comic_pop"
         elif any(k in low for k in ("black hole", "event horizon", "supernova", "singularity")):
             sfx = "cosmic_boom"
-        elif any(k in low for k in ("imagine", "idea", "wonder", "amazing")):
-            sfx = "sparkle"
-        elif "!" in text and any(k in low for k in ("billion", "million", "trillion", "exploded", "crazy", "insane", "wait")):
-            sfx = "boing"
         elif idx == 0:
             sfx = "whoosh"
 
@@ -570,8 +594,8 @@ def _offline_parse(
                 "chart_data": "",
                 "show_nameplate": False,
                 "text": text,
-                "doc_emotion": "playful" if idx == 0 else "neutral",
-                "friend_emotion": "skeptical" if speaker == "friend" else "neutral",
+                "doc_emotion": doc_em,
+                "friend_emotion": fr_em,
                 "doc_arm": "explain_open" if speaker == "doc" else "rest",
                 "friend_arm": "shrug" if speaker == "friend" else "hip",
                 "whiteboard_text": wb_text,

@@ -508,22 +508,28 @@ function renderHandSVG(style) {
   `;
 }
 
-function renderEyesBrowsAccents(role, emotion, blinking) {
+function renderEyesBrowsAccents(role, emotion, blinking, gazeX = 0, gazeY = 0, t = 0) {
   const isDoc = role === "doc";
   const lx = isDoc ? 478 : 382, ly = isDoc ? 302 : 302;
   const rx = isDoc ? 598 : 512, ry = isDoc ? 295 : 305;
+  const gx = Math.max(-7, Math.min(7, gazeX || 0));
+  const gy = Math.max(-6, Math.min(6, gazeY || 0));
 
   let eyes = "", brows = "", accents = "";
 
-  // Helper for clearly OPEN, expressive eyes (white sclera + dark pupil + catchlight)
+  // Helper for clearly OPEN, expressive eyes with dynamic eye-gaze tracking
   const openEyes = (pupilDy = 0, rScale = 1.0) => `
     <ellipse cx="${lx}" cy="${ly}" rx="${18*rScale}" ry="${22*rScale}" fill="#FFFFFF" stroke="#1E1E24" stroke-width="7"/>
-    <ellipse cx="${lx+2}" cy="${ly+pupilDy}" rx="${8*rScale}" ry="${11*rScale}" fill="#1E1E24"/>
-    <circle cx="${lx+5}" cy="${ly+pupilDy-4}" r="3" fill="#FFFFFF"/>
+    <ellipse cx="${lx+gx}" cy="${ly+gy+pupilDy}" rx="${8*rScale}" ry="${11*rScale}" fill="#1E1E24"/>
+    <circle cx="${lx+gx+3}" cy="${ly+gy+pupilDy-4}" r="3.2" fill="#FFFFFF"/>
     <ellipse cx="${rx}" cy="${ry}" rx="${18*rScale}" ry="${22*rScale}" fill="#FFFFFF" stroke="#1E1E24" stroke-width="7"/>
-    <ellipse cx="${rx+2}" cy="${ry+pupilDy}" rx="${8*rScale}" ry="${11*rScale}" fill="#1E1E24"/>
-    <circle cx="${rx+5}" cy="${ry+pupilDy-4}" r="3" fill="#FFFFFF"/>
+    <ellipse cx="${rx+gx}" cy="${ry+gy+pupilDy}" rx="${8*rScale}" ry="${11*rScale}" fill="#1E1E24"/>
+    <circle cx="${rx+gx+3}" cy="${ry+gy+pupilDy-4}" r="3.2" fill="#FFFFFF"/>
   `;
+
+  // 4-point star helper for cosmic awe/amazed eyes & sparkles
+  const star4 = (cx, cy, r, fill = "#FFE66D", stroke = "#1E1E24", sw = 2.5) =>
+    `<path d="M ${cx} ${cy-r} Q ${cx} ${cy} ${cx+r} ${cy} Q ${cx} ${cy} ${cx} ${cy+r} Q ${cx} ${cy} ${cx-r} ${cy} Q ${cx} ${cy} ${cx} ${cy-r} Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
 
   if (blinking) {
     // Brief ~120ms natural blink
@@ -531,14 +537,57 @@ function renderEyesBrowsAccents(role, emotion, blinking) {
       <path d="M ${lx-16} ${ly+2} Q ${lx} ${ly+9} ${lx+16} ${ly+2}" fill="none" stroke="#1E1E24" stroke-width="8" stroke-linecap="round"/>
       <path d="M ${rx-16} ${ry+2} Q ${rx} ${ry+9} ${rx+16} ${ry+2}" fill="none" stroke="#1E1E24" stroke-width="8" stroke-linecap="round"/>
     `;
-  } else if (emotion === "laughing") {
+  } else if (emotion === "amazed") {
+    // Oversized glistening starry eyes + floating twinkling wonder sparkles!
+    const spPulse = 0.85 + 0.25 * Math.sin(t * 7.0);
     eyes = `
-      <path d="M ${lx-18} ${ly+4} Q ${lx} ${ly-18} ${lx+18} ${ly+4}" fill="none" stroke="#1E1E24" stroke-width="9" stroke-linecap="round"/>
-      <path d="M ${rx-18} ${ry+4} Q ${rx} ${ry-18} ${rx+18} ${ry+4}" fill="none" stroke="#1E1E24" stroke-width="9" stroke-linecap="round"/>
+      <ellipse cx="${lx}" cy="${ly}" rx="23" ry="26" fill="#FFFFFF" stroke="#1E1E24" stroke-width="7.5"/>
+      <ellipse cx="${lx+gx*0.6}" cy="${ly+gy*0.6}" rx="12" ry="14" fill="#1E1E24"/>
+      ${star4(lx+gx*0.6, ly+gy*0.6-1, 9.5, "#FFE66D", "none", 0)}
+      <circle cx="${lx+gx*0.6+6}" cy="${ly+gy*0.6+6}" r="3" fill="#FFFFFF"/>
+      <ellipse cx="${rx}" cy="${ry}" rx="23" ry="26" fill="#FFFFFF" stroke="#1E1E24" stroke-width="7.5"/>
+      <ellipse cx="${rx+gx*0.6}" cy="${ry+gy*0.6}" rx="12" ry="14" fill="#1E1E24"/>
+      ${star4(rx+gx*0.6, ry+gy*0.6-1, 9.5, "#FFE66D", "none", 0)}
+      <circle cx="${rx+gx*0.6+6}" cy="${ry+gy*0.6+6}" r="3" fill="#FFFFFF"/>
     `;
     brows = `
-      <path d="M ${lx-20} ${ly-30} Q ${lx} ${ly-46} ${lx+20} ${ly-30}"/>
-      <path d="M ${rx-20} ${ry-30} Q ${rx} ${ry-46} ${rx+20} ${ry-30}"/>
+      <path d="M ${lx-22} ${ly-42} Q ${lx} ${ly-64} ${lx+22} ${ly-42}"/>
+      <path d="M ${rx-22} ${ry-42} Q ${rx} ${ry-64} ${rx+22} ${ry-42}"/>
+    `;
+    const ax1 = isDoc ? 658 : 322;
+    const ax2 = isDoc ? 335 : 655;
+    accents = `
+      ${star4(ax1, 188 + Math.sin(t*5)*5, 22*spPulse, "#FFE66D", "#1E1E24", 4)}
+      ${star4(ax1 - (isDoc ? -24 : 24), 232 - Math.sin(t*5)*4, 13*spPulse, "#4CC9F0", "#1E1E24", 3)}
+      ${star4(ax2, 198 - Math.sin(t*4.5)*5, 16*spPulse, "#FFE66D", "#1E1E24", 3.5)}
+    `;
+  } else if (emotion === "excited") {
+    eyes = openEyes(-1, 1.12);
+    brows = `
+      <path d="M ${lx-22} ${ly-40} Q ${lx} ${ly-60} ${lx+22} ${ly-40}"/>
+      <path d="M ${rx-22} ${ry-40} Q ${rx} ${ry-60} ${rx+22} ${ry-40}"/>
+    `;
+    const ex = isDoc ? 654 : 330;
+    const dy = Math.sin(t * 10) * 4;
+    accents = `<g stroke="#FFE66D" stroke-width="7.5" stroke-linecap="round">
+      <line x1="${ex}" y1="${178+dy}" x2="${ex + (isDoc ? 22 : -22)}" y2="${156+dy}"/>
+      <line x1="${ex + (isDoc ? 14 : -14)}" y1="${202+dy}" x2="${ex + (isDoc ? 40 : -40)}" y2="${196+dy}"/>
+      <line x1="${ex - (isDoc ? 10 : -10)}" y1="${164+dy}" x2="${ex - (isDoc ? 4 : -4)}" y2="${138+dy}"/>
+    </g>`;
+  } else if (emotion === "laughing") {
+    eyes = `
+      <path d="M ${lx-20} ${ly+5} Q ${lx} ${ly-22} ${lx+20} ${ly+5}" fill="none" stroke="#1E1E24" stroke-width="9.5" stroke-linecap="round"/>
+      <path d="M ${rx-20} ${ry+5} Q ${rx} ${ry-22} ${rx+20} ${ry+5}" fill="none" stroke="#1E1E24" stroke-width="9.5" stroke-linecap="round"/>
+    `;
+    brows = `
+      <path d="M ${lx-20} ${ly-32} Q ${lx} ${ly-50} ${lx+20} ${ly-32}"/>
+      <path d="M ${rx-20} ${ry-32} Q ${rx} ${ry-50} ${rx+20} ${ry-32}"/>
+    `;
+    // Joyful little laugh tear-drops at outer corners!
+    const tBob = Math.sin(t * 12) * 3;
+    accents = `
+      <path d="M ${lx-30} ${ly+8+tBob} Q ${lx-44} ${ly+24+tBob} ${lx-34} ${ly+32+tBob} Q ${lx-22} ${ly+26+tBob} ${lx-30} ${ly+8+tBob} Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="3.5"/>
+      <path d="M ${rx+30} ${ry+8-tBob} Q ${rx+44} ${ry+24-tBob} ${rx+34} ${ry+32-tBob} Q ${rx+22} ${ry+26-tBob} ${rx+30} ${ry+8-tBob} Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="3.5"/>
     `;
   } else if (emotion === "facepalm") {
     eyes = `
@@ -549,18 +598,28 @@ function renderEyesBrowsAccents(role, emotion, blinking) {
     const sx = isDoc ? 348 : 652;
     accents = `<path d="M ${sx} 205 Q ${sx-13} 232 ${sx} 240 Q ${sx+13} 232 ${sx} 205 Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="4.5"/>`;
   } else if (emotion === "shocked") {
+    const vibX = Math.sin(t * 42) * 1.8;
+    const vibY = Math.cos(t * 38) * 1.5;
     eyes = `
-      <circle cx="${lx}" cy="${ly}" r="24" fill="#FFFFFF" stroke="#1E1E24" stroke-width="8"/>
-      <circle cx="${lx}" cy="${ly}" r="5.5" fill="#1E1E24"/>
-      <circle cx="${rx}" cy="${ry}" r="24" fill="#FFFFFF" stroke="#1E1E24" stroke-width="8"/>
-      <circle cx="${rx}" cy="${ry}" r="5.5" fill="#1E1E24"/>
+      <circle cx="${lx}" cy="${ly}" r="25" fill="#FFFFFF" stroke="#1E1E24" stroke-width="8"/>
+      <circle cx="${lx+vibX}" cy="${ly+vibY}" r="5.5" fill="#1E1E24"/>
+      <circle cx="${rx}" cy="${ry}" r="25" fill="#FFFFFF" stroke="#1E1E24" stroke-width="8"/>
+      <circle cx="${rx+vibX}" cy="${ry+vibY}" r="5.5" fill="#1E1E24"/>
     `;
     brows = `
-      <path d="M ${lx-24} ${ly-44} Q ${lx} ${ly-64} ${lx+24} ${ly-44}"/>
-      <path d="M ${rx-24} ${ry-44} Q ${rx} ${ry-64} ${rx+24} ${ry-44}"/>
+      <path d="M ${lx-24} ${ly-46} Q ${lx} ${ly-68} ${lx+24} ${ly-46}"/>
+      <path d="M ${rx-24} ${ry-46} Q ${rx} ${ry-68} ${rx+24} ${ry-46}"/>
     `;
     const sx = isDoc ? 345 : 655;
-    accents = `<path d="M ${sx} 195 Q ${sx-16} 230 ${sx} 240 Q ${sx+16} 230 ${sx} 195 Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="5"/>`;
+    const bx = isDoc ? 660 : 326;
+    accents = `
+      <path d="M ${sx} 195 Q ${sx-16} 230 ${sx} 240 Q ${sx+16} 230 ${sx} 195 Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="5"/>
+      <g stroke="#E63946" stroke-width="8" stroke-linecap="round">
+        <line x1="${bx}" y1="168" x2="${bx + (isDoc ? 26 : -26)}" y2="142"/>
+        <line x1="${bx + (isDoc ? 10 : -10)}" y1="200" x2="${bx + (isDoc ? 42 : -42)}" y2="196"/>
+        <line x1="${bx + (isDoc ? 4 : -4)}" y1="232" x2="${bx + (isDoc ? 30 : -30)}" y2="246"/>
+      </g>
+    `;
   } else if (emotion === "angry") {
     eyes = openEyes(2, 0.95);
     brows = `<path d="M ${lx-24} ${ly-32} L ${lx+24} ${ly-14}" stroke-width="11"/><path d="M ${rx-24} ${ry-14} L ${rx+24} ${ry-32}" stroke-width="11"/>`;
@@ -570,10 +629,11 @@ function renderEyesBrowsAccents(role, emotion, blinking) {
       <path d="M ${ax-10} 166 Q ${ax} 176 ${ax+10} 166"/><path d="M ${ax-10} 204 Q ${ax} 194 ${ax+10} 204"/>
     </g>`;
   } else if (emotion === "confused") {
-    eyes = openEyes(0, 1.0);
+    eyes = openEyes(-4, 1.0);
     brows = `<path d="M ${lx-20} ${ly-38} Q ${lx} ${ly-56} ${lx+20} ${ly-36}"/><path d="M ${rx-20} ${ry-28} Q ${rx} ${ry-22} ${rx+20} ${ry-32}"/>`;
     const qx = isDoc ? 655 : 315;
-    accents = `<text x="${qx}" y="200" font-family="Comic Sans MS, Arial" font-size="78" font-weight="900" fill="#3A7CA5" stroke="#1E1E24" stroke-width="3">?</text>`;
+    const qBob = Math.sin(t * 5.0) * 8;
+    accents = `<text x="${qx}" y="${(200 + qBob).toFixed(1)}" font-family="Comic Sans MS, Arial" font-size="82" font-weight="900" fill="#4CC9F0" stroke="#1E1E24" stroke-width="3.5">?</text>`;
   } else if (emotion === "sarcastic") {
     eyes = openEyes(3, 0.92);
     brows = `<path d="M ${lx-22} ${ly-46} Q ${lx+4} ${ly-68} ${lx+28} ${ly-48}"/><path d="M ${rx-24} ${ry-28} L ${rx+36} ${ry-32}"/>`;
@@ -593,12 +653,14 @@ function renderMouth(role, shape, emotion) {
   const isDoc = role === "doc";
   const mx = isDoc ? 528 : 474;
   const my = isDoc ? 378 : 376;
-  const happy = (emotion === "laughing" || emotion === "playful");
+  const happy = (emotion === "laughing" || emotion === "playful" || emotion === "excited");
 
   if (shape === "closed") {
-    if (emotion === "shocked") return `<ellipse cx="${mx}" cy="${my+4}" rx="18" ry="22" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>`;
+    if (emotion === "shocked") return `<ellipse cx="${mx}" cy="${my+4}" rx="20" ry="24" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>`;
+    if (emotion === "amazed") return `<ellipse cx="${mx}" cy="${my+4}" rx="18" ry="18" fill="#28282E" stroke="#1E1E24" stroke-width="9"/><path d="M ${mx-10} ${my+14} Q ${mx} ${my+6} ${mx+10} ${my+14} Z" fill="#C97A7A"/>`;
+    if (emotion === "laughing") return `<path d="M ${mx-38} ${my-10} Q ${mx} ${my+34} ${mx+38} ${my-10} Z" fill="#28282E" stroke="#1E1E24" stroke-width="9" stroke-linejoin="round"/><path d="M ${mx-22} ${my+14} Q ${mx} ${my+2} ${mx+22} ${my+14} Z" fill="#E07A7A"/>`;
     if (emotion === "angry") return `<path d="M ${mx-28} ${my+10} Q ${mx} ${my-12} ${mx+28} ${my+10}" fill="none" stroke="#1E1E24" stroke-width="11" stroke-linecap="round"/>`;
-    if (happy) return `<path d="M ${mx-34} ${my-6} Q ${mx} ${my+26} ${mx+34} ${my-6}" fill="none" stroke="#1E1E24" stroke-width="11" stroke-linecap="round"/>`;
+    if (happy) return `<path d="M ${mx-36} ${my-6} Q ${mx} ${my+28} ${mx+36} ${my-6}" fill="none" stroke="#1E1E24" stroke-width="11" stroke-linecap="round"/>`;
     if (emotion === "sarcastic" || !isDoc) {
       return `<path d="M ${mx-38} ${my+6} Q ${mx+10} ${my+12} ${mx+36} ${my-12}" fill="none" stroke="#1E1E24" stroke-width="11" stroke-linecap="round"/>
               <path d="M ${mx+30} ${my-16} Q ${mx+40} ${my-12} ${mx+42} ${my-4}" fill="none" stroke="#1E1E24" stroke-width="9" stroke-linecap="round"/>`;
@@ -607,16 +669,16 @@ function renderMouth(role, shape, emotion) {
   }
   if (shape === "small_open") return `<rect x="${mx-22}" y="${my-10}" width="44" height="22" rx="11" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>`;
   if (shape === "wide_e") {
-    const h = happy ? 30 : 24;
+    const h = happy ? 32 : 24;
     return `<rect x="${mx-36}" y="${my-12}" width="72" height="${h}" rx="12" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>
             <rect x="${mx-26}" y="${my-7}" width="52" height="8" rx="3" fill="#FAF7F2"/>`;
   }
   if (shape === "wide_open") {
-    const ry = (emotion === "shocked" || emotion === "angry") ? 28 : 24;
-    return `<ellipse cx="${mx}" cy="${my+4}" rx="28" ry="${ry}" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>
-            <path d="M ${mx-16} ${my+ry-4} Q ${mx} ${my+6} ${mx+16} ${my+ry-4} Z" fill="#C97A7A"/>`;
+    const ry = (emotion === "shocked" || emotion === "angry" || emotion === "laughing" || emotion === "excited") ? 30 : 24;
+    return `<ellipse cx="${mx}" cy="${my+4}" rx="30" ry="${ry}" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>
+            <path d="M ${mx-18} ${my+ry-4} Q ${mx} ${my+6} ${mx+18} ${my+ry-4} Z" fill="#C97A7A"/>`;
   }
-  if (shape === "round_o") return `<ellipse cx="${mx}" cy="${my+2}" rx="17" ry="20" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>`;
+  if (shape === "round_o") return `<ellipse cx="${mx}" cy="${my+2}" rx="18" ry="21" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>`;
   if (shape === "fv") {
     return `<rect x="${mx-26}" y="${my-10}" width="52" height="20" rx="9" fill="#FAF7F2" stroke="#1E1E24" stroke-width="9"/>
             <line x1="${mx-22}" y1="${my+3}" x2="${mx+22}" y2="${my+3}" stroke="#1E1E24" stroke-width="7" stroke-linecap="round"/>`;
@@ -628,7 +690,8 @@ function setCharacterState(role, state) {
   const {
     headAngle = 0, breathScale = 1.0, emotion = "neutral", mouth = "closed", blinking = false,
     lArm, rArm, lStyle = "relaxed", rStyle = "relaxed", frontArm = false, showShadow = true,
-    legSwing = 0, walkBob = 0
+    legSwing = 0, walkBob = 0,
+    bodyY = 0, scaleX = 1.0, scaleY = 1.0, bodyLean = 0, gazeX = 0, gazeY = 0, t = 0
   } = state;
   const pivotX = role === "doc" ? 490 : 492;
   const pivotY = role === "doc" ? 444 : 454;
@@ -644,9 +707,15 @@ function setCharacterState(role, state) {
   if (legL) legL.setAttribute("transform", `rotate(${legSwing.toFixed(2)} ${hipL})`);
   if (legR) legR.setAttribute("transform", `rotate(${(-legSwing).toFixed(2)} ${hipR})`);
 
-  // Subtle vertical body bob during walking
+  // Grounded Whole-Body Squash & Stretch + Bounce + Lean (anchored at feet 495, 895)
   const root = document.getElementById(`${role}_root`);
-  if (root) root.setAttribute("transform", `translate(0, ${walkBob.toFixed(2)})`);
+  if (root) {
+    const totalY = walkBob + bodyY;
+    root.setAttribute(
+      "transform",
+      `translate(495, ${(895 + totalY).toFixed(2)}) rotate(${bodyLean.toFixed(2)}) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)}) translate(-495, -895)`
+    );
+  }
 
   // Subtle chest breathing on torso (feet stay 100% planted)
   const torso = document.getElementById(`${role}_torso`);
@@ -656,7 +725,7 @@ function setCharacterState(role, state) {
 
   document.getElementById(`${role}_head_group`).setAttribute("transform", `rotate(${headAngle.toFixed(2)} ${pivotX} ${pivotY})`);
 
-  const eba = renderEyesBrowsAccents(role, emotion, blinking);
+  const eba = renderEyesBrowsAccents(role, emotion, blinking, gazeX, gazeY, t);
   document.getElementById(`${role}_eyes`).innerHTML = eba.eyes;
   document.getElementById(`${role}_brows`).innerHTML = eba.brows;
   document.getElementById(`${role}_accents`).innerHTML = eba.accents;
@@ -1762,11 +1831,15 @@ window.applyFrame = function(frame) {{
 
   frame.doc.showShadow = !isOverlay && !isTea;
   frame.friend.showShadow = !isOverlay && !isTea;
+  frame.doc.t = tNow;
+  frame.friend.t = tNow;
   setCharacterState("doc", frame.doc);
   setCharacterState("friend", frame.friend);
 
+  const sx = frame.cam_shake_x || 0;
+  const sy = frame.cam_shake_y || 0;
   vp.style.transformOrigin = `${{frame.cam_ox.toFixed(1)}}px ${{frame.cam_oy.toFixed(1)}}px`;
-  vp.style.transform = `scale(${{frame.cam_zoom.toFixed(4)}})`;
+  vp.style.transform = `translate(${{sx.toFixed(1)}}px, ${{sy.toFixed(1)}}px) scale(${{frame.cam_zoom.toFixed(4)}})`;
 }};
 </script>
 </body>

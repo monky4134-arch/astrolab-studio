@@ -74,6 +74,8 @@ EDGE_VOICES = {
 EMOTION_ACTING_PROMPTS = {
     "neutral": "in a natural, warm, conversational documentary tone",
     "playful": "in a playful, amused, lighthearted tone",
+    "excited": "in an energetic, enthusiastic, bright and lively tone",
+    "amazed": "in an awestruck, wonder-filled, fascinated tone",
     "sarcastic": "in a dry, sarcastic, slightly amused tone",
     "angry": "in a frustrated, emphatic, slightly angry tone",
     "shocked": "in a shocked, incredulous, surprised tone",
@@ -81,6 +83,17 @@ EMOTION_ACTING_PROMPTS = {
     "facepalm": "in an exasperated, mildly exhausted tone",
     "skeptical": "in a skeptical, questioning, curious tone",
     "confused": "in a puzzled, confused, questioning tone",
+}
+
+EMOTION_KOKORO_SPEED = {
+    "excited": 1.07,
+    "playful": 1.06,
+    "laughing": 1.07,
+    "shocked": 1.05,
+    "amazed": 0.95,
+    "confused": 0.97,
+    "skeptical": 0.98,
+    "angry": 1.05,
 }
 
 MASTERING_FILTER = (
@@ -219,13 +232,15 @@ def _synth_kokoro(
     out_raw_wav: Path,
     base_dir: Path,
     voice_override: str | None = None,
+    emotion: str = "neutral",
 ) -> Path:
     import soundfile as sf
 
     kokoro = _ensure_kokoro(base_dir)
-    voice_name = parse_kokoro_voice_id(voice_override or "", fallback=KOKORO_VOICES.get(speaker, "bm_george"))
+    voice_name = parse_kokoro_voice_id(voice_override or "", fallback=KOKORO_VOICES.get(speaker, "am_echo"))
     lang = "en-gb" if voice_name.startswith(("bm_", "bf_")) else "en-us"
-    speed = 1.04 if speaker == "friend" else 0.98
+    base_speed = 1.03 if speaker == "friend" else 1.00
+    speed = EMOTION_KOKORO_SPEED.get(emotion, base_speed)
     samples, sample_rate = kokoro.create(text, voice=voice_name, speed=speed, lang=lang)
     sf.write(str(out_raw_wav), samples, sample_rate)
     return out_raw_wav
@@ -313,8 +328,8 @@ def synthesize_voice(
             _synth_gemini_tts(clean_text, speaker, emotion, raw_tmp, base_dir, voice_override=voice_name)
             print(f"[Voice] Generated via gemini_tts ({voice_name}, emotion={emotion})")
         elif engine == "kokoro":
-            _synth_kokoro(clean_text, speaker, raw_tmp, base_dir, voice_override=voice_name)
-            print(f"[Voice] Generated via kokoro ({voice_name})")
+            _synth_kokoro(clean_text, speaker, raw_tmp, base_dir, voice_override=voice_name, emotion=emotion)
+            print(f"[Voice] Generated via kokoro ({voice_name}, emotion={emotion})")
         else:
             raw_mp3 = cache_dir / f"raw_{cache_key}.mp3"
             asyncio.run(_synth_edge_async(clean_text, speaker, raw_mp3, edge_cfg=edge_cfg))

@@ -64,6 +64,7 @@ UI_STRINGS = {
         "recap_card": "ملخص",
         "space_music": "موسيقى فضائية",
         "crossfades": "انتقالات ناعمة",
+        "lively_mode": "طاقة عالية",
         "nameplates": "شريط الاسم",
         "ep_title": "عنوان الحلقة:",
         "music_bed": "موسيقى الخلفية:",
@@ -133,6 +134,7 @@ UI_STRINGS = {
         "recap_card": "Recap Card",
         "space_music": "Space Music",
         "crossfades": "Crossfades",
+        "lively_mode": "Lively Mode",
         "nameplates": "Nameplates",
         "ep_title": "Episode Title:",
         "music_bed": "Music Bed:",
@@ -189,9 +191,9 @@ MODES = ["two_shot", "whiteboard_ref", "whiteboard_sketch", "solo_focus", "chapt
 ACADEMIC_LEVELS = UI_STRINGS["ar"]["acad_levels"]
 SKETCH_STYLES = ["diagram", "photo"]
 BACKGROUNDS = ["observatory_lounge", "astro_whiteboard", "star_map_board", "physics_chalkboard", "deep_space_stage"]
-EMOTIONS = ["neutral", "playful", "sarcastic", "angry", "shocked", "laughing", "facepalm", "skeptical", "confused"]
-SFX_OPTIONS = ["", "pop", "whoosh", "ding", "cosmic_boom", "sparkle", "sci_fi_blip", "chalk", "boing"]
-CAMERAS = ["auto_speaker_focus", "none", "slow_zoom_in", "focus_speaker", "zoom_to_board"]
+EMOTIONS = ["neutral", "playful", "excited", "amazed", "laughing", "shocked", "confused", "skeptical", "sarcastic", "angry", "facepalm"]
+SFX_OPTIONS = ["", "pop", "whoosh", "ding", "cosmic_boom", "sparkle", "sci_fi_blip", "chalk", "boing", "wow_shimmer", "gasp_whoosh", "comic_pop"]
+CAMERAS = ["auto_speaker_focus", "dramatic_punch_in", "none", "slow_zoom_in", "focus_speaker", "zoom_to_board"]
 MOVE_ACTIONS = ["none", "walk_to_board", "step_forward", "step_back"]
 OVERLAY_FORMATS = ["green_screen", "transparent"]
 EXPORT_MODES = UI_STRINGS["ar"]["export_modes"]
@@ -405,6 +407,7 @@ class AstroLabStudioApp(ctk.CTk):
         self.title_card_var = ctk.BooleanVar(value=True)
         self.chapter_bar_var = ctk.BooleanVar(value=True)
         self.summary_card_var = ctk.BooleanVar(value=True)
+        self.lively_mode_var = ctk.BooleanVar(value=True)
 
         polish_row1 = ctk.CTkFrame(p1, fg_color="transparent")
         polish_row1.grid(row=13, column=0, padx=12, pady=(4, 2), sticky="ew")
@@ -417,6 +420,7 @@ class AstroLabStudioApp(ctk.CTk):
         polish_row2.grid(row=14, column=0, padx=12, pady=2, sticky="ew")
         self._reg(ctk.CTkCheckBox(polish_row2, text=s["space_music"], variable=self.bg_music_var), "space_music").pack(side="left", padx=(0, 8))
         self._reg(ctk.CTkCheckBox(polish_row2, text=s["crossfades"], variable=self.smooth_trans_var), "crossfades").pack(side="left", padx=(0, 8))
+        self._reg(ctk.CTkCheckBox(polish_row2, text=s["lively_mode"], variable=self.lively_mode_var), "lively_mode").pack(side="left", padx=(0, 8))
         self._reg(ctk.CTkCheckBox(polish_row2, text=s["nameplates"], variable=self.show_nameplates_var), "nameplates").pack(side="left")
 
         title_row = ctk.CTkFrame(p1, fg_color="transparent")
@@ -1037,6 +1041,7 @@ class AstroLabStudioApp(ctk.CTk):
         bg_music_enabled = bool(self.bg_music_var.get())
         bg_music_path = (self.bg_music_entry.get() or "").strip()
         smooth_transitions = bool(self.smooth_trans_var.get())
+        lively_mode = bool(self.lively_mode_var.get())
         instructions = (self.inst_entry.get() or "").strip()
 
         self.btn_render_one.configure(state="disabled")
@@ -1075,6 +1080,7 @@ class AstroLabStudioApp(ctk.CTk):
                     bg_music_enabled=bg_music_enabled,
                     bg_music_path=bg_music_path,
                     smooth_transitions=smooth_transitions,
+                    lively_mode=lively_mode,
                     progress_cb=lambda pct, msg: self._ui_queue.put(
                         ("call", lambda p=pct, m=msg: self._update_progress(p, m))
                     ),

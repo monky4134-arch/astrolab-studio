@@ -170,12 +170,12 @@ class LivePuppetTrack:
         self.start_l, self.start_r = list(l), list(r)
         self.target_pose_name = default_pose
         self.pose_start_t = 0.0
-        self.pose_dur = 0.30
+        self.pose_dur = 0.22
 
         self.head_start = 0.0
         self.head_target = 0.0
         self.head_start_t = 0.0
-        self.head_dur = 0.32
+        self.head_dur = 0.26
 
         self.rng = random.Random(seed)
         self.breath_phase = self.rng.uniform(0.0, math.tau)
@@ -195,7 +195,7 @@ class LivePuppetTrack:
             self.listener_nods.append(tn)
             tn += self.rng.uniform(3.2, 5.8)
 
-        # Pre-build non-repeating speaking gesture schedule every 1.4-2.1s
+        # Pre-build snappier non-repeating speaking gesture schedule every 1.1-1.7s
         self.speak_schedule: list[tuple[float, str]] = []
         ts = 0.0
         prev_g = ""
@@ -204,7 +204,7 @@ class LivePuppetTrack:
             g = self.rng.choice(choices)
             self.speak_schedule.append((ts, g))
             prev_g = g
-            ts += self.rng.uniform(1.4, 2.1)
+            ts += self.rng.uniform(1.1, 1.7)
 
     def _is_blinking(self, t: float) -> bool:
         for s, e in self.blinks:
@@ -253,24 +253,29 @@ class LivePuppetTrack:
         scene_dur: float = 4.0,
         leg_swing: float = 0.0,
         walk_bob: float = 0.0,
+        mode: str = "two_shot",
+        is_board_bg: bool = False,
+        lively_mode: bool = True,
     ) -> dict:
         # Never lock a speaking character into a static reaction (facepalm/shocked) for the whole clip:
-        # treat dramatic poses as a brief 1.2s beat, then transition to active conversational language.
+        # treat dramatic poses as a brief 1.3s beat, then transition to active conversational language.
         active_emotion = emotion
-        if is_speaking and emotion in ("facepalm", "shocked") and scene_t > 1.2:
-            active_emotion = "neutral"
+        if is_speaking and emotion in ("facepalm", "shocked") and scene_t > 1.3:
+            active_emotion = "excited" if emotion == "shocked" else "neutral"
 
-        # 1. Speech-driven active hand gestures for BOTH Doc & Friend
-        if gesture and gesture in self.poses and (scene_t < 1.2 or gesture not in ("facepalm", "hands_on_head")):
+        # 1. Speech-driven active hand gestures for BOTH Host & Guest
+        if gesture and gesture in self.poses and (scene_t < 1.3 or gesture not in ("facepalm", "hands_on_head")):
             desired_pose = gesture
-        elif active_emotion == "shocked" and scene_t < 1.2:
+        elif active_emotion == "shocked" and scene_t < 1.3:
             desired_pose = "hands_on_head"
-        elif active_emotion == "facepalm" and scene_t < 1.2:
+        elif active_emotion == "facepalm" and scene_t < 1.3:
             desired_pose = "facepalm"
         elif active_emotion == "angry":
             desired_pose = "fist"
         elif active_emotion == "confused":
             desired_pose = "scratch_head"
+        elif active_emotion in ("amazed", "excited") and is_speaking and scene_t < 1.2:
+            desired_pose = "both_hands_open"
         elif is_speaking:
             desired_pose = self._get_speak_gesture(scene_t)
         else:
@@ -284,28 +289,102 @@ class LivePuppetTrack:
         front_arm = tgt_front if p_arm > 0.35 else False
 
         # 2. Gentle continuous chest breathing
-        breath_scale = 1.0 + 0.009 * math.sin(t * 2.1 + self.breath_phase)
+        breath_scale = 1.0 + 0.011 * math.sin(t * 2.2 + self.breath_phase)
 
-        # 3. Head motion (active speaker nods + active listener subtle sway & reactive nods)
+        # 3. Head motion (active speaker nods + expressive emotion rhythms + reactive listener nods)
         if active_emotion == "facepalm" and desired_pose == "facepalm":
             head_angle = -6.5 if self.role == "doc" else 6.5
         elif active_emotion == "angry":
-            head_angle = math.sin(t * 14.0) * 1.8
+            head_angle = math.sin(t * 15.0) * 2.2
         elif active_emotion == "laughing":
-            head_angle = math.sin(t * 7.5) * 2.6
+            head_angle = math.sin(t * 9.5) * 4.2
+        elif active_emotion == "excited":
+            head_angle = math.sin(t * 5.2) * 3.8
+        elif active_emotion == "amazed":
+            head_angle = (-2.5 if self.role == "doc" else 2.5) + math.sin(t * 2.4) * 1.6
         elif is_speaking:
-            desired = (3.4 if int(scene_t / 1.6) % 2 == 0 else -2.6) * (1.0 if self.role == "doc" else -1.0)
+            desired = (4.2 if int(scene_t / 1.35) % 2 == 0 else -3.2) * (1.0 if self.role == "doc" else -1.0)
             self._set_target_head(t, desired)
             p_h = _ease_in_out_cubic((t - self.head_start_t) / self.head_dur)
             head_angle = self.head_start + (self.head_target - self.head_start) * p_h
         else:
-            sway = math.sin(t * 1.15 + self.sway_phase) * 1.6
+            sway = math.sin(t * 1.25 + self.sway_phase) * 2.0
             nod = 0.0
             for nt in self.listener_nods:
                 if nt <= t < nt + 0.45:
-                    nod = math.sin(((t - nt) / 0.45) * math.pi) * (3.2 if self.role == "doc" else -3.2)
+                    nod = math.sin(((t - nt) / 0.45) * math.pi) * (4.0 if self.role == "doc" else -4.0)
                     break
             head_angle = sway + nod
+
+        # 4. Whole-Body Squash & Stretch + Speech-Energy Bounce + Lean (v10 Lively Physics!)
+        body_y = 0.0
+        scale_x, scale_y = 1.0, 1.0
+        body_lean = 0.0
+        sign = 1.0 if self.role == "doc" else -1.0
+
+        if lively_mode:
+            # Speech-driven micro-bounce synced to mouth openness
+            if is_speaking:
+                if mouth_shape in ("wide_open", "wide_e"):
+                    body_y -= 4.5
+                    scale_y += 0.018
+                    scale_x -= 0.014
+                elif mouth_shape in ("round_o", "small_open"):
+                    body_y -= 2.0
+                    scale_y += 0.008
+                    scale_x -= 0.006
+
+            # Emotion-driven physicality
+            if active_emotion == "laughing":
+                bounce = abs(math.sin(t * 11.0))
+                body_y -= bounce * 10.0
+                scale_y += (bounce - 0.5) * 0.045
+                scale_x -= (bounce - 0.5) * 0.036
+                body_lean = -2.2 * sign
+            elif active_emotion == "shocked" and scene_t < 0.45:
+                pop = math.sin((scene_t / 0.45) * math.pi)
+                body_y -= pop * 18.0
+                scale_y += pop * 0.055
+                scale_x -= pop * 0.042
+                body_lean = -4.2 * sign * pop
+            elif active_emotion == "excited":
+                bob = abs(math.sin(t * 6.5))
+                body_y -= bob * 7.5
+                scale_y += (bob - 0.3) * 0.032
+                scale_x -= (bob - 0.3) * 0.025
+                body_lean = 3.2 * sign
+            elif active_emotion == "amazed":
+                body_y -= 3.0 + math.sin(t * 3.0) * 3.0
+                scale_y += 0.018
+                scale_x -= 0.012
+                body_lean = 2.6 * sign
+            elif not is_speaking and scene_dur > 1.8:
+                # Mid-clip reactive listener micro-hop right when the speaker's main beat lands (~45%)
+                beat_t = scene_dur * 0.45
+                if beat_t <= scene_t < beat_t + 0.38:
+                    rp = math.sin(((scene_t - beat_t) / 0.38) * math.pi)
+                    body_y -= rp * 7.5
+                    scale_y += rp * 0.024
+                    scale_x -= rp * 0.018
+                    body_lean = 2.2 * sign * rp
+
+        # 5. Dynamic Eye-Gaze Choreography (look at partner, board, camera, or upward in thought)
+        if active_emotion == "confused":
+            gaze_x, gaze_y = 3.5 * sign, -4.5
+        elif mode == "solo_focus":
+            # Lock direct eye contact onto viewer with subtle natural micro-drift
+            gaze_x = math.sin(t * 0.9) * 1.5
+            gaze_y = math.cos(t * 0.7) * 1.0
+        elif is_board_bg:
+            # Glance toward the center board and back at partner
+            look_board = (int(scene_t / 1.8) % 2 == 0)
+            gaze_x = (5.5 if look_board else 2.5) * sign
+            gaze_y = -2.5 if look_board else 0.0
+        else:
+            # Two-shot outer-space lounge: look naturally toward partner (with occasional glance at viewer!)
+            glance_cam = (int(scene_t / 2.6) % 3 == 2) and is_speaking
+            gaze_x = 0.0 if glance_cam else (5.0 * sign)
+            gaze_y = 0.0
 
         return {
             "headAngle": head_angle,
@@ -320,6 +399,12 @@ class LivePuppetTrack:
             "frontArm": front_arm,
             "legSwing": leg_swing,
             "walkBob": walk_bob,
+            "bodyY": body_y,
+            "scaleX": scale_x,
+            "scaleY": scale_y,
+            "bodyLean": body_lean,
+            "gazeX": gaze_x,
+            "gazeY": gaze_y,
         }
 
 
@@ -732,6 +817,7 @@ def render_project_clips(
     bg_music_enabled: bool = True,
     bg_music_path: str = "",
     smooth_transitions: bool = True,
+    lively_mode: bool = True,
     progress_cb: Callable[[float, str], None] | None = None,
 ) -> list[Path]:
     """Render selected (or all) clips in V7 AstroLab Studio."""
@@ -1105,13 +1191,23 @@ def render_project_clips(
                     cam = clip_cfg.get("camera") or ("auto_speaker_focus" if mode in ("two_shot", "whiteboard_ref") else "none")
                     cam_zoom = 1.0
                     cam_ox, cam_oy = WIDTH * 0.5, HEIGHT * 0.5
+                    cam_shake_x, cam_shake_y = 0.0, 0.0
                     if cam == "zoom_to_board" and mode != "floating_overlay":
                         if t >= reveal_delay:
                             zp = _ease_in_out_cubic((t - reveal_delay) / 0.65)
                             cam_zoom = 1.0 + 0.54 * zp
                             cam_ox, cam_oy = 960.0, 406.0
+                    elif cam == "dramatic_punch_in" and mode != "floating_overlay":
+                        zp = _ease_in_out_cubic(t / 0.28)
+                        cam_zoom = 1.0 + 0.28 * zp
+                        if mode == "solo_focus":
+                            cam_ox, cam_oy = 960.0, 480.0
+                        elif bg == "observatory_lounge":
+                            cam_ox, cam_oy = (735.0 if speaker == "doc" else 1185.0), 495.0
+                        else:
+                            cam_ox, cam_oy = (580.0 if speaker == "doc" else 1340.0), 495.0
                     elif cam == "slow_zoom_in" and mode != "floating_overlay":
-                        cam_zoom = 1.0 + 0.06 * _ease_in_out_cubic(t / max(0.1, duration))
+                        cam_zoom = 1.0 + 0.07 * _ease_in_out_cubic(t / max(0.1, duration))
                     elif cam in ("auto_speaker_focus", "focus_speaker") and mode != "floating_overlay":
                         cam_zoom = 1.0 + 0.15 * _ease_in_out_cubic(t / 0.55)
                         if bg == "observatory_lounge":
@@ -1121,6 +1217,14 @@ def render_project_clips(
                         else:
                             cam_ox = 600.0 if speaker == "doc" else 1320.0
                         cam_oy = 510.0
+
+                    # Brief decaying cinematic micro-shake on dramatic cosmic booms or shocked beats
+                    clip_sfx = (clip_cfg.get("sfx") or "").strip()
+                    if lively_mode and mode != "floating_overlay" and t < 0.34:
+                        if clip_sfx in ("cosmic_boom", "gasp_whoosh") or doc_em == "shocked" or fr_em == "shocked":
+                            decay = (1.0 - t / 0.34) ** 2
+                            cam_shake_x = math.sin(t * 72.0) * 7.0 * decay
+                            cam_shake_y = math.cos(t * 64.0) * 5.0 * decay
 
                     payload = {
                         "t": t,
@@ -1151,10 +1255,12 @@ def render_project_clips(
                         "cam_zoom": cam_zoom,
                         "cam_ox": cam_ox,
                         "cam_oy": cam_oy,
+                        "cam_shake_x": cam_shake_x,
+                        "cam_shake_y": cam_shake_y,
                         "doc_dx": doc_dx,
                         "friend_dx": fr_dx,
-                        "doc": doc_track.sample(t, speaking_now and speaker == "doc", doc_em, doc_arm, mouth_shape, t, duration, doc_leg, doc_bob),
-                        "friend": friend_track.sample(t, speaking_now and speaker == "friend", fr_em, fr_arm, mouth_shape, t, duration, fr_leg, fr_bob),
+                        "doc": doc_track.sample(t, speaking_now and speaker == "doc", doc_em, doc_arm, mouth_shape, t, duration, doc_leg, doc_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
+                        "friend": friend_track.sample(t, speaking_now and speaker == "friend", fr_em, fr_arm, mouth_shape, t, duration, fr_leg, fr_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
                     }
 
                     page.evaluate("window.applyFrame", payload)

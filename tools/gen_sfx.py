@@ -123,6 +123,52 @@ def generate_default_sfx(sfx_dir: Path) -> None:
         _write_wav(sfx_dir / "boing.wav", boing)
         generated.append("boing.wav")
 
+    # 9. wow_shimmer.wav — ascending cosmic wonder swell for amazed moments (0.65s)
+    if not _has_sfx(sfx_dir, "wow_shimmer"):
+        dur = 0.65
+        n = int(SAMPLE_RATE * dur)
+        t = np.linspace(0, dur, n, endpoint=False)
+        sig = np.zeros(n, dtype=np.float64)
+        for idx, f in enumerate([523.25, 659.25, 783.99, 1046.5, 1318.5]):
+            st = idx * 0.06
+            mask = t >= st
+            lt = t[mask] - st
+            env = np.minimum(1.0, lt / 0.04) * np.exp(-lt * 4.5)
+            sig[mask] += 0.18 * env * (np.sin(2 * np.pi * f * lt) + 0.35 * np.sin(2 * np.pi * f * 2.0 * lt))
+        _write_wav(sfx_dir / "wow_shimmer.wav", sig)
+        generated.append("wow_shimmer.wav")
+
+    # 10. gasp_whoosh.wav — punchy quick reveal whoosh for dramatic_punch_in / shocked beats (0.24s)
+    if not _has_sfx(sfx_dir, "gasp_whoosh"):
+        rng = np.random.default_rng(77)
+        dur = 0.24
+        n = int(SAMPLE_RATE * dur)
+        t = np.linspace(0, dur, n, endpoint=False)
+        noise = rng.standard_normal(n)
+        kernel = np.ones(12) / 12.0
+        smooth = np.convolve(noise, kernel, mode="same")
+        env = (t / dur) ** 0.7 * np.exp(-np.maximum(0.0, t - 0.14) * 30.0)
+        freq = 180.0 + 480.0 * (t / dur)
+        tone = 0.28 * np.sin(2 * np.pi * np.cumsum(freq) / SAMPLE_RATE) * env
+        gw = 0.45 * env * smooth / (np.max(np.abs(smooth)) + 1e-6) + tone
+        _write_wav(sfx_dir / "gasp_whoosh.wav", gw)
+        generated.append("gasp_whoosh.wav")
+
+    # 11. comic_pop.wav — playful upbeat double-pop accent for funny banter (0.24s)
+    if not _has_sfx(sfx_dir, "comic_pop"):
+        dur = 0.24
+        n = int(SAMPLE_RATE * dur)
+        t = np.linspace(0, dur, n, endpoint=False)
+        sig = np.zeros(n, dtype=np.float64)
+        for st, f0, f1 in [(0.0, 320.0, 680.0), (0.10, 460.0, 960.0)]:
+            mask = (t >= st) & (t < st + 0.10)
+            lt = t[mask] - st
+            freq = f0 + (f1 - f0) * (lt / 0.10) ** 0.55
+            env = np.exp(-lt * 32.0) * np.minimum(1.0, lt / 0.006)
+            sig[mask] += 0.42 * env * np.sin(2 * np.pi * np.cumsum(freq) / SAMPLE_RATE)
+        _write_wav(sfx_dir / "comic_pop.wav", sig)
+        generated.append("comic_pop.wav")
+
     if generated:
         print(f"[SFX] Generated {', '.join(generated)} in {sfx_dir}")
 
