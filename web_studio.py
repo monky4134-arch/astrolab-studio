@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -19,6 +20,8 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import requests
 
 from engine.proc_utils import install_silent_subprocess_patch
 
@@ -289,6 +292,36 @@ class StudioHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 return self._send_json({"ok": False, "error": str(exc), "voices": []})
 
+        if path == "/api/nasa/search":
+            q = (qs.get("q") or [""])[0].strip() or "black hole"
+            try:
+                r = requests.get(
+                    "https://images-api.nasa.gov/search",
+                    params={"q": q, "media_type": "image", "page_size": 8},
+                    timeout=10,
+                )
+                r.raise_for_status()
+                items = (r.json().get("collection") or {}).get("items") or []
+                results = []
+                for it in items:
+                    data0 = (it.get("data") or [{}])[0]
+                    links = it.get("links") or []
+                    thumb = next((lk.get("href") for lk in links if lk.get("render") == "image" and lk.get("href")), "")
+                    if not thumb:
+                        continue
+                    results.append({
+                        "nasa_id": str(data0.get("nasa_id") or ""),
+                        "title": str(data0.get("title") or "NASA Space Image")[:70],
+                        "center": str(data0.get("center") or "NASA"),
+                        "year": str(data0.get("date_created") or "")[:4],
+                        "thumb": thumb,
+                    })
+                    if len(results) >= 8:
+                        break
+                return self._send_json({"ok": True, "items": results})
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc), "items": []})
+
         if path == "/api/audio/music_preview":
             preset = (qs.get("preset") or ["interstellar_organ"])[0]
             custom = (qs.get("path") or [""])[0].strip()
@@ -361,6 +394,25 @@ class StudioHandler(BaseHTTPRequestHandler):
                     char_fx=body.get("char_fx") or {},
                 )
                 return self._send_json({"ok": True, "url": f"/api/preview_image?t={int(time.time()*1000)}"})
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
+
+        if path == "/api/nasa/download":
+            url = (body.get("url") or "").strip()
+            nasa_id = re.sub(r"[^A-Za-z0-9_-]", "_", (body.get("nasa_id") or "nasa_img").strip()) or "nasa_img"
+            project = (body.get("project_name") or "astro_demo").strip() or "astro_demo"
+            if not url.startswith(("https://images-assets.nasa.gov/", "https://images-api.nasa.gov/")):
+                return self._send_json({"ok": False, "error": "Invalid NASA image URL"}, status=400)
+            try:
+                dest_dir = BASE_DIR / "output" / project / "assets" / "nasa"
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                dest = dest_dir / f"{nasa_id}.jpg"
+                if not dest.exists() or dest.stat().st_size < 1024:
+                    resp = requests.get(url, timeout=20)
+                    resp.raise_for_status()
+                    dest.write_bytes(resp.content)
+                _append_log(f"[NASA] Attached image: {dest.name}")
+                return self._send_json({"ok": True, "path": str(dest)})
             except Exception as exc:
                 return self._send_json({"ok": False, "error": str(exc)}, status=500)
 

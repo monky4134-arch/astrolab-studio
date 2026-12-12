@@ -687,6 +687,14 @@
                   <button class="btn btn-sm btn-primary" id="btnGenSketch" data-i18n="gen_sketch">توليد رسم</button>
                 </div>
               </div>
+              <div class="field" style="margin-bottom:0; padding-top:8px; border-top:1px solid var(--border);">
+                <label data-i18n="nasa_search_lbl">NASA & James Webb Real Photos (Public Domain)</label>
+                <div class="row">
+                  <input type="text" id="nasaQuery" dir="ltr" placeholder="e.g., black hole, james webb nebula, saturn, galaxy..." />
+                  <button class="btn btn-sm btn-primary" id="btnSearchNasa" data-i18n="nasa_search_btn">Search NASA</button>
+                </div>
+                <div id="nasaGrid" style="display:none; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:10px;"></div>
+              </div>
             </div>
 
             <!-- Subtab Advanced -->
@@ -939,6 +947,7 @@
         f_hem:"تعبير المحاور", f_gem:"تعبير الضيف", formula_bank:"مكتبة المعادلات الجاهزة", wb_eq:"نص السبورة / معادلات LaTeX",
         f_sim:"محاكاة السبورة الحية", chart_lbl:"رسم بياني مقارن", f_chapter:"الفصل", f_citation:"المرجع العلمي",
         board_media:"وسائط السبورة (صورة / فيديو)", browse:"اختيار", gen_sketch:"توليد رسم",
+        nasa_search_lbl:"صور حقيقية من مكتبة NASA / جيمس ويب (بدون حقوق طبع)", nasa_search_btn:"بحث NASA",
         f_cam:"حركة الكاميرا", f_move:"حركة الشخصية", f_prop:"أيقونة منبثقة", delay_lbl:"تأخير السبورة (ثانية)", cust_aud:"ملف صوت مخصص للمشهد",
         apply_clip:"حفظ تعديلات المشهد", live_preview:"معاينة المشهد",
         p3_title:"الصوت والموسيقى والإخراج البصري", p3_sub:"اختر ضيف الحلقة، محرك الصوت (Kokoro أو VoiceStudio)، وموسيقى الخلفية.",
@@ -966,6 +975,7 @@
         f_hem:"Host Emotion", f_gem:"Guest Emotion", formula_bank:"Astrophysics Formula Bank", wb_eq:"Whiteboard / LaTeX Equations",
         f_sim:"Live Board Simulation", chart_lbl:"Data Comparison Chart", f_chapter:"Chapter", f_citation:"Citation",
         board_media:"Board Media (Image / Video)", browse:"Browse", gen_sketch:"AI Sketch",
+        nasa_search_lbl:"NASA & James Webb Real Photos (Public Domain)", nasa_search_btn:"Search NASA",
         f_cam:"Camera", f_move:"Movement", f_prop:"Pop-up Icon", delay_lbl:"Board Reveal Delay (s)", cust_aud:"Custom Scene Audio",
         apply_clip:"Save Scene Changes", live_preview:"Preview Scene",
         p3_title:"Audio, Cast & Visual Polish", p3_sub:"Choose your episode guest, voice engine (Kokoro or VoiceStudio), and background soundtrack.",
@@ -1436,6 +1446,49 @@
         const r = await api("/api/browse", { method: "POST", body: JSON.stringify({ kind: "media" }) });
         if (r.path) { $("clipMedia").value = r.path; }
       };
+      async function runNasaSearch() {
+        const q = $("nasaQuery").value.trim() || "black hole";
+        const btn = $("btnSearchNasa");
+        const grid = $("nasaGrid");
+        btn.disabled = true; btn.textContent = "…";
+        const r = await api("/api/nasa/search?q=" + encodeURIComponent(q));
+        btn.disabled = false; btn.textContent = I18N[lang].nasa_search_btn;
+        grid.innerHTML = "";
+        if (!r.ok || !(r.items || []).length) {
+          grid.style.display = "none";
+          return showToast(r.error || "No NASA images found");
+        }
+        grid.style.display = "grid";
+        r.items.forEach(item => {
+          const tile = document.createElement("div");
+          tile.style.cssText = "cursor:pointer;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:#05080f;transition:transform 0.15s;";
+          tile.title = item.title;
+          tile.innerHTML = `<img src="${item.thumb}" style="width:100%;height:74px;object-fit:cover;display:block;" /><div style="padding:4px 6px;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.title}</div>`;
+          tile.onmouseenter = () => tile.style.borderColor = "var(--accent)";
+          tile.onmouseleave = () => tile.style.borderColor = "var(--border)";
+          tile.onclick = async () => {
+            showToast(lang === "ar" ? "جاري تحميل صورة NASA..." : "Downloading NASA photo...");
+            const dl = await api("/api/nasa/download", {
+              method: "POST",
+              body: JSON.stringify({ url: item.thumb, nasa_id: item.nasa_id, project_name: $("projectName").value.trim() || "astro_demo" }),
+            });
+            if (dl.ok) {
+              $("clipMedia").value = dl.path;
+              $("clipMode").value = "whiteboard_ref";
+              if (!["astro_whiteboard","physics_chalkboard","star_map_board"].includes($("clipBg").value)) $("clipBg").value = "astro_whiteboard";
+              if (!$("clipCitation").value.trim()) $("clipCitation").value = `Ref: ${item.center || "NASA"}${item.year ? " (" + item.year + ")" : ""}`;
+              applyCurrentClipEdits(false);
+              saveSession(false);
+              showToast(lang === "ar" ? "تم ربط صورة NASA بالسبورة!" : "Attached NASA photo to board!");
+            } else {
+              showToast(dl.error || "Download failed");
+            }
+          };
+          grid.appendChild(tile);
+        });
+      }
+      $("btnSearchNasa").onclick = runNasaSearch;
+      $("nasaQuery").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runNasaSearch(); } };
       $("btnBrowseAudio").onclick = async () => {
         const r = await api("/api/browse", { method: "POST", body: JSON.stringify({ kind: "audio" }) });
         if (r.path) { $("clipCustomAudio").value = r.path; }
