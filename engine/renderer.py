@@ -170,12 +170,17 @@ class LivePuppetTrack:
         self.start_l, self.start_r = list(l), list(r)
         self.target_pose_name = default_pose
         self.pose_start_t = 0.0
-        self.pose_dur = 0.22
+        self.pose_dur = 0.42
 
         self.head_start = 0.0
         self.head_target = 0.0
         self.head_start_t = 0.0
-        self.head_dur = 0.26
+        self.head_dur = 0.40
+
+        # Smooth spring-damped motion states (zero sudden hops or snaps!)
+        self.cur_lean = 0.0
+        self.cur_gaze_x = 0.0
+        self.cur_gaze_y = 0.0
 
         self.rng = random.Random(seed)
         self.breath_phase = self.rng.uniform(0.0, math.tau)
@@ -316,75 +321,50 @@ class LivePuppetTrack:
                     break
             head_angle = sway + nod
 
-        # 4. Whole-Body Squash & Stretch + Speech-Energy Bounce + Lean (v10 Lively Physics!)
+        # 4. Silky-Smooth Grounded Fluid Motion (ZERO jumping/hopping — smooth continuous sway & lean!)
         body_y = 0.0
         scale_x, scale_y = 1.0, 1.0
-        body_lean = 0.0
         sign = 1.0 if self.role == "doc" else -1.0
 
+        target_lean = math.sin(t * 1.1 + self.sway_phase) * 1.1
         if lively_mode:
-            # Speech-driven micro-bounce synced to mouth openness
-            if is_speaking:
-                if mouth_shape in ("wide_open", "wide_e"):
-                    body_y -= 4.5
-                    scale_y += 0.018
-                    scale_x -= 0.014
-                elif mouth_shape in ("round_o", "small_open"):
-                    body_y -= 2.0
-                    scale_y += 0.008
-                    scale_x -= 0.006
-
-            # Emotion-driven physicality
             if active_emotion == "laughing":
-                bounce = abs(math.sin(t * 11.0))
-                body_y -= bounce * 10.0
-                scale_y += (bounce - 0.5) * 0.045
-                scale_x -= (bounce - 0.5) * 0.036
-                body_lean = -2.2 * sign
-            elif active_emotion == "shocked" and scene_t < 0.45:
-                pop = math.sin((scene_t / 0.45) * math.pi)
-                body_y -= pop * 18.0
-                scale_y += pop * 0.055
-                scale_x -= pop * 0.042
-                body_lean = -4.2 * sign * pop
-            elif active_emotion == "excited":
-                bob = abs(math.sin(t * 6.5))
-                body_y -= bob * 7.5
-                scale_y += (bob - 0.3) * 0.032
-                scale_x -= (bob - 0.3) * 0.025
-                body_lean = 3.2 * sign
-            elif active_emotion == "amazed":
-                body_y -= 3.0 + math.sin(t * 3.0) * 3.0
-                scale_y += 0.018
-                scale_x -= 0.012
-                body_lean = 2.6 * sign
-            elif not is_speaking and scene_dur > 1.8:
-                # Mid-clip reactive listener micro-hop right when the speaker's main beat lands (~45%)
-                beat_t = scene_dur * 0.45
-                if beat_t <= scene_t < beat_t + 0.38:
-                    rp = math.sin(((scene_t - beat_t) / 0.38) * math.pi)
-                    body_y -= rp * 7.5
-                    scale_y += rp * 0.024
-                    scale_x -= rp * 0.018
-                    body_lean = 2.2 * sign * rp
+                # Smooth gentle shoulder chuckle sway (no vertical jump!)
+                target_lean = -1.6 * sign + math.sin(t * 7.0) * 1.4
+                scale_y = 1.0 + math.sin(t * 7.0) * 0.012
+                scale_x = 1.0 - math.sin(t * 7.0) * 0.010
+            elif active_emotion == "shocked" and scene_t < 0.7:
+                pop = math.sin((scene_t / 0.7) * math.pi)
+                target_lean = -2.8 * sign * pop
+                scale_y = 1.0 + pop * 0.016
+                scale_x = 1.0 - pop * 0.012
+            elif active_emotion in ("excited", "amazed"):
+                target_lean = 2.0 * sign + math.sin(t * 2.2) * 0.8
+            elif is_speaking:
+                target_lean = 1.2 * sign + math.sin(t * 1.8 + self.sway_phase) * 0.9
 
-        # 5. Dynamic Eye-Gaze Choreography (look at partner, board, camera, or upward in thought)
+        # Exponential smoothing so lean transitions are 100% fluid across frames
+        self.cur_lean += (target_lean - self.cur_lean) * 0.14
+        body_lean = self.cur_lean
+
+        # 5. Smooth Dynamic Eye-Gaze Choreography (exponentially smoothed — zero sudden pupil snaps!)
         if active_emotion == "confused":
-            gaze_x, gaze_y = 3.5 * sign, -4.5
+            tgt_gx, tgt_gy = 3.0 * sign, -3.5
         elif mode == "solo_focus":
-            # Lock direct eye contact onto viewer with subtle natural micro-drift
-            gaze_x = math.sin(t * 0.9) * 1.5
-            gaze_y = math.cos(t * 0.7) * 1.0
+            tgt_gx = math.sin(t * 0.8) * 1.2
+            tgt_gy = math.cos(t * 0.6) * 0.8
         elif is_board_bg:
-            # Glance toward the center board and back at partner
-            look_board = (int(scene_t / 1.8) % 2 == 0)
-            gaze_x = (5.5 if look_board else 2.5) * sign
-            gaze_y = -2.5 if look_board else 0.0
+            look_board = (int(scene_t / 2.2) % 2 == 0)
+            tgt_gx = (4.8 if look_board else 2.0) * sign
+            tgt_gy = -2.0 if look_board else 0.0
         else:
-            # Two-shot outer-space lounge: look naturally toward partner (with occasional glance at viewer!)
-            glance_cam = (int(scene_t / 2.6) % 3 == 2) and is_speaking
-            gaze_x = 0.0 if glance_cam else (5.0 * sign)
-            gaze_y = 0.0
+            glance_cam = (int(scene_t / 3.0) % 3 == 2) and is_speaking
+            tgt_gx = 0.0 if glance_cam else (4.2 * sign)
+            tgt_gy = 0.0
+
+        self.cur_gaze_x += (tgt_gx - self.cur_gaze_x) * 0.16
+        self.cur_gaze_y += (tgt_gy - self.cur_gaze_y) * 0.16
+        gaze_x, gaze_y = self.cur_gaze_x, self.cur_gaze_y
 
         return {
             "headAngle": head_angle,
@@ -803,7 +783,7 @@ def render_project_clips(
     export_mode: str = "separate",  # "separate", "full_only", "both"
     voice_engine: str = "gemini_tts",  # "gemini_tts", "kokoro", "edge_tts"
     voice_overrides: dict[str, str] | None = None,
-    line_boil: bool = True,
+    line_boil: bool = False,
     director_instructions: str = "",
     default_guest: str = "dr_nova",
     lock_episode_guest: bool = True,
@@ -1189,18 +1169,16 @@ def render_project_clips(
                         else:
                             fr_dx, fr_leg = -dist * sp, swing
 
-                    cam = clip_cfg.get("camera") or ("auto_speaker_focus" if mode in ("two_shot", "whiteboard_ref") else "none")
+                    cam = clip_cfg.get("camera") or ("none" if (is_board_bg or mode == "whiteboard_ref") else ("auto_speaker_focus" if mode == "two_shot" else "none"))
                     cam_zoom = 1.0
                     cam_ox, cam_oy = WIDTH * 0.5, HEIGHT * 0.5
                     cam_shake_x, cam_shake_y = 0.0, 0.0
-                    if cam == "zoom_to_board" and mode != "floating_overlay":
-                        if t >= reveal_delay:
-                            zp = _ease_in_out_cubic((t - reveal_delay) / 0.65)
-                            cam_zoom = 1.0 + 0.54 * zp
-                            cam_ox, cam_oy = 960.0, 406.0
+                    # Keep board scenes steady & crisp (NO zoom-in on the board!)
+                    if is_board_bg or mode == "whiteboard_ref":
+                        cam_zoom = 1.0
                     elif cam == "dramatic_punch_in" and mode != "floating_overlay":
-                        zp = _ease_in_out_cubic(t / 0.28)
-                        cam_zoom = 1.0 + 0.28 * zp
+                        zp = _ease_in_out_cubic(t / 0.40)
+                        cam_zoom = 1.0 + 0.22 * zp
                         if mode == "solo_focus":
                             cam_ox, cam_oy = 960.0, 480.0
                         elif bg == "observatory_lounge":
@@ -1208,24 +1186,22 @@ def render_project_clips(
                         else:
                             cam_ox, cam_oy = (580.0 if speaker == "doc" else 1340.0), 495.0
                     elif cam == "slow_zoom_in" and mode != "floating_overlay":
-                        cam_zoom = 1.0 + 0.07 * _ease_in_out_cubic(t / max(0.1, duration))
+                        cam_zoom = 1.0 + 0.06 * _ease_in_out_cubic(t / max(0.1, duration))
                     elif cam in ("auto_speaker_focus", "focus_speaker") and mode != "floating_overlay":
-                        cam_zoom = 1.0 + 0.15 * _ease_in_out_cubic(t / 0.55)
+                        cam_zoom = 1.0 + 0.14 * _ease_in_out_cubic(t / 0.65)
                         if bg == "observatory_lounge":
                             cam_ox = 660.0 if speaker == "doc" else 1260.0
-                        elif mode == "whiteboard_ref":
-                            cam_ox = (460.0 + doc_dx) if speaker == "doc" else (1460.0 + fr_dx)
                         else:
                             cam_ox = 600.0 if speaker == "doc" else 1320.0
                         cam_oy = 510.0
 
-                    # Brief decaying cinematic micro-shake on dramatic cosmic booms or shocked beats
+                    # Subtle smooth impact micro-shake only on non-board cosmic_boom reveals
                     clip_sfx = (clip_cfg.get("sfx") or "").strip()
-                    if lively_mode and mode != "floating_overlay" and t < 0.34:
-                        if clip_sfx in ("cosmic_boom", "gasp_whoosh") or doc_em == "shocked" or fr_em == "shocked":
-                            decay = (1.0 - t / 0.34) ** 2
-                            cam_shake_x = math.sin(t * 72.0) * 7.0 * decay
-                            cam_shake_y = math.cos(t * 64.0) * 5.0 * decay
+                    if lively_mode and not is_board_bg and mode != "floating_overlay" and t < 0.28:
+                        if clip_sfx in ("cosmic_boom", "gasp_whoosh"):
+                            decay = (1.0 - t / 0.28) ** 2
+                            cam_shake_x = math.sin(t * 58.0) * 4.5 * decay
+                            cam_shake_y = math.cos(t * 52.0) * 3.0 * decay
 
                     payload = {
                         "t": t,

@@ -38,9 +38,9 @@
     "whiteboard_text": "[[SCHWARZSCHILD RADIUS]]\n$$r_s = \\frac{2GM}{c^2}$$\n- Escape velocity exceeds $c \\approx 3 \\times 10^8$ m/s",
     "sfx": "chalk",
     "prop_icon": "",
-    "camera": "zoom_to_board",
-    "move_action": "walk_to_board",
-    "board_reveal_delay": 0.8,
+    "camera": "none",
+    "move_action": "none",
+    "board_reveal_delay": 0.0,
     "overlay_format": "green_screen"
   },
   {

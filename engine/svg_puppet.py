@@ -538,113 +538,125 @@ function renderEyesBrowsAccents(role, emotion, blinking, gazeX = 0, gazeY = 0, t
       <path d="M ${lx-16} ${ly+2} Q ${lx} ${ly+9} ${lx+16} ${ly+2}" fill="none" stroke="#1E1E24" stroke-width="8" stroke-linecap="round"/>
       <path d="M ${rx-16} ${ry+2} Q ${rx} ${ry+9} ${rx+16} ${ry+2}" fill="none" stroke="#1E1E24" stroke-width="8" stroke-linecap="round"/>
     `;
+    brows = `
+      <path d="M ${lx-18} ${ly-32} Q ${lx} ${ly-38} ${lx+18} ${ly-32}"/>
+      <path d="M ${rx-18} ${ry-32} Q ${rx} ${ry-38} ${rx+18} ${ry-32}"/>
+    `;
   } else if (emotion === "amazed") {
     // Oversized glistening starry eyes + floating twinkling wonder sparkles!
-    const spPulse = 0.85 + 0.25 * Math.sin(t * 7.0);
+    const spPulse = 0.85 + 0.20 * Math.sin(t * 5.0);
     eyes = `
-      <ellipse cx="${lx}" cy="${ly}" rx="23" ry="26" fill="#FFFFFF" stroke="#1E1E24" stroke-width="7.5"/>
-      <ellipse cx="${lx+gx*0.6}" cy="${ly+gy*0.6}" rx="12" ry="14" fill="#1E1E24"/>
-      ${star4(lx+gx*0.6, ly+gy*0.6-1, 9.5, "#FFE66D", "none", 0)}
-      <circle cx="${lx+gx*0.6+6}" cy="${ly+gy*0.6+6}" r="3" fill="#FFFFFF"/>
-      <ellipse cx="${rx}" cy="${ry}" rx="23" ry="26" fill="#FFFFFF" stroke="#1E1E24" stroke-width="7.5"/>
-      <ellipse cx="${rx+gx*0.6}" cy="${ry+gy*0.6}" rx="12" ry="14" fill="#1E1E24"/>
-      ${star4(rx+gx*0.6, ry+gy*0.6-1, 9.5, "#FFE66D", "none", 0)}
-      <circle cx="${rx+gx*0.6+6}" cy="${ry+gy*0.6+6}" r="3" fill="#FFFFFF"/>
+      <ellipse cx="${lx}" cy="${ly}" rx="22" ry="25" fill="#FFFFFF" stroke="#1E1E24" stroke-width="7"/>
+      <ellipse cx="${lx+gx*0.6}" cy="${ly+gy*0.6}" rx="11.5" ry="13.5" fill="#1E1E24"/>
+      ${star4(lx+gx*0.6, ly+gy*0.6-1, 9.0, "#FFE66D", "none", 0)}
+      <circle cx="${lx+gx*0.6+5.5}" cy="${ly+gy*0.6+5.5}" r="2.8" fill="#FFFFFF"/>
+      <ellipse cx="${rx}" cy="${ry}" rx="22" ry="25" fill="#FFFFFF" stroke="#1E1E24" stroke-width="7"/>
+      <ellipse cx="${rx+gx*0.6}" cy="${ry+gy*0.6}" rx="11.5" ry="13.5" fill="#1E1E24"/>
+      ${star4(rx+gx*0.6, ry+gy*0.6-1, 9.0, "#FFE66D", "none", 0)}
+      <circle cx="${rx+gx*0.6+5.5}" cy="${ry+gy*0.6+5.5}" r="2.8" fill="#FFFFFF"/>
     `;
     brows = `
-      <path d="M ${lx-22} ${ly-42} Q ${lx} ${ly-64} ${lx+22} ${ly-42}"/>
-      <path d="M ${rx-22} ${ry-42} Q ${rx} ${ry-64} ${rx+22} ${ry-42}"/>
+      <path d="M ${lx-20} ${ly-36} Q ${lx} ${ly-48} ${lx+20} ${ly-36}"/>
+      <path d="M ${rx-20} ${ry-36} Q ${rx} ${ry-48} ${rx+20} ${ry-36}"/>
     `;
     const ax1 = isDoc ? 658 : 322;
     const ax2 = isDoc ? 335 : 655;
     accents = `
-      ${star4(ax1, 188 + Math.sin(t*5)*5, 22*spPulse, "#FFE66D", "#1E1E24", 4)}
-      ${star4(ax1 - (isDoc ? -24 : 24), 232 - Math.sin(t*5)*4, 13*spPulse, "#4CC9F0", "#1E1E24", 3)}
-      ${star4(ax2, 198 - Math.sin(t*4.5)*5, 16*spPulse, "#FFE66D", "#1E1E24", 3.5)}
+      ${star4(ax1, 188 + Math.sin(t*3.5)*4, 20*spPulse, "#FFE66D", "#1E1E24", 3.5)}
+      ${star4(ax1 - (isDoc ? -24 : 24), 232 - Math.sin(t*3.5)*3, 12*spPulse, "#4CC9F0", "#1E1E24", 2.8)}
+      ${star4(ax2, 198 - Math.sin(t*3.2)*4, 15*spPulse, "#FFE66D", "#1E1E24", 3.2)}
     `;
   } else if (emotion === "excited") {
-    eyes = openEyes(-1, 1.12);
+    eyes = openEyes(-1, 1.08);
     brows = `
-      <path d="M ${lx-22} ${ly-40} Q ${lx} ${ly-60} ${lx+22} ${ly-40}"/>
-      <path d="M ${rx-22} ${ry-40} Q ${rx} ${ry-60} ${rx+22} ${ry-40}"/>
+      <path d="M ${lx-20} ${ly-34} Q ${lx} ${ly-46} ${lx+20} ${ly-34}"/>
+      <path d="M ${rx-20} ${ry-34} Q ${rx} ${ry-46} ${rx+20} ${ry-34}"/>
     `;
     const ex = isDoc ? 654 : 330;
-    const dy = Math.sin(t * 10) * 4;
-    accents = `<g stroke="#FFE66D" stroke-width="7.5" stroke-linecap="round">
-      <line x1="${ex}" y1="${178+dy}" x2="${ex + (isDoc ? 22 : -22)}" y2="${156+dy}"/>
-      <line x1="${ex + (isDoc ? 14 : -14)}" y1="${202+dy}" x2="${ex + (isDoc ? 40 : -40)}" y2="${196+dy}"/>
-      <line x1="${ex - (isDoc ? 10 : -10)}" y1="${164+dy}" x2="${ex - (isDoc ? 4 : -4)}" y2="${138+dy}"/>
+    const dy = Math.sin(t * 5.0) * 3;
+    accents = `<g stroke="#FFE66D" stroke-width="7" stroke-linecap="round">
+      <line x1="${ex}" y1="${178+dy}" x2="${ex + (isDoc ? 20 : -20)}" y2="${158+dy}"/>
+      <line x1="${ex + (isDoc ? 14 : -14)}" y1="${202+dy}" x2="${ex + (isDoc ? 36 : -36)}" y2="${196+dy}"/>
     </g>`;
   } else if (emotion === "laughing") {
     eyes = `
-      <path d="M ${lx-20} ${ly+5} Q ${lx} ${ly-22} ${lx+20} ${ly+5}" fill="none" stroke="#1E1E24" stroke-width="9.5" stroke-linecap="round"/>
-      <path d="M ${rx-20} ${ry+5} Q ${rx} ${ry-22} ${rx+20} ${ry+5}" fill="none" stroke="#1E1E24" stroke-width="9.5" stroke-linecap="round"/>
+      <path d="M ${lx-19} ${ly+4} Q ${lx} ${ly-18} ${lx+19} ${ly+4}" fill="none" stroke="#1E1E24" stroke-width="9" stroke-linecap="round"/>
+      <path d="M ${rx-19} ${ry+4} Q ${rx} ${ry-18} ${rx+19} ${ry+4}" fill="none" stroke="#1E1E24" stroke-width="9" stroke-linecap="round"/>
     `;
     brows = `
-      <path d="M ${lx-20} ${ly-32} Q ${lx} ${ly-50} ${lx+20} ${ly-32}"/>
-      <path d="M ${rx-20} ${ry-32} Q ${rx} ${ry-50} ${rx+20} ${ry-32}"/>
+      <path d="M ${lx-19} ${ly-30} Q ${lx} ${ly-42} ${lx+19} ${ly-30}"/>
+      <path d="M ${rx-19} ${ry-30} Q ${rx} ${ry-42} ${rx+19} ${ry-30}"/>
     `;
-    // Joyful little laugh tear-drops at outer corners!
-    const tBob = Math.sin(t * 12) * 3;
+    const tBob = Math.sin(t * 6.0) * 2;
     accents = `
-      <path d="M ${lx-30} ${ly+8+tBob} Q ${lx-44} ${ly+24+tBob} ${lx-34} ${ly+32+tBob} Q ${lx-22} ${ly+26+tBob} ${lx-30} ${ly+8+tBob} Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="3.5"/>
-      <path d="M ${rx+30} ${ry+8-tBob} Q ${rx+44} ${ry+24-tBob} ${rx+34} ${ry+32-tBob} Q ${rx+22} ${ry+26-tBob} ${rx+30} ${ry+8-tBob} Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="3.5"/>
+      <path d="M ${lx-30} ${ly+8+tBob} Q ${lx-42} ${ly+22+tBob} ${lx-33} ${ly+29+tBob} Q ${lx-22} ${ly+24+tBob} ${lx-30} ${ly+8+tBob} Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="3.2"/>
+      <path d="M ${rx+30} ${ry+8-tBob} Q ${rx+42} ${ry+22-tBob} ${rx+33} ${ry+29-tBob} Q ${rx+22} ${ry+24-tBob} ${rx+30} ${ry+8-tBob} Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="3.2"/>
     `;
   } else if (emotion === "facepalm") {
     eyes = `
       <path d="M ${lx-16} ${ly+2} Q ${lx} ${ly+8} ${lx+16} ${ly+2}" fill="none" stroke="#1E1E24" stroke-width="8" stroke-linecap="round"/>
       <path d="M ${rx-16} ${ry+2} Q ${rx} ${ry+8} ${rx+16} ${ry+2}" fill="none" stroke="#1E1E24" stroke-width="8" stroke-linecap="round"/>
     `;
-    brows = `<path d="M ${lx-18} ${ly-24} L ${lx+18} ${ly-18}"/><path d="M ${rx-18} ${ry-18} L ${rx+18} ${ry-24}"/>`;
+    brows = `<path d="M ${lx-18} ${ly-26} Q ${lx} ${ly-22} ${lx+18} ${ly-20}"/><path d="M ${rx-18} ${ry-20} Q ${rx} ${ry-22} ${rx+18} ${ry-26}"/>`;
     const sx = isDoc ? 348 : 652;
     accents = `<path d="M ${sx} 205 Q ${sx-13} 232 ${sx} 240 Q ${sx+13} 232 ${sx} 205 Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="4.5"/>`;
   } else if (emotion === "shocked") {
-    const vibX = Math.sin(t * 42) * 1.8;
-    const vibY = Math.cos(t * 38) * 1.5;
     eyes = `
-      <circle cx="${lx}" cy="${ly}" r="25" fill="#FFFFFF" stroke="#1E1E24" stroke-width="8"/>
-      <circle cx="${lx+vibX}" cy="${ly+vibY}" r="5.5" fill="#1E1E24"/>
-      <circle cx="${rx}" cy="${ry}" r="25" fill="#FFFFFF" stroke="#1E1E24" stroke-width="8"/>
-      <circle cx="${rx+vibX}" cy="${ry+vibY}" r="5.5" fill="#1E1E24"/>
+      <circle cx="${lx}" cy="${ly}" r="24" fill="#FFFFFF" stroke="#1E1E24" stroke-width="7.5"/>
+      <circle cx="${lx+gx*0.4}" cy="${ly+gy*0.4}" r="6" fill="#1E1E24"/>
+      <circle cx="${rx}" cy="${ry}" r="24" fill="#FFFFFF" stroke="#1E1E24" stroke-width="7.5"/>
+      <circle cx="${rx+gx*0.4}" cy="${ry+gy*0.4}" r="6" fill="#1E1E24"/>
     `;
     brows = `
-      <path d="M ${lx-24} ${ly-46} Q ${lx} ${ly-68} ${lx+24} ${ly-46}"/>
-      <path d="M ${rx-24} ${ry-46} Q ${rx} ${ry-68} ${rx+24} ${ry-46}"/>
+      <path d="M ${lx-21} ${ly-38} Q ${lx} ${ly-52} ${lx+21} ${ly-38}"/>
+      <path d="M ${rx-21} ${ry-38} Q ${rx} ${ry-52} ${rx+21} ${ry-38}"/>
     `;
     const sx = isDoc ? 345 : 655;
     const bx = isDoc ? 660 : 326;
     accents = `
-      <path d="M ${sx} 195 Q ${sx-16} 230 ${sx} 240 Q ${sx+16} 230 ${sx} 195 Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="5"/>
-      <g stroke="#E63946" stroke-width="8" stroke-linecap="round">
-        <line x1="${bx}" y1="168" x2="${bx + (isDoc ? 26 : -26)}" y2="142"/>
-        <line x1="${bx + (isDoc ? 10 : -10)}" y1="200" x2="${bx + (isDoc ? 42 : -42)}" y2="196"/>
-        <line x1="${bx + (isDoc ? 4 : -4)}" y1="232" x2="${bx + (isDoc ? 30 : -30)}" y2="246"/>
+      <path d="M ${sx} 195 Q ${sx-15} 226 ${sx} 236 Q ${sx+15} 226 ${sx} 195 Z" fill="#64B5F6" stroke="#1E1E24" stroke-width="4.5"/>
+      <g stroke="#E63946" stroke-width="7" stroke-linecap="round">
+        <line x1="${bx}" y1="168" x2="${bx + (isDoc ? 24 : -24)}" y2="146"/>
+        <line x1="${bx + (isDoc ? 10 : -10)}" y1="200" x2="${bx + (isDoc ? 38 : -38)}" y2="196"/>
       </g>
     `;
   } else if (emotion === "angry") {
     eyes = openEyes(2, 0.95);
-    brows = `<path d="M ${lx-24} ${ly-32} L ${lx+24} ${ly-14}" stroke-width="11"/><path d="M ${rx-24} ${ry-14} L ${rx+24} ${ry-32}" stroke-width="11"/>`;
+    brows = `<path d="M ${lx-20} ${ly-32} L ${lx+20} ${ly-20}" stroke-width="9.5"/><path d="M ${rx-20} ${ry-20} L ${rx+20} ${ry-32}" stroke-width="9.5"/>`;
     const ax = isDoc ? 625 : 355;
-    accents = `<g stroke="#E63946" stroke-width="8" stroke-linecap="round" fill="none">
+    accents = `<g stroke="#E63946" stroke-width="7.5" stroke-linecap="round" fill="none">
       <path d="M ${ax-14} 175 Q ${ax-4} 185 ${ax-14} 195"/><path d="M ${ax+14} 175 Q ${ax+4} 185 ${ax+14} 195"/>
       <path d="M ${ax-10} 166 Q ${ax} 176 ${ax+10} 166"/><path d="M ${ax-10} 204 Q ${ax} 194 ${ax+10} 204"/>
     </g>`;
   } else if (emotion === "confused") {
-    eyes = openEyes(-4, 1.0);
-    brows = `<path d="M ${lx-20} ${ly-38} Q ${lx} ${ly-56} ${lx+20} ${ly-36}"/><path d="M ${rx-20} ${ry-28} Q ${rx} ${ry-22} ${rx+20} ${ry-32}"/>`;
+    eyes = openEyes(-3, 1.0);
+    // Clean, natural questioning brows (one gently arched higher, one relaxed — NEVER inverted!)
+    brows = `
+      <path d="M ${lx-18} ${ly-34} Q ${lx} ${ly-46} ${lx+18} ${ly-34}"/>
+      <path d="M ${rx-18} ${ry-28} Q ${rx} ${ry-34} ${rx+18} ${ry-28}"/>
+    `;
     const qx = isDoc ? 655 : 315;
-    const qBob = Math.sin(t * 5.0) * 8;
-    accents = `<text x="${qx}" y="${(200 + qBob).toFixed(1)}" font-family="Comic Sans MS, Arial" font-size="82" font-weight="900" fill="#4CC9F0" stroke="#1E1E24" stroke-width="3.5">?</text>`;
-  } else if (emotion === "sarcastic") {
-    eyes = openEyes(3, 0.92);
-    brows = `<path d="M ${lx-22} ${ly-46} Q ${lx+4} ${ly-68} ${lx+28} ${ly-48}"/><path d="M ${rx-24} ${ry-28} L ${rx+36} ${ry-32}"/>`;
+    const qBob = Math.sin(t * 3.2) * 5;
+    accents = `<text x="${qx}" y="${(200 + qBob).toFixed(1)}" font-family="Comic Sans MS, Arial" font-size="76" font-weight="900" fill="#4CC9F0" stroke="#1E1E24" stroke-width="3">?</text>`;
+  } else if (emotion === "sarcastic" || emotion === "skeptical") {
+    eyes = openEyes(2, 0.95);
+    brows = `
+      <path d="M ${lx-18} ${ly-36} Q ${lx} ${ly-48} ${lx+18} ${ly-36}"/>
+      <path d="M ${rx-18} ${ry-28} Q ${rx} ${ry-32} ${rx+18} ${ry-28}"/>
+    `;
   } else {
-    // neutral, playful, skeptical -> ALWAYS clearly OPEN!
+    // neutral, playful -> ALWAYS cleanly arched and well-proportioned above the eyes!
     eyes = openEyes(0, 1.0);
     if (emotion === "playful") {
-      brows = `<path d="M ${lx-20} ${ly-36} Q ${lx} ${ly-52} ${lx+20} ${ly-36}"/><path d="M ${rx-20} ${ry-36} Q ${rx} ${ry-52} ${rx+20} ${ry-36}"/>`;
-    } else if (emotion === "skeptical" || (!isDoc && emotion === "neutral")) {
-      brows = `<path d="M ${lx-22} ${ly-46} Q ${lx+4} ${ly-68} ${lx+28} ${ly-48}"/><path d="M ${rx-24} ${ry-32} L ${rx+44} ${ry-36}"/>`;
+      brows = `
+        <path d="M ${lx-19} ${ly-33} Q ${lx} ${ly-44} ${lx+19} ${ly-33}"/>
+        <path d="M ${rx-19} ${ry-33} Q ${rx} ${ry-44} ${rx+19} ${ry-33}"/>
+      `;
+    } else {
+      brows = `
+        <path d="M ${lx-18} ${ly-30} Q ${lx} ${ly-37} ${lx+18} ${ly-30}"/>
+        <path d="M ${rx-18} ${ry-30} Q ${rx} ${ry-37} ${rx+18} ${ry-30}"/>
+      `;
     }
   }
   return { eyes, brows, accents };

@@ -61,7 +61,7 @@ Each clip MUST be a JSON object with these exact keys:
 - "sketch_prompt": ONLY populate when mode is "whiteboard_sketch" (leave "" for all other modes). Write a concise, clear image-generation prompt describing a minimalist black-ink physics/astrophysics textbook line-art diagram on a pure white (#FFFFFF) background with clean pointer arrows, orbital/vector lines, and short legible labels matching this clip's explanation.
 - "sfx": "" | "pop" | "whoosh" | "ding" | "cosmic_boom" | "sparkle" | "sci_fi_blip" | "chalk" | "boing" | "wow_shimmer" | "gasp_whoosh" | "comic_pop" (use "wow_shimmer" for amazed cosmic wonder, "gasp_whoosh" for shocked/dramatic_punch_in, "comic_pop" for funny/playful banter, "cosmic_boom" for mind-blowing reveals, "chalk" for physics_chalkboard)
 - "prop_icon": "" (leave "" by default unless the user explicitly asks for pop-up icons)
-- "camera": "auto_speaker_focus" | "dramatic_punch_in" | "none" | "slow_zoom_in" | "focus_speaker" | "zoom_to_board"
+- "camera": "auto_speaker_focus" | "dramatic_punch_in" | "none" | "slow_zoom_in" | "focus_speaker" (ALWAYS use "none" on "whiteboard_ref" scenes so the board stays steady without zooming in!)
 - "move_action": "none" | "walk_to_board" | "step_forward" | "step_back" (use "walk_to_board" when Astro transitions to explain on "whiteboard_ref")
 - "board_reveal_delay": number in seconds (e.g., 1.5 if camera is "zoom_to_board", else 0)
 - "overlay_format": "green_screen"
@@ -510,8 +510,8 @@ def _offline_parse(
             mode = "whiteboard_ref"
             bg = "physics_chalkboard" if ref_count % 2 == 1 else "astro_whiteboard"
             wb_text = _extract_highlight_board_text(text)
-            camera = "zoom_to_board" if idx > 0 else "auto_speaker_focus"
-            move_action = "walk_to_board" if idx > 0 else "none"
+            camera = "none"
+            move_action = "none"
             ref_count += 1
         elif speaker == "friend" and (idx % 3 == 1 or "?" in text or "!" in text) and len(text) < 170:
             mode = "solo_focus"
