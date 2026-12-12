@@ -28,6 +28,7 @@
     "chapter": "02. Relativity Math",
     "citation": "Ref: K. Schwarzschild (1916), Sitzungsber. Preuss. Akad. Wiss.",
     "chart_data": "",
+    "board_sim": "black_hole_sim",
     "show_nameplate": false,
     "text": "When a massive star collapses past its Schwarzschild radius, the escape velocity exceeds the speed of light and an event horizon forms.",
     "doc_emotion": "neutral",

@@ -51,6 +51,7 @@ Each clip MUST be a JSON object with these exact keys:
 - "chapter": short section title for the top documentary progress bar (e.g., "01. Phenomenon", "02. Relativity Math", "03. Observations")
 - "citation": optional brief academic reference when citing a theory, constant, or mission (e.g., "Ref: Einstein (1915), General Relativity" or "Source: EHT Collaboration (2019)"), else ""
 - "chart_data": optional quantitative scale comparison for "whiteboard_ref" formatted as "Label A: 11.2 km/s | Label B: 618 km/s | Label C: 150,000 km/s", else ""
+- "board_sim": "" | "black_hole_sim" | "spacetime_well" | "kepler_orbit" | "doppler_wave" | "cosmic_scale" (pick a live animated astrophysics simulation on "whiteboard_ref" clips when it matches the physics topic!)
 - "text": ONLY the clean spoken words. NEVER include stage directions in parentheses/brackets like (smiling) or [shocked], and NEVER include literal laughter like "Ha ha ha".
 - "doc_emotion": "neutral" | "playful" | "excited" | "amazed" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
 - "friend_emotion": same options (give the listener an active reaction!)
@@ -232,6 +233,10 @@ def _normalize_clips(
         valid_props = {"", "idea", "alert", "black_hole", "rocket", "clock", "atom", "mind_blown"}
         if prop_raw not in valid_props:
             prop_raw = ""
+        sim_raw = _coerce_str(c.get("board_sim"), "").strip().lower()
+        valid_sims = {"", "black_hole_sim", "spacetime_well", "kepler_orbit", "doppler_wave", "cosmic_scale"}
+        if sim_raw not in valid_sims:
+            sim_raw = ""
         clean_text = strip_stage_directions(_coerce_str(c.get("text"), ""))
         wb_text = _coerce_str(c.get("whiteboard_text"), "").strip()
         if mode in ("whiteboard_ref", "whiteboard_sketch") and not wb_text:
@@ -252,6 +257,7 @@ def _normalize_clips(
                 "chapter": _coerce_str(c.get("chapter"), "").strip(),
                 "citation": _coerce_str(c.get("citation"), "").strip(),
                 "chart_data": _coerce_str(c.get("chart_data"), "").strip(),
+                "board_sim": sim_raw,
                 "show_nameplate": bool(False if c.get("show_nameplate") is None else c.get("show_nameplate")),
                 "text": clean_text,
                 "doc_emotion": _coerce_str(c.get("doc_emotion"), "neutral").strip() or "neutral",
@@ -583,6 +589,19 @@ def _offline_parse(
             elif any(k in low for k in ("neutron star", "pulsar", "supernova")):
                 citation = "Ref: Hewish et al. (1968), Nature"
 
+        board_sim = ""
+        if mode == "whiteboard_ref":
+            if any(k in low for k in ("black hole", "event horizon", "schwarzschild", "accretion", "photon sphere")):
+                board_sim = "black_hole_sim"
+            elif any(k in low for k in ("spacetime", "relativity", "gravity", "curvature", "einstein", "time dilation")):
+                board_sim = "spacetime_well"
+            elif any(k in low for k in ("orbit", "kepler", "planet", "perihelion", "satellite")):
+                board_sim = "kepler_orbit"
+            elif any(k in low for k in ("redshift", "blueshift", "doppler", "wavelength", "spectrum", "light")):
+                board_sim = "doppler_wave"
+            elif any(k in low for k in ("neutron star", "scale", "compare", "sun", "earth", "mass")):
+                board_sim = "cosmic_scale"
+
         clips.append(
             {
                 "mode": mode,
@@ -592,6 +611,7 @@ def _offline_parse(
                 "chapter": chapter if academic_level == "university" else "",
                 "citation": citation,
                 "chart_data": "",
+                "board_sim": board_sim,
                 "show_nameplate": False,
                 "text": text,
                 "doc_emotion": doc_em,

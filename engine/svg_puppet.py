@@ -91,6 +91,7 @@ GUEST_IDS = list(GUEST_CAST.keys())
 GUEST_LABELS = [GUEST_CAST[gid]["label"] for gid in GUEST_IDS]
 GUEST_LABEL_TO_ID = {GUEST_CAST[gid]["label"]: gid for gid in GUEST_IDS}
 PROP_ICONS = ["", "idea", "alert", "black_hole", "rocket", "clock", "atom", "mind_blown"]
+BOARD_SIMS = ["", "black_hole_sim", "spacetime_well", "kepler_orbit", "doppler_wave", "cosmic_scale"]
 
 
 def normalize_guest_id(raw: str | None, fallback: str = "dr_nova") -> str:
@@ -819,7 +820,12 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     font-family: "Comic Sans MS", "Segoe UI", Arial, sans-serif;
     font-weight: 700; color: #1E1E24; width: 100%;
   }}
-  #wb_box.slate-mode #wb_text {{ color: #F6F1E5; }}
+  #wb_box.slate-mode #wb_text, #wb_box.holo-mode #wb_text {{ color: #F6F1E5; }}
+  #wb_box.slate-mode #wb_chart, #wb_box.holo-mode #wb_chart {{ color: #F6F1E5; }}
+  #wb_sim {{
+    display: none; width: 100%; align-items: center; justify-content: center;
+    margin-top: 8px;
+  }}
   .wb-title {{
     font-size: 54px; line-height: 1.22; margin-bottom: 18px; letter-spacing: -0.5px;
   }}
@@ -970,7 +976,7 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     font-family: "Cambria Math", "Times New Roman", Georgia, serif;
     font-style: italic; font-weight: 700; color: #FFE66D;
   }}
-  #wb_box:not(.slate-mode) .math-inline {{ color: #264653; }}
+  #wb_box:not(.slate-mode):not(.holo-mode) .math-inline {{ color: #264653; }}
   .math-frac {{
     display: inline-flex; flex-direction: column; align-items: center;
     vertical-align: middle; margin: 0 8px; font-size: 0.82em; line-height: 1.08;
@@ -1185,35 +1191,79 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
       </g>
     </svg>
 
-    <!-- BACKGROUND 2: astro_whiteboard (warm studio + physics bookshelf + mini globe + large whiteboard) -->
+    <!-- BACKGROUND 2: astro_whiteboard (Cosmic Observatory Deck + Hologram Glass Star Board) -->
     <svg id="bg_astro_whiteboard" class="room-bg" viewBox="0 0 1920 1080">
-      <rect width="1920" height="845" fill="#F6F1E5"/>
-      <rect y="845" width="1920" height="235" fill="#E4D9C7"/>
-      <line x1="0" y1="845" x2="1920" y2="845" stroke="#C6B9A4" stroke-width="5"/>
-      <!-- Warm floor lamp -->
-      <line x1="135" y1="310" x2="135" y2="845" stroke="#6B5E52" stroke-width="9"/>
-      <ellipse cx="135" cy="845" rx="48" ry="12" fill="#6B5E52"/>
-      <polygon points="85,315 185,315 165,225 105,225" fill="#F2D096" stroke="#1E1E24" stroke-width="5"/>
-      <!-- Astrophysics bookshelf + mini ringed globe on top -->
-      <rect x="1690" y="420" width="175" height="425" rx="6" fill="#C9A882" stroke="#1E1E24" stroke-width="6"/>
-      <line x1="1690" y1="560" x2="1865" y2="560" stroke="#1E1E24" stroke-width="6"/>
-      <line x1="1690" y1="700" x2="1865" y2="700" stroke="#1E1E24" stroke-width="6"/>
-      <rect x="1712" y="470" width="26" height="86" fill="#3B5B92" stroke="#1E1E24" stroke-width="4"/>
-      <rect x="1744" y="485" width="24" height="71" fill="#E9C46A" stroke="#1E1E24" stroke-width="4"/>
-      <rect x="1774" y="465" width="28" height="91" fill="#2A4066" stroke="#1E1E24" stroke-width="4"/>
-      <!-- Decorative planet globe on top of shelf -->
-      <g transform="translate(1778, 372)" stroke="#1E1E24" stroke-width="4.5">
-        <line x1="0" y1="28" x2="0" y2="48"/>
-        <ellipse cx="0" cy="48" rx="22" ry="6" fill="#6B5A4B"/>
-        <ellipse cx="0" cy="0" rx="42" ry="12" transform="rotate(-18)" fill="none" stroke="#E9C46A" stroke-width="5"/>
-        <circle cx="0" cy="0" r="24" fill="#3B5B92"/>
+      <defs>
+        <linearGradient id="obs_wall_grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#091024"/>
+          <stop offset="65%" stop-color="#132042"/>
+          <stop offset="100%" stop-color="#1D2D56"/>
+        </linearGradient>
+        <radialGradient id="holo_glow" cx="50%" cy="40%" r="48%">
+          <stop offset="0%" stop-color="rgba(76, 201, 240, 0.20)"/>
+          <stop offset="100%" stop-color="rgba(76, 201, 240, 0)"/>
+        </radialGradient>
+        <linearGradient id="em_spectrum" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#EF4444"/>
+          <stop offset="22%" stop-color="#F59E0B"/>
+          <stop offset="42%" stop-color="#EAB308"/>
+          <stop offset="60%" stop-color="#22C55E"/>
+          <stop offset="78%" stop-color="#3B82F6"/>
+          <stop offset="100%" stop-color="#8B5CF6"/>
+        </linearGradient>
+      </defs>
+      <!-- Deep Space Observatory Deck Wall & Floor -->
+      <rect width="1920" height="845" fill="url(#obs_wall_grad)"/>
+      <rect width="1920" height="845" fill="url(#holo_glow)"/>
+      <rect y="845" width="1920" height="235" fill="#18223A"/>
+      <line x1="0" y1="845" x2="1920" y2="845" stroke="#3B5284" stroke-width="5"/>
+      <!-- Panoramic Observatory Dome Stars behind deck -->
+      <g fill="#FAF7F2" opacity="0.78">
+        <circle cx="110" cy="115" r="2.6"/><circle cx="245" cy="185" r="2.2"/><circle cx="315" cy="82" r="3.2" fill="#FFE66D"/>
+        <circle cx="1615" cy="95" r="3.0" fill="#FFE66D"/><circle cx="1745" cy="165" r="2.5"/><circle cx="1835" cy="115" r="2.8"/>
+        <circle cx="155" cy="310" r="2.0"/><circle cx="1780" cy="295" r="2.2"/>
       </g>
-      <!-- Large framed whiteboard -->
-      <rect x="408" y="96" width="1104" height="622" rx="12" fill="rgba(40,32,20,0.11)" transform="translate(10, 12)"/>
-      <rect x="404" y="92" width="1112" height="628" rx="12" fill="#FFFFFF" stroke="#2D3138" stroke-width="11"/>
-      <rect x="820" y="720" width="280" height="20" rx="6" fill="#D5D9DF" stroke="#2D3138" stroke-width="5"/>
-      <rect x="860" y="708" width="54" height="12" rx="4" fill="#3B5B92" stroke="#1E1E24" stroke-width="3"/>
-      <rect x="935" y="704" width="68" height="16" rx="4" fill="#E9C46A" stroke="#1E1E24" stroke-width="3"/>
+      <!-- Left: Mini Solar-System Orrery Lamp on Stand -->
+      <g stroke="#1E1E24" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="150" y1="530" x2="150" y2="845" stroke="#64748B" stroke-width="8"/>
+        <ellipse cx="150" cy="845" rx="52" ry="13" fill="#334155"/>
+        <g transform="translate(150, 480)">
+          <ellipse cx="0" cy="0" rx="86" ry="24" transform="rotate(-14)" fill="none" stroke="#4CC9F0" stroke-width="3.5" stroke-dasharray="6 5"/>
+          <ellipse cx="0" cy="0" rx="54" ry="15" transform="rotate(12)" fill="none" stroke="#E9C46A" stroke-width="3"/>
+          <circle cx="0" cy="0" r="20" fill="#FFE66D" stroke="#E76F51" stroke-width="4"/>
+          <circle cx="74" cy="-16" r="9" fill="#60A5FA"/>
+          <circle cx="-48" cy="12" r="7" fill="#E76F51"/>
+        </g>
+      </g>
+      <!-- Right: Dark Space-Station Console + Mini Ringed Globe -->
+      <g stroke="#1E1E24" stroke-width="5">
+        <rect x="1690" y="545" width="175" height="300" rx="8" fill="#1E293B"/>
+        <rect x="1712" y="575" width="131" height="72" rx="6" fill="#0F172A" stroke="#4CC9F0" stroke-width="3"/>
+        <polyline points="1724,625 1748,605 1772,618 1798,592 1830,612" fill="none" stroke="#4CC9F0" stroke-width="3.5"/>
+        <circle cx="1736" cy="676" r="8" fill="#E9C46A"/><circle cx="1768" cy="676" r="8" fill="#22C55E"/><circle cx="1800" cy="676" r="8" fill="#4CC9F0"/>
+        <g transform="translate(1778, 495)">
+          <line x1="0" y1="26" x2="0" y2="50" stroke="#94A3B8"/>
+          <ellipse cx="0" cy="0" rx="44" ry="12" transform="rotate(-18)" fill="none" stroke="#E9C46A" stroke-width="5"/>
+          <circle cx="0" cy="0" r="24" fill="#3B5B92"/>
+        </g>
+      </g>
+      <!-- Cosmic Glass / Hologram Board (404, 92 -> 1112x628) -->
+      <rect x="404" y="92" width="1112" height="628" rx="14" fill="rgba(12, 22, 44, 0.90)" stroke="#4CC9F0" stroke-width="7"/>
+      <rect x="414" y="102" width="1092" height="608" rx="10" fill="none" stroke="rgba(233, 196, 106, 0.35)" stroke-width="2.5"/>
+      <!-- Subtle Celestial RA/Dec Coordinate Grid inside glass board -->
+      <g stroke="rgba(76, 201, 240, 0.09)" stroke-width="1.5">
+        <line x1="416" y1="254" x2="1504" y2="254"/><line x1="416" y1="406" x2="1504" y2="406"/><line x1="416" y1="558" x2="1504" y2="558"/>
+        <line x1="688" y1="104" x2="688" y2="708"/><line x1="960" y1="104" x2="960" y2="708"/><line x1="1232" y1="104" x2="1232" y2="708"/>
+      </g>
+      <!-- Corner HUD brackets -->
+      <g stroke="#E9C46A" stroke-width="4.5" fill="none" stroke-linecap="round">
+        <path d="M 424 138 L 424 112 L 456 112"/><path d="M 1496 138 L 1496 112 L 1464 112"/>
+        <path d="M 424 674 L 424 700 L 456 700"/><path d="M 1496 674 L 1496 700 L 1464 700"/>
+      </g>
+      <!-- Electromagnetic Spectrum Bar along bottom bezel -->
+      <rect x="740" y="704" width="440" height="8" rx="4" fill="url(#em_spectrum)" opacity="0.88"/>
+      <text x="444" y="694" fill="rgba(76,201,240,0.48)" font-family="Consolas, monospace" font-size="16">RA 12h 30m • DEC +12° 23′</text>
+      <text x="1296" y="694" fill="rgba(233,196,106,0.52)" font-family="Consolas, monospace" font-size="16">ASTROLAB HUD v2</text>
     </svg>
 
     <!-- BACKGROUND 3: star_map_board (cork astrophysics research & star-map pin-board) -->
@@ -1243,20 +1293,55 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
       <circle cx="1444" cy="622" r="7" fill="#3B5B92" stroke="#1E1E24" stroke-width="2.5"/>
     </svg>
 
-    <!-- BACKGROUND 4: physics_chalkboard (deep cosmic slate chalkboard with faint equations) -->
+    <!-- BACKGROUND 4: physics_chalkboard (University Observatory Chalkboard with Spotlight & Astrophysics Doodles) -->
     <svg id="bg_physics_chalkboard" class="room-bg" viewBox="0 0 1920 1080">
-      <rect width="1920" height="845" fill="#F6F1E5"/>
-      <rect y="845" width="1920" height="235" fill="#E4D9C7"/>
-      <line x1="0" y1="845" x2="1920" y2="845" stroke="#C6B9A4" stroke-width="5"/>
+      <defs>
+        <linearGradient id="chalk_room_wall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0E1529"/>
+          <stop offset="100%" stop-color="#192442"/>
+        </linearGradient>
+        <radialGradient id="board_lamp_glow" cx="50%" cy="14%" r="48%">
+          <stop offset="0%" stop-color="rgba(255, 224, 140, 0.22)"/>
+          <stop offset="100%" stop-color="rgba(255, 224, 140, 0)"/>
+        </radialGradient>
+      </defs>
+      <!-- Deep Observatory Study Walls + Wood Floor -->
+      <rect width="1920" height="845" fill="url(#chalk_room_wall)"/>
+      <rect width="1920" height="845" fill="url(#board_lamp_glow)"/>
+      <rect y="845" width="1920" height="235" fill="#232B40"/>
+      <line x1="0" y1="845" x2="1920" y2="845" stroke="#475569" stroke-width="5"/>
+      <!-- Starry Arched Observatory Skylight Windows (left & right) -->
+      <g stroke="#6B523B" stroke-width="7">
+        <path d="M 75 470 L 75 210 A 110 110 0 0 1 295 210 L 295 470 Z" fill="#070C1B"/>
+        <path d="M 1625 470 L 1625 210 A 110 110 0 0 1 1845 210 L 1845 470 Z" fill="#070C1B"/>
+      </g>
+      <g fill="#FAF7F2" opacity="0.82">
+        <circle cx="140" cy="185" r="2.8" fill="#FFE66D"/><circle cx="220" cy="230" r="2.2"/><circle cx="170" cy="310" r="2.5"/>
+        <circle cx="250" cy="375" r="2.2"/><circle cx="1690" cy="200" r="2.8"/><circle cx="1775" cy="175" r="3.2" fill="#FFE66D"/>
+        <circle cx="1740" cy="295" r="2.4"/><circle cx="1800" cy="365" r="2.2"/>
+      </g>
+      <!-- Overhead Brass Gallery Spotlight Bar -->
+      <g stroke="#1E1E24" stroke-width="4.5">
+        <line x1="760" y1="68" x2="1160" y2="68" stroke="#D4A373" stroke-width="8" stroke-linecap="round"/>
+        <rect x="750" y="56" width="54" height="22" rx="6" fill="#E9C46A"/>
+        <rect x="1116" y="56" width="54" height="22" rx="6" fill="#E9C46A"/>
+      </g>
       <!-- Matte cosmic-slate physics chalkboard -->
-      <rect x="408" y="96" width="1104" height="622" rx="12" fill="rgba(22,28,42,0.18)" transform="translate(10, 12)"/>
-      <rect x="404" y="92" width="1112" height="628" rx="12" fill="#1D2636" stroke="#6B523B" stroke-width="13"/>
-      <!-- Subtle chalk astrophysics doodles in far corners (never blocking center text) -->
-      <text x="436" y="142" fill="rgba(246,241,229,0.22)" font-family="Georgia, serif" font-size="26" font-style="italic">E = mc²</text>
-      <text x="1335" y="142" fill="rgba(246,241,229,0.20)" font-family="Georgia, serif" font-size="22" font-style="italic">rₛ = 2GM / c²</text>
-      <ellipse cx="478" cy="664" rx="46" ry="16" transform="rotate(-14 478 664)" fill="none" stroke="rgba(246,241,229,0.16)" stroke-width="2.5" stroke-dasharray="6 5"/>
-      <circle cx="478" cy="664" r="7" fill="rgba(233,196,106,0.28)"/>
-      <rect x="820" y="720" width="280" height="20" rx="6" fill="#6B523B" stroke="#1E1E24" stroke-width="5"/>
+      <rect x="408" y="96" width="1104" height="622" rx="12" fill="rgba(5,8,18,0.42)" transform="translate(10, 12)"/>
+      <rect x="404" y="92" width="1112" height="628" rx="12" fill="#172030" stroke="#7A5B3E" stroke-width="13"/>
+      <!-- Authentic faint chalk astrophysics notes & Light Cone in far corners -->
+      <text x="434" y="138" fill="rgba(246,241,229,0.22)" font-family="Georgia, serif" font-size="24" font-style="italic">Gμν = (8πG/c⁴) Tμν</text>
+      <text x="1335" y="138" fill="rgba(246,241,229,0.22)" font-family="Georgia, serif" font-size="22" font-style="italic">rₛ = 2GM / c²</text>
+      <!-- Faint Light Cone diagram (bottom-left corner) -->
+      <g transform="translate(474, 650)" stroke="rgba(246,241,229,0.18)" stroke-width="2" fill="none">
+        <polygon points="-32,-34 32,-34 0,0" fill="rgba(76,201,240,0.06)"/>
+        <polygon points="-32,34 32,34 0,0"/>
+        <line x1="0" y1="-40" x2="0" y2="40" stroke-dasharray="4 3"/>
+      </g>
+      <!-- Cosmic Constants Legend (bottom-right corner) -->
+      <text x="1165" y="696" fill="rgba(233,196,106,0.34)" font-family="Consolas, monospace" font-size="16">c = 3×10⁸ m/s • G = 6.67×10⁻¹¹ • M☉</text>
+      <!-- Chalk tray -->
+      <rect x="820" y="720" width="280" height="20" rx="6" fill="#7A5B3E" stroke="#1E1E24" stroke-width="5"/>
       <rect x="865" y="709" width="46" height="11" rx="3" fill="#FAF7F2" stroke="#1E1E24" stroke-width="2"/>
       <rect x="935" y="706" width="60" height="14" rx="3" fill="#E9C46A" stroke="#1E1E24" stroke-width="2"/>
     </svg>
@@ -1305,6 +1390,7 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
         <div id="cork_pin"></div>
         <img id="wb_img" src=""/>
         <div id="wb_text"></div>
+        <div id="wb_sim"></div>
         <div id="wb_chart"></div>
       </div>
     </div>
@@ -1430,6 +1516,104 @@ function formatHighlights(text) {{
   out = out.replace(/\\$([^$]+)\\$/g, (_, eq) => `<span class="math-inline">${{renderLatexExpr(eq)}}</span>`);
   out = out.replace(/\\[\\[([^\\]]+)\\]\\]/g, '<span class="wb-hl">$1</span>');
   return out;
+}}
+
+function renderBoardSimSVG(kind, t) {{
+  if (kind === "black_hole_sim") {{
+    const rot = (t * 48) % 360;
+    const pulse = 1 + 0.04 * Math.sin(t * 4);
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <defs>
+        <radialGradient id="bh_glow" cx="50%" cy="50%" r="50%">
+          <stop offset="28%" stop-color="#000000"/>
+          <stop offset="52%" stop-color="rgba(244,162,97,0.85)"/>
+          <stop offset="76%" stop-color="rgba(233,196,106,0.28)"/>
+          <stop offset="100%" stop-color="rgba(233,196,106,0)"/>
+        </radialGradient>
+      </defs>
+      <circle cx="320" cy="126" r="${{(108 * pulse).toFixed(1)}}" fill="url(#bh_glow)"/>
+      <ellipse cx="320" cy="126" rx="190" ry="44" transform="rotate(-10 320 126)" fill="none" stroke="#F4A261" stroke-width="14" opacity="0.82"/>
+      <ellipse cx="320" cy="126" rx="154" ry="34" transform="rotate(-10 320 126)" fill="none" stroke="#FFE66D" stroke-width="5" stroke-dasharray="28 16" stroke-dashoffset="${{(-rot * 1.4).toFixed(1)}}"/>
+      <circle cx="320" cy="126" r="70" fill="none" stroke="#4CC9F0" stroke-width="3" stroke-dasharray="7 6" opacity="0.85"/>
+      <circle cx="320" cy="126" r="48" fill="#05070D" stroke="#FFE66D" stroke-width="3.5"/>
+      <path d="M 134 148 Q 320 184 506 106" fill="none" stroke="#FFE66D" stroke-width="6" stroke-linecap="round"/>
+      <text x="415" y="64" fill="#4CC9F0" font-family="Segoe UI, Arial" font-size="18" font-weight="700">Photon Sphere (1.5 rₛ)</text>
+      <line x1="382" y1="88" x2="410" y2="66" stroke="#4CC9F0" stroke-width="2.5"/>
+      <text x="48" y="218" fill="#FFE66D" font-family="Segoe UI, Arial" font-size="18" font-weight="700">Accretion Disk</text>
+      <line x1="176" y1="208" x2="215" y2="164" stroke="#FFE66D" stroke-width="2.5"/>
+      <text x="430" y="216" fill="#FAF7F2" font-family="Segoe UI, Arial" font-size="18" font-weight="700">Event Horizon (rₛ)</text>
+      <line x1="362" y1="154" x2="424" y2="206" stroke="#FAF7F2" stroke-width="2.5"/>
+    </svg>`;
+  }}
+  if (kind === "spacetime_well") {{
+    const ang = t * 1.8;
+    const ox = 320 + Math.cos(ang) * 145;
+    const oy = 96 + Math.sin(ang) * 34;
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <g stroke="#4CC9F0" stroke-width="2.2" fill="none" opacity="0.72">
+        <path d="M 60 72 Q 200 74 260 118 Q 320 226 380 118 Q 440 74 580 72"/>
+        <path d="M 90 108 Q 210 110 272 152 Q 320 232 368 152 Q 430 110 550 108"/>
+        <path d="M 130 144 Q 230 146 286 184 Q 320 236 354 184 Q 410 146 510 144"/>
+        <ellipse cx="320" cy="86" rx="225" ry="38" opacity="0.45"/>
+        <ellipse cx="320" cy="116" rx="150" ry="26" opacity="0.62"/>
+        <ellipse cx="320" cy="154" rx="82" ry="16" opacity="0.80"/>
+        <ellipse cx="320" cy="196" rx="34" ry="8" opacity="0.92"/>
+      </g>
+      <circle cx="320" cy="116" r="28" fill="#E9C46A" stroke="#1E1E24" stroke-width="4"/>
+      <circle cx="${{ox.toFixed(1)}}" cy="${{oy.toFixed(1)}}" r="10" fill="#60A5FA" stroke="#FAF7F2" stroke-width="2.5"/>
+      <text x="64" y="226" fill="#4CC9F0" font-family="Segoe UI, Arial" font-size="18" font-weight="700">Spacetime Curvature Grid (General Relativity)</text>
+    </svg>`;
+  }}
+  if (kind === "kepler_orbit") {{
+    const M = t * 1.65;
+    const e = 0.55;
+    const E = M + e * Math.sin(M);
+    const px = 320 + 185 * (Math.cos(E) - e) + 75;
+    const py = 124 + 86 * Math.sin(E);
+    const vx = -Math.sin(E) * 44;
+    const vy = Math.cos(E) * 28;
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <ellipse cx="395" cy="124" rx="185" ry="86" fill="none" stroke="rgba(250,247,242,0.55)" stroke-width="3" stroke-dasharray="8 6"/>
+      <line x1="293" y1="124" x2="${{px.toFixed(1)}}" y2="${{py.toFixed(1)}}" stroke="#4CC9F0" stroke-width="2.5" stroke-dasharray="5 4"/>
+      <circle cx="293" cy="124" r="24" fill="#FFE66D" stroke="#F4A261" stroke-width="5"/>
+      <circle cx="${{px.toFixed(1)}}" cy="${{py.toFixed(1)}}" r="12" fill="#60A5FA" stroke="#FAF7F2" stroke-width="3"/>
+      <line x1="${{px.toFixed(1)}}" y1="${{py.toFixed(1)}}" x2="${{(px + vx).toFixed(1)}}" y2="${{(py + vy).toFixed(1)}}" stroke="#E76F51" stroke-width="4.5" stroke-linecap="round"/>
+      <text x="58" y="44" fill="#FFE66D" font-family="Segoe UI, Arial" font-size="18" font-weight="700">Kepler's 2nd Law: Faster at Perihelion</text>
+      <text x="275" y="172" fill="#FFE66D" font-family="Segoe UI, Arial" font-size="16" font-weight="700">Focus</text>
+    </svg>`;
+  }}
+  if (kind === "doppler_wave") {{
+    const phase = (t * 2.2) % 1.0;
+    let rings = "";
+    for (let i = 0; i < 6; i++) {{
+      const age = (i + phase) / 6;
+      const cx = 220 + (1 - age) * 180;
+      const r = 18 + age * 150;
+      const col = age < 0.5 ? "#60A5FA" : "#F87171";
+      rings += `<circle cx="${{cx.toFixed(1)}}" cy="126" r="${{r.toFixed(1)}}" fill="none" stroke="${{col}}" stroke-width="3" opacity="${{(1 - age * 0.72).toFixed(2)}}"/>`;
+    }}
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      ${{rings}}
+      <circle cx="400" cy="126" r="16" fill="#FFE66D" stroke="#FAF7F2" stroke-width="3"/>
+      <text x="48" y="44" fill="#F87171" font-family="Segoe UI, Arial" font-size="20" font-weight="800">← REDSHIFT (λ stretched)</text>
+      <text x="385" y="44" fill="#60A5FA" font-family="Segoe UI, Arial" font-size="20" font-weight="800">BLUESHIFT (λ compressed) →</text>
+    </svg>`;
+  }}
+  if (kind === "cosmic_scale") {{
+    const p = 1 + 0.04 * Math.sin(t * 3.5);
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <circle cx="95" cy="128" r="14" fill="#60A5FA" stroke="#FAF7F2" stroke-width="2.5"/>
+      <text x="95" y="176" text-anchor="middle" fill="#FAF7F2" font-family="Segoe UI, Arial" font-size="17" font-weight="700">Earth</text>
+      <circle cx="245" cy="128" r="36" fill="#FFE66D" stroke="#F4A261" stroke-width="4"/>
+      <text x="245" y="196" text-anchor="middle" fill="#FFE66D" font-family="Segoe UI, Arial" font-size="17" font-weight="700">Sun (1 M☉)</text>
+      <circle cx="420" cy="128" r="${{(18 * p).toFixed(1)}}" fill="#4CC9F0" stroke="#FAF7F2" stroke-width="3"/>
+      <ellipse cx="420" cy="128" rx="46" ry="12" transform="rotate(-24 420 128)" fill="none" stroke="#4CC9F0" stroke-width="2.5"/>
+      <text x="420" y="196" text-anchor="middle" fill="#4CC9F0" font-family="Segoe UI, Arial" font-size="17" font-weight="700">Neutron Star (20 km)</text>
+      <circle cx="565" cy="128" r="28" fill="#05070D" stroke="#F4A261" stroke-width="4.5"/>
+      <text x="565" y="196" text-anchor="middle" fill="#F4A261" font-family="Segoe UI, Arial" font-size="17" font-weight="700">Black Hole</text>
+    </svg>`;
+  }}
+  return "";
 }}
 
 function renderPropIconSVG(kind) {{
@@ -1595,8 +1779,8 @@ window.applyFrame = function(frame) {{
     document.body.style.background = bgCol;
     vp.style.background = bgCol;
     paper.style.display = "none";
-  }} else if (bg === "deep_space_stage" || bg === "observatory_lounge") {{
-    const spaceCol = bg === "observatory_lounge" ? "#050816" : "#0B101D";
+  }} else if (bg === "deep_space_stage" || bg === "observatory_lounge" || bg === "astro_whiteboard" || bg === "physics_chalkboard") {{
+    const spaceCol = bg === "observatory_lounge" ? "#050816" : "#0B1120";
     document.documentElement.style.background = spaceCol;
     document.body.style.background = spaceCol;
     vp.style.background = spaceCol;
@@ -1683,14 +1867,17 @@ window.applyFrame = function(frame) {{
   const wbBox = document.getElementById("wb_box");
   const wbImg = document.getElementById("wb_img");
   const wbText = document.getElementById("wb_text");
+  const wbSim = document.getElementById("wb_sim");
   const wbChart = document.getElementById("wb_chart");
   const callout = document.getElementById("fact_callout");
 
   wbBox.className = "";
   if (bg === "star_map_board") wbBox.classList.add("cork-mode");
   if (bg === "physics_chalkboard") wbBox.classList.add("slate-mode");
+  if (bg === "astro_whiteboard") wbBox.classList.add("holo-mode");
 
   const chartItems = frame.chart_items || [];
+  const simKind = (frame.board_sim || "").trim();
   if (isWB && !isOverlay && frame.board_revealed) {{
     callout.style.display = "none";
     wbBox.style.display = "flex";
@@ -1698,8 +1885,9 @@ window.applyFrame = function(frame) {{
       wbImg.src = frame.whiteboard_media_uri;
       wbImg.style.display = "block";
       wbText.style.display = "none";
+      if (wbSim) wbSim.style.display = "none";
       if (wbChart) wbChart.style.display = "none";
-    }} else if (frame.whiteboard_text || chartItems.length > 0) {{
+    }} else if (frame.whiteboard_text || chartItems.length > 0 || simKind) {{
       wbImg.style.display = "none";
       const prog = frame.reveal_progress ?? 1.0;
       if (frame.whiteboard_text) {{
@@ -1715,6 +1903,12 @@ window.applyFrame = function(frame) {{
         }}).join("");
       }} else {{
         wbText.style.display = "none";
+      }}
+      if (wbSim && simKind) {{
+        wbSim.style.display = "flex";
+        wbSim.innerHTML = renderBoardSimSVG(simKind, tNow);
+      }} else if (wbSim) {{
+        wbSim.style.display = "none";
       }}
       if (wbChart && chartItems.length > 0) {{
         wbChart.style.display = "flex";
@@ -1735,6 +1929,7 @@ window.applyFrame = function(frame) {{
     }}
   }} else {{
     wbBox.style.display = "none";
+    if (wbSim) wbSim.style.display = "none";
     if (wbChart) wbChart.style.display = "none";
     // Floating Key Fact Callout on non-board scenes if text provided
     if (!isOverlay && frame.whiteboard_text && frame.board_revealed) {{

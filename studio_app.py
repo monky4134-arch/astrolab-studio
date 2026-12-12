@@ -24,6 +24,7 @@ from engine.gemini_keys import get_key_pool
 from engine.renderer import merge_project_clips, render_project_clips
 from engine.sketch_animator import generate_astro_sketch_image
 from engine.svg_puppet import (
+    BOARD_SIMS,
     GUEST_CAST,
     GUEST_LABEL_TO_ID,
     GUEST_LABELS,
@@ -81,6 +82,7 @@ UI_STRINGS = {
         "f_gem": "تعبير الضيف:",
         "f_sfx": "المؤثر الصوتي:",
         "f_prop": "أيقونة منبثقة:",
+        "f_sim": "محاكاة السبورة:",
         "f_cam": "حركة الكاميرا:",
         "f_move": "حركة الشخصية:",
         "f_sketch": "نمط الرسم:",
@@ -151,6 +153,7 @@ UI_STRINGS = {
         "f_gem": "Guest Emotion:",
         "f_sfx": "SFX:",
         "f_prop": "Pop-up Icon:",
+        "f_sim": "Board Simulation:",
         "f_cam": "Camera:",
         "f_move": "Move Action:",
         "f_sketch": "Sketch Style:",
@@ -476,6 +479,7 @@ class AstroLabStudioApp(ctk.CTk):
         self.fr_em_menu = ctk.CTkOptionMenu(p3, values=EMOTIONS)
         self.sfx_menu = ctk.CTkOptionMenu(p3, values=SFX_OPTIONS)
         self.prop_icon_menu = ctk.CTkOptionMenu(p3, values=PROP_ICONS)
+        self.board_sim_menu = ctk.CTkOptionMenu(p3, values=BOARD_SIMS)
         self.cam_menu = ctk.CTkOptionMenu(p3, values=CAMERAS)
         self.move_menu = ctk.CTkOptionMenu(p3, values=MOVE_ACTIONS)
         self.sketch_style_menu = ctk.CTkOptionMenu(p3, values=SKETCH_STYLES)
@@ -493,6 +497,7 @@ class AstroLabStudioApp(ctk.CTk):
             ("f_gem", self.fr_em_menu),
             ("f_sfx", self.sfx_menu),
             ("f_prop", self.prop_icon_menu),
+            ("f_sim", self.board_sim_menu),
             ("f_cam", self.cam_menu),
             ("f_move", self.move_menu),
             ("f_sketch", self.sketch_style_menu),
@@ -503,18 +508,18 @@ class AstroLabStudioApp(ctk.CTk):
             widget.grid(row=r_idx, column=1, padx=10, pady=3, sticky="ew")
 
         sketch_chk_row = ctk.CTkFrame(p3, fg_color="transparent")
-        sketch_chk_row.grid(row=13, column=0, columnspan=2, padx=10, pady=2, sticky="ew")
+        sketch_chk_row.grid(row=14, column=0, columnspan=2, padx=10, pady=2, sticky="ew")
         self._reg(ctk.CTkCheckBox(sketch_chk_row, text=s["show_hand"], variable=self.show_hand_var), "show_hand").pack(side="left", padx=(0, 12))
         self._reg(ctk.CTkCheckBox(sketch_chk_row, text=s["reveal_col"], variable=self.reveal_color_var), "reveal_col").pack(side="left", padx=(0, 12))
         self._reg(ctk.CTkCheckBox(sketch_chk_row, text=s["clip_np"], variable=self.clip_nameplate_var), "clip_np").pack(side="left")
 
-        self._reg(ctk.CTkLabel(p3, text=s["wb_eq"]), "wb_eq").grid(row=14, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["wb_eq"]), "wb_eq").grid(row=15, column=0, padx=10, pady=3, sticky="w")
         self.wb_entry = ctk.CTkEntry(p3, placeholder_text="Title\\n$$r_s = \\frac{2GM}{c^2}$$")
-        self.wb_entry.grid(row=14, column=1, padx=10, pady=3, sticky="ew")
+        self.wb_entry.grid(row=15, column=1, padx=10, pady=3, sticky="ew")
 
-        self._reg(ctk.CTkLabel(p3, text=s["chap_cit"]), "chap_cit").grid(row=15, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["chap_cit"]), "chap_cit").grid(row=16, column=0, padx=10, pady=3, sticky="w")
         acad_meta_row = ctk.CTkFrame(p3, fg_color="transparent")
-        acad_meta_row.grid(row=15, column=1, padx=10, pady=3, sticky="ew")
+        acad_meta_row.grid(row=16, column=1, padx=10, pady=3, sticky="ew")
         acad_meta_row.grid_columnconfigure(0, weight=2)
         acad_meta_row.grid_columnconfigure(1, weight=3)
         self.chapter_entry = ctk.CTkEntry(acad_meta_row, placeholder_text="01. Phenomenon")
@@ -522,13 +527,13 @@ class AstroLabStudioApp(ctk.CTk):
         self.citation_entry = ctk.CTkEntry(acad_meta_row, placeholder_text="Ref: Einstein (1915)")
         self.citation_entry.grid(row=0, column=1, sticky="ew")
 
-        self._reg(ctk.CTkLabel(p3, text=s["chart_lbl"]), "chart_lbl").grid(row=16, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["chart_lbl"]), "chart_lbl").grid(row=17, column=0, padx=10, pady=3, sticky="w")
         self.chart_entry = ctk.CTkEntry(p3, placeholder_text="Earth: 11.2 km/s | Sun: 618 km/s | Neutron Star: 150000 km/s")
-        self.chart_entry.grid(row=16, column=1, padx=10, pady=3, sticky="ew")
+        self.chart_entry.grid(row=17, column=1, padx=10, pady=3, sticky="ew")
 
-        self._reg(ctk.CTkLabel(p3, text=s["board_media"]), "board_media").grid(row=17, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["board_media"]), "board_media").grid(row=18, column=0, padx=10, pady=3, sticky="w")
         img_row = ctk.CTkFrame(p3, fg_color="transparent")
-        img_row.grid(row=17, column=1, padx=10, pady=3, sticky="ew")
+        img_row.grid(row=18, column=1, padx=10, pady=3, sticky="ew")
         img_row.grid_columnconfigure(0, weight=1)
         self.img_entry = ctk.CTkEntry(img_row)
         self.img_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
@@ -539,36 +544,36 @@ class AstroLabStudioApp(ctk.CTk):
         )
         self.btn_gen_sketch.grid(row=0, column=2)
 
-        self._reg(ctk.CTkLabel(p3, text=s["delay_lbl"]), "delay_lbl").grid(row=18, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["delay_lbl"]), "delay_lbl").grid(row=19, column=0, padx=10, pady=3, sticky="w")
         self.delay_entry = ctk.CTkEntry(p3, placeholder_text="0.0")
-        self.delay_entry.grid(row=18, column=1, padx=10, pady=3, sticky="ew")
+        self.delay_entry.grid(row=19, column=1, padx=10, pady=3, sticky="ew")
 
-        self._reg(ctk.CTkLabel(p3, text=s["cust_aud"]), "cust_aud").grid(row=19, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["cust_aud"]), "cust_aud").grid(row=20, column=0, padx=10, pady=3, sticky="w")
         aud_row = ctk.CTkFrame(p3, fg_color="transparent")
-        aud_row.grid(row=19, column=1, padx=10, pady=3, sticky="ew")
+        aud_row.grid(row=20, column=1, padx=10, pady=3, sticky="ew")
         aud_row.grid_columnconfigure(0, weight=1)
         self.custom_audio_entry = ctk.CTkEntry(aud_row, placeholder_text="Optional: overrides TTS")
         self.custom_audio_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
         self._reg(ctk.CTkButton(aud_row, text=s["browse"], width=70, command=self._browse_audio), "browse").grid(row=0, column=1)
 
-        self._reg(ctk.CTkLabel(p3, text=s["dlg_lbl"]), "dlg_lbl").grid(row=20, column=0, padx=10, pady=(6, 2), sticky="nw")
+        self._reg(ctk.CTkLabel(p3, text=s["dlg_lbl"]), "dlg_lbl").grid(row=21, column=0, padx=10, pady=(6, 2), sticky="nw")
         self.clip_text_box = ctk.CTkTextbox(p3, height=74, wrap="word")
-        self.clip_text_box.grid(row=20, column=1, padx=10, pady=3, sticky="ew")
+        self.clip_text_box.grid(row=21, column=1, padx=10, pady=3, sticky="ew")
 
         self._reg(
             ctk.CTkButton(p3, text=s["apply_clip"], command=self._apply_clip_edits),
             "apply_clip",
-        ).grid(row=21, column=0, columnspan=2, padx=10, pady=(6, 10), sticky="ew")
+        ).grid(row=22, column=0, columnspan=2, padx=10, pady=(6, 10), sticky="ew")
 
         # Export Mode Selector
-        self._reg(ctk.CTkLabel(p3, text=s["export_lbl"]), "export_lbl").grid(row=22, column=0, padx=10, pady=3, sticky="w")
+        self._reg(ctk.CTkLabel(p3, text=s["export_lbl"]), "export_lbl").grid(row=23, column=0, padx=10, pady=3, sticky="w")
         self.export_menu = ctk.CTkOptionMenu(p3, values=s["export_modes"])
         self.export_menu.set(s["export_modes"][2])
-        self.export_menu.grid(row=22, column=1, padx=10, pady=3, sticky="ew")
+        self.export_menu.grid(row=23, column=1, padx=10, pady=3, sticky="ew")
 
         # Render Buttons
         render_row = ctk.CTkFrame(p3, fg_color="transparent")
-        render_row.grid(row=23, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
+        render_row.grid(row=24, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
         render_row.grid_columnconfigure(0, weight=1)
         render_row.grid_columnconfigure(1, weight=1)
         self.btn_render_one = self._reg(
@@ -584,7 +589,7 @@ class AstroLabStudioApp(ctk.CTk):
 
         # Dedicated 1-Click Merge Button + Open Clips Folder
         merge_row = ctk.CTkFrame(p3, fg_color="transparent")
-        merge_row.grid(row=24, column=0, columnspan=2, padx=10, pady=4, sticky="ew")
+        merge_row.grid(row=25, column=0, columnspan=2, padx=10, pady=4, sticky="ew")
         merge_row.grid_columnconfigure(0, weight=2)
         merge_row.grid_columnconfigure(1, weight=1)
         self._reg(
@@ -598,14 +603,14 @@ class AstroLabStudioApp(ctk.CTk):
 
         self.progress_bar = ctk.CTkProgressBar(p3)
         self.progress_bar.set(0.0)
-        self.progress_bar.grid(row=25, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
+        self.progress_bar.grid(row=26, column=0, columnspan=2, padx=10, pady=(6, 4), sticky="ew")
 
         self._reg(
             ctk.CTkLabel(p3, text=s["live_log"], font=ctk.CTkFont(size=12, weight="bold")),
             "live_log",
-        ).grid(row=26, column=0, columnspan=2, padx=10, pady=(4, 0), sticky="w")
+        ).grid(row=27, column=0, columnspan=2, padx=10, pady=(4, 0), sticky="w")
         self.log_box = ctk.CTkTextbox(p3, height=110, wrap="word")
-        self.log_box.grid(row=27, column=0, columnspan=2, padx=10, pady=(2, 10), sticky="ew")
+        self.log_box.grid(row=28, column=0, columnspan=2, padx=10, pady=(2, 10), sticky="ew")
         prof = load_channel_profile(BASE_DIR)
         key_cnt = get_key_pool(BASE_DIR).count
         self._log(
@@ -753,6 +758,8 @@ class AstroLabStudioApp(ctk.CTk):
         self.sfx_menu.set(sfx_val if sfx_val in SFX_OPTIONS else "")
         prop_val = c.get("prop_icon") or ""
         self.prop_icon_menu.set(prop_val if prop_val in PROP_ICONS else "")
+        sim_val = c.get("board_sim") or ""
+        self.board_sim_menu.set(sim_val if sim_val in BOARD_SIMS else "")
         cam_val = c.get("camera") or "auto_speaker_focus"
         self.cam_menu.set(cam_val if cam_val in CAMERAS else "auto_speaker_focus")
         mv_val = c.get("move_action") or "none"
@@ -799,6 +806,7 @@ class AstroLabStudioApp(ctk.CTk):
         c["friend_emotion"] = self.fr_em_menu.get()
         c["sfx"] = self.sfx_menu.get()
         c["prop_icon"] = self.prop_icon_menu.get()
+        c["board_sim"] = self.board_sim_menu.get()
         c["camera"] = self.cam_menu.get()
         c["move_action"] = self.move_menu.get()
         c["sketch_style"] = self.sketch_style_menu.get()

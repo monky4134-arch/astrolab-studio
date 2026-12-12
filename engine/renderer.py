@@ -1134,6 +1134,7 @@ def render_project_clips(
                 active_chapter = (clip_cfg.get("chapter") or "").strip()
                 citation_txt = (clip_cfg.get("citation") or "").strip()
                 chart_items = _parse_chart_data(clip_cfg.get("chart_data"))
+                board_sim = (clip_cfg.get("board_sim") or "").strip()
 
                 for f_idx in range(total_frames):
                     t = f_idx / FPS
@@ -1246,6 +1247,7 @@ def render_project_clips(
                         "active_chapter": active_chapter,
                         "citation": citation_txt,
                         "chart_items": chart_items,
+                        "board_sim": board_sim,
                         "whiteboard_text": wb_text,
                         "whiteboard_media_uri": wb_media_uri,
                         "board_revealed": board_revealed,
