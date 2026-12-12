@@ -973,6 +973,7 @@ def render_project_clips(
     # Step 2: Render frames (whiteboard_sketch runs natively; other modes via Headless Chromium -> ffmpeg)
     needs_browser = include_title_card or include_summary_card or any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
     chromium_args = [
+        "--disable-gpu",
         "--disable-dev-shm-usage",
         "--disable-gpu-sandbox",
         "--no-sandbox",
@@ -1026,8 +1027,8 @@ def render_project_clips(
                     print(f"[Studio] Rendered title card {tc_out}")
             clips_since_recycle = 0
             for step_i, prep in enumerate(prepared):
-                # Recycle Chromium every 5 clips on long videos so RAM stays flat on 8GB laptops!
-                if needs_browser and prep["mode"] != "whiteboard_sketch" and clips_since_recycle >= 5:
+                # Recycle Chromium every 3 clips on long videos so RAM stays flat on 8GB laptops!
+                if needs_browser and prep["mode"] != "whiteboard_sketch" and clips_since_recycle >= 3:
                     if progress_cb:
                         progress_cb(step_i / max(1, len(prepared)), "Refreshing Chromium memory for stability...")
                     _open_browser()
@@ -1304,8 +1305,21 @@ def render_project_clips(
                         "friend": friend_track.sample(t, speaking_now and speaker == "friend", fr_em, fr_arm, mouth_shape, t, duration, fr_leg, fr_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
                     }
 
-                    page.evaluate("window.applyFrame", payload)
-                    frame_bytes = page.screenshot(type="png", omit_background=True, timeout=60000) if is_transparent else page.screenshot(type="jpeg", quality=94, timeout=60000)
+                    # Self-healing screenshot capture: if Chromium compositor glitches, auto-restart page & retry!
+                    frame_bytes = None
+                    for attempt in range(3):
+                        try:
+                            page.evaluate("window.applyFrame", payload)
+                            frame_bytes = (
+                                page.screenshot(type="png", omit_background=True, timeout=60000)
+                                if is_transparent
+                                else page.screenshot(type="jpeg", quality=94, timeout=60000)
+                            )
+                            break
+                        except Exception:
+                            if attempt == 2:
+                                raise
+                            _open_browser()
                     try:
                         proc.stdin.write(frame_bytes)
                     except BrokenPipeError:
