@@ -441,18 +441,32 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not topic:
                 return self._send_json({"ok": False, "error": "Please enter a topic first."}, status=400)
             dur_min = float(body.get("duration_min") or 3)
-            acad = body.get("academic_level") or "university"
+            acad = (body.get("academic_level") or "university").strip().lower()
             guest_info = get_guest_info(body.get("episode_guest") or "dr_nova")
             guest_name = guest_info["name"]
             target_words = max(120, int(dur_min * 150))
             turns = max(6, int(dur_min * 4.5))
-            style_note = (
-                "University-level astrophysics documentary style: include real physics equations (mention them naturally), "
-                "real quantitative numbers/comparisons, and cite real scientists/telescopes (Einstein, Hawking, JWST, EHT, LIGO, etc.), "
-                "while keeping the banter warm, energetic, curious, and fun to watch."
-                if acad == "university"
-                else "Fun, engaging, accessible science edutainment style with vivid analogies, humor, and awe-inspiring facts."
-            )
+            if acad == "general":
+                style_note = (
+                    "GENERAL PUBLIC EDUTAINMENT: Keep it super simple, warm, funny, and crystal-clear for everyday viewers "
+                    "with ZERO intimidating math jargon. Use vivid everyday analogies (bowling balls, race cars, flashlights), "
+                    "mind-blowing cosmic comparisons, playful banter, and pure curiosity."
+                )
+            elif acad == "advanced":
+                style_note = (
+                    "ADVANCED UNIVERSITY / ASTROPHYSICS SEMINAR: Target physics & astronomy undergraduates/graduates. "
+                    "Walk step-by-step through real mathematical relationships, scaling laws, physical derivations, exact SI/CGS values, "
+                    "and explicit named equations (e.g., Schwarzschild metric, Einstein field equations, Hawking temperature T_H = hbar c^3 / (8 pi G M k_B), "
+                    "virial theorem, hydrostatic equilibrium, Friedmann equation) with real peer-reviewed citations (Einstein 1915, Hawking 1974, EHT 2019, LIGO 2015, JWST). "
+                    "Keep the dialogue lively and conversational while remaining 100% mathematically rigorous."
+                )
+            else:
+                style_note = (
+                    "UNIVERSITY DOCUMENTARY (BALANCED): Designed for university students & serious science lovers. "
+                    "Combine intuitive visual explanations with 2–4 real physics equations explained clearly in words (plus exact numerical comparisons "
+                    "in km/s, Kelvin, or solar masses) and real citations to landmark papers/telescopes (Einstein, Hawking, EHT, JWST, LIGO). "
+                    "Keep Astro energetic and curious so it never feels like a dry lecture."
+                )
             prompt = (
                 f"Write a complete English documentary dialogue script about: {topic}\n"
                 f"(Even if the topic above is written in Arabic or another language, write the entire script in natural, vivid English.)\n\n"

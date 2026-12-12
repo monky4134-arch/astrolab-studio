@@ -528,11 +528,16 @@
           </div>
           <div class="row">
             <input type="text" id="topicInput" placeholder="Enter any space/physics topic (English or Arabic)... e.g. Hawking Radiation or الثقوب السوداء" style="flex:1;" />
-            <select id="scriptDuration" style="width:145px;">
+            <select id="scriptLevel" style="width:190px;">
+              <option value="general">General (Simple & Fun)</option>
+              <option value="university" selected>University (Equations + Citations)</option>
+              <option value="advanced">Advanced Physics (Deep Math)</option>
+            </select>
+            <select id="scriptDuration" style="width:135px;">
               <option value="1">1 min (Shorts)</option>
-              <option value="3" selected>3 min (Standard)</option>
-              <option value="5">5 min (Documentary)</option>
-              <option value="8">8 min (Deep Dive)</option>
+              <option value="3" selected>3 min</option>
+              <option value="5">5 min (Doc)</option>
+              <option value="8">8 min (Deep)</option>
             </select>
             <button class="btn btn-primary" id="btnGenScript" data-i18n="gen_script_btn">Generate Script</button>
           </div>
@@ -1540,7 +1545,7 @@
           body: JSON.stringify({
             topic,
             duration_min: Number($("scriptDuration").value || 3),
-            academic_level: $("academicLevel").value,
+            academic_level: $("scriptLevel").value,
             episode_guest: $("episodeGuest").value,
             gemini_model: $("geminiModel").value,
           }),
@@ -1548,6 +1553,7 @@
         btn.disabled = false; btn.textContent = I18N[lang].gen_script_btn;
         if (r.ok) {
           $("scriptText").value = r.script || "";
+          $("academicLevel").value = $("scriptLevel").value === "general" ? "general" : "university";
           if (r.title) $("episodeTitle").value = r.title;
           if (r.slug && ($("projectName").value.trim() === "astro_demo" || !$("projectName").value.trim())) {
             $("projectName").value = r.slug;
