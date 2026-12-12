@@ -24,6 +24,7 @@ from engine.svg_puppet import HOST_PROFILE, get_guest_info
 
 KOKORO_MODEL_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx"
 KOKORO_VOICES_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin"
+VOICESTUDIO_BASE_URL = "http://127.0.0.1:3900"
 
 GEMINI_VOICES = {
     "doc": HOST_PROFILE["gemini_voice"],
@@ -253,9 +254,68 @@ async def _synth_edge_async(text: str, speaker: str, out_mp3: Path, edge_cfg: di
     return out_mp3
 
 
-def preview_kokoro_voice(voice_label: str, speaker: str, base_dir: Path) -> Path:
-    """Generate a short cached mastered sample WAV so the user can audition Kokoro voices in-app."""
-    voice_id = parse_kokoro_voice_id(voice_label, fallback=KOKORO_VOICES.get(speaker, "am_echo"))
+def list_voicestudio_voices(base_url: str = VOICESTUDIO_BASE_URL) -> list[str]:
+    """Query local VoiceStudio (/v1/audio/voices) and return dropdown labels with custom profiles first."""
+    resp = requests.get(f"{base_url.rstrip('/')}/v1/audio/voices", timeout=4)
+    resp.raise_for_status()
+    data = resp.json()
+    voices = data.get("voices") if isinstance(data, dict) else []
+    profiles: list[str] = []
+    aliases: list[str] = []
+    for v in voices or []:
+        vid = str(v.get("id") or v.get("voice_id") or "").strip()
+        name = str(v.get("name") or vid).strip()
+        vtype = str(v.get("type") or "")
+        if not vid:
+            continue
+        if vtype == "profile":
+            profiles.append(f"{vid} ({name} — VoiceStudio Profile)")
+        else:
+            aliases.append(f"{vid} ({name} — VoiceStudio)")
+    return profiles + aliases
+
+
+def _synth_voicestudio(
+    text: str,
+    speaker: str,
+    out_raw_wav: Path,
+    voice_override: str | None = None,
+    emotion: str = "neutral",
+    base_url: str = VOICESTUDIO_BASE_URL,
+) -> Path:
+    """Synthesize WAV speech via local VoiceStudio OpenAI-compatible API (/v1/audio/speech)."""
+    voice_id = parse_kokoro_voice_id(voice_override or "", fallback="demo0001")
+    base_speed = 1.02 if speaker == "friend" else 1.00
+    speed = EMOTION_KOKORO_SPEED.get(emotion, base_speed)
+    payload = {
+        "model": "tts-1",
+        "input": text,
+        "voice": voice_id,
+        "response_format": "wav",
+        "speed": float(speed),
+    }
+    try:
+        resp = requests.post(
+            f"{base_url.rstrip('/')}/v1/audio/speech",
+            json=payload,
+            timeout=240,
+        )
+    except requests.ConnectionError as exc:
+        raise RuntimeError(
+            f"VoiceStudio غير متصل على {base_url}. افتح برنامج VoiceStudio أولاً ثم أعد المحاولة."
+        ) from exc
+    if not resp.ok:
+        raise RuntimeError(f"VoiceStudio TTS error ({resp.status_code}): {resp.text[:250]}")
+    if len(resp.content) < 512:
+        raise RuntimeError("VoiceStudio returned empty audio.")
+    out_raw_wav.write_bytes(resp.content)
+    return out_raw_wav
+
+
+def preview_voice(voice_label: str, speaker: str, base_dir: Path, engine: str = "kokoro") -> Path:
+    """Generate a short cached mastered sample WAV so the user can audition Kokoro or VoiceStudio voices in-app."""
+    fallback_v = "demo0001" if engine == "voicestudio" else KOKORO_VOICES.get(speaker, "am_echo")
+    voice_id = parse_kokoro_voice_id(voice_label, fallback=fallback_v)
     sample = (
         "Welcome back to AstroLab! Today we're diving straight into the physics of a supermassive black hole."
         if speaker == "doc"
@@ -265,10 +325,14 @@ def preview_kokoro_voice(voice_label: str, speaker: str, base_dir: Path) -> Path
         text=sample,
         speaker=speaker,
         emotion="neutral",
-        engine="kokoro",
+        engine=engine,
         base_dir=base_dir,
         voice_override=voice_id,
     )
+
+
+def preview_kokoro_voice(voice_label: str, speaker: str, base_dir: Path) -> Path:
+    return preview_voice(voice_label, speaker, base_dir, engine="kokoro")
 
 
 def synthesize_voice(
@@ -311,13 +375,16 @@ def synthesize_voice(
     elif engine == "kokoro":
         default_v = guest_info["kokoro_voice"] if guest_info else KOKORO_VOICES.get(speaker, "am_echo")
         voice_name = parse_kokoro_voice_id(voice_override or "", fallback=default_v)
+    elif engine == "voicestudio":
+        voice_name = parse_kokoro_voice_id(voice_override or "", fallback="demo0001")
     else:
         edge_cfg = guest_info["edge_voice"] if guest_info else EDGE_VOICES.get(speaker, EDGE_VOICES["doc"])
         voice_name = edge_cfg["voice"]
 
+    safe_v = re.sub(r"[^A-Za-z0-9_-]", "_", voice_name)
     mode_tag = "final" if engine == "gemini_tts" else f"draft_{engine}"
     cache_key = hashlib.sha256(f"{speaker}|{voice_name}|{emotion}|{clean_text}|{mode_tag}".encode("utf-8")).hexdigest()[:16]
-    cached_wav = cache_dir / f"{mode_tag}_{speaker}_{voice_name}_{cache_key}.wav"
+    cached_wav = cache_dir / f"{mode_tag}_{speaker}_{safe_v}_{cache_key}.wav"
     if cached_wav.exists() and cached_wav.stat().st_size > 1000:
         print(f"[Voice] Cache hit ({engine}/{speaker}/{voice_name}): {cached_wav.name}")
         return cached_wav
@@ -330,6 +397,9 @@ def synthesize_voice(
         elif engine == "kokoro":
             _synth_kokoro(clean_text, speaker, raw_tmp, base_dir, voice_override=voice_name, emotion=emotion)
             print(f"[Voice] Generated via kokoro ({voice_name}, emotion={emotion})")
+        elif engine == "voicestudio":
+            _synth_voicestudio(clean_text, speaker, raw_tmp, voice_override=voice_name, emotion=emotion)
+            print(f"[Voice] Generated via voicestudio ({voice_name}, emotion={emotion})")
         else:
             raw_mp3 = cache_dir / f"raw_{cache_key}.mp3"
             asyncio.run(_synth_edge_async(clean_text, speaker, raw_mp3, edge_cfg=edge_cfg))

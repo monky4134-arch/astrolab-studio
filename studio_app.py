@@ -36,9 +36,10 @@ from engine.svg_puppet import (
 from engine.voice import (
     KOKORO_VOICE_OPTIONS,
     get_kokoro_option_for_voice,
+    list_voicestudio_voices,
     load_channel_profile,
     parse_kokoro_voice_id,
-    preview_kokoro_voice,
+    preview_voice,
 )
 from tools.gen_sfx import get_builtin_music_path
 
@@ -111,6 +112,7 @@ UI_STRINGS = {
         "live_log": "السجل المباشر:",
         "voice_engines": [
             "Kokoro محلي (أوفلاين واقعي)",
+            "VoiceStudio محلي (أصواتك المستنسخة)",
             "مسودة سريعة (Edge TTS - مجاني)",
             "نهائي احترافي (أصوات Gemini)",
         ],
@@ -190,6 +192,7 @@ UI_STRINGS = {
         "live_log": "Live Log:",
         "voice_engines": [
             "Kokoro Local (Offline High-Realism)",
+            "VoiceStudio Local (Port 3900)",
             "Draft Mode (Edge TTS - Fast/Free)",
             "Final Mode (Locked Gemini Voices)",
         ],
@@ -376,9 +379,15 @@ class AstroLabStudioApp(ctk.CTk):
         voice_row.grid(row=8, column=0, padx=12, pady=(2, 4), sticky="ew")
         voice_row.grid_columnconfigure(1, weight=1)
         self._reg(ctk.CTkLabel(voice_row, text=s["voice_eng"]), "voice_eng").grid(row=0, column=0, padx=(0, 8))
-        self.voice_engine_menu = ctk.CTkOptionMenu(voice_row, values=s["voice_engines"])
+        self.voice_engine_menu = ctk.CTkOptionMenu(
+            voice_row, values=s["voice_engines"], command=self._on_voice_engine_changed
+        )
         self.voice_engine_menu.set(s["voice_engines"][0])
-        self.voice_engine_menu.grid(row=0, column=1, sticky="ew")
+        self.voice_engine_menu.grid(row=0, column=1, sticky="ew", padx=(0, 6))
+        self.btn_refresh_vs = ctk.CTkButton(
+            voice_row, text="↻", width=34, fg_color="#3B5B92", hover_color="#2A4470", command=self._refresh_voicestudio_voices
+        )
+        self.btn_refresh_vs.grid(row=0, column=2)
 
         # Documentary Episode Cast & Academic Level Controls
         guest_row = ctk.CTkFrame(p1, fg_color="transparent")
@@ -700,25 +709,80 @@ class AstroLabStudioApp(ctk.CTk):
         else:
             self._ui_queue.put(("log", str(msg)))
 
+    def _active_voice_engine_id(self) -> str:
+        choice = self.voice_engine_menu.get()
+        if "VoiceStudio" in choice:
+            return "voicestudio"
+        if "Kokoro" in choice:
+            return "kokoro"
+        if "Gemini" in choice:
+            return "gemini_tts"
+        return "edge_tts"
+
+    def _on_voice_engine_changed(self, _value: str) -> None:
+        eng = self._active_voice_engine_id()
+        if eng == "voicestudio":
+            self._refresh_voicestudio_voices()
+        else:
+            self.doc_voice_menu.configure(values=KOKORO_VOICE_OPTIONS)
+            self.friend_voice_menu.configure(values=KOKORO_VOICE_OPTIONS)
+            if self.doc_voice_menu.get() not in KOKORO_VOICE_OPTIONS:
+                self.doc_voice_menu.set(get_kokoro_option_for_voice(HOST_PROFILE["kokoro_voice"]))
+            if self.friend_voice_menu.get() not in KOKORO_VOICE_OPTIONS:
+                gid = self._get_episode_guest_id()
+                self.friend_voice_menu.set(get_kokoro_option_for_voice(get_guest_info(gid)["kokoro_voice"]))
+
+    def _refresh_voicestudio_voices(self) -> None:
+        self.btn_refresh_vs.configure(state="disabled", text="...")
+        self._log("[VoiceStudio] جاري جلب الأصوات من VoiceStudio (http://127.0.0.1:3900)...")
+
+        def worker() -> None:
+            try:
+                voices = list_voicestudio_voices()
+                if not voices:
+                    raise RuntimeError("لم يتم العثور على أصوات في VoiceStudio.")
+
+                def _apply(vlist=voices) -> None:
+                    cur_doc = self.doc_voice_menu.get()
+                    cur_fr = self.friend_voice_menu.get()
+                    self.doc_voice_menu.configure(values=vlist)
+                    self.friend_voice_menu.configure(values=vlist)
+                    self.doc_voice_menu.set(cur_doc if cur_doc in vlist else vlist[0])
+                    fallback_fr = vlist[1] if len(vlist) > 1 else vlist[0]
+                    self.friend_voice_menu.set(cur_fr if cur_fr in vlist else fallback_fr)
+                    if "VoiceStudio" not in self.voice_engine_menu.get():
+                        self.voice_engine_menu.set(UI_STRINGS[self.ui_lang]["voice_engines"][1])
+                    self._log(f"[VoiceStudio] تم الاتصال بنجاح! تم تحميل {len(vlist)} صوت (بما فيها أصواتك المخصصة).")
+
+                self._ui_queue.put(("call", _apply))
+            except Exception as exc:
+                err = str(exc)
+                self._ui_queue.put(("call", lambda m=err: self._log(f"[VoiceStudio] تعذر الاتصال (تأكد إن برنامج VoiceStudio مفتوح): {m}")))
+            finally:
+                self._ui_queue.put(("call", lambda: self.btn_refresh_vs.configure(state="normal", text="↻")))
+
+        threading.Thread(target=worker, daemon=True).start()
+
     def _preview_voice(self, speaker: str) -> None:
         menu = self.doc_voice_menu if speaker == "doc" else self.friend_voice_menu
         btn = self.btn_test_doc if speaker == "doc" else self.btn_test_friend
         voice_label = menu.get()
-        voice_id = parse_kokoro_voice_id(voice_label)
+        eng = "voicestudio" if self._active_voice_engine_id() == "voicestudio" else "kokoro"
+        voice_id = parse_kokoro_voice_id(voice_label, fallback="demo0001" if eng == "voicestudio" else "am_echo")
         btn.configure(state="disabled", text="...")
-        self._log(f"[Kokoro Preview] Synthesizing {speaker} sample ({voice_id})...")
+        self._log(f"[{eng.upper()} Preview] Synthesizing {speaker} sample ({voice_id})...")
 
         def worker() -> None:
             try:
-                wav_path = preview_kokoro_voice(voice_label, speaker, BASE_DIR)
+                wav_path = preview_voice(voice_label, speaker, BASE_DIR, engine=eng)
                 try:
                     winsound.PlaySound(None, winsound.SND_PURGE)
                     winsound.PlaySound(str(wav_path), winsound.SND_FILENAME | winsound.SND_ASYNC)
                 except Exception:
                     os.startfile(str(wav_path))
-                self._log(f"[Kokoro Preview] Playing {speaker} = {voice_id}")
+                self._log(f"[{eng.upper()} Preview] Playing {speaker} = {voice_id}")
             except Exception as exc:
-                self._log(f"[Kokoro Preview Error] {exc}")
+                self._log(f"[{eng.upper()} Preview Error] {exc}")
             finally:
                 self._ui_queue.put(("call", lambda b=btn: b.configure(state="normal", text="▶")))
 
@@ -877,7 +941,8 @@ class AstroLabStudioApp(ctk.CTk):
     def _on_episode_guest_changed(self, selected_label: str) -> None:
         gid = normalize_guest_id(selected_label, fallback="dr_nova")
         info = get_guest_info(gid)
-        self.friend_voice_menu.set(get_kokoro_option_for_voice(info["kokoro_voice"]))
+        if self._active_voice_engine_id() != "voicestudio":
+            self.friend_voice_menu.set(get_kokoro_option_for_voice(info["kokoro_voice"]))
         self._refresh_clip_list()
         self._log(f"[Cast] Episode Guest set to {info['label']} (Voice: {info['kokoro_voice']})")
 
@@ -1251,19 +1316,18 @@ class AstroLabStudioApp(ctk.CTk):
         indices = [self.selected_idx] if (selected_only and self.selected_idx is not None) else list(range(len(self.clips)))
         project = self.project_entry.get().strip() or "astro_demo"
         export_mode = "separate" if selected_only else EXPORT_MAP.get(self.export_menu.get(), "separate")
-        mode_choice = self.voice_engine_menu.get()
-        if "Kokoro" in mode_choice:
-            voice_engine = "kokoro"
-        elif "Gemini" in mode_choice:
-            voice_engine = "gemini_tts"
-        else:
-            voice_engine = "edge_tts"
+        voice_engine = self._active_voice_engine_id()
 
         voice_overrides = None
         if voice_engine == "kokoro":
             voice_overrides = {
                 "doc": parse_kokoro_voice_id(self.doc_voice_menu.get(), HOST_PROFILE["kokoro_voice"]),
                 "friend": parse_kokoro_voice_id(self.friend_voice_menu.get(), "af_bella"),
+            }
+        elif voice_engine == "voicestudio":
+            voice_overrides = {
+                "doc": parse_kokoro_voice_id(self.doc_voice_menu.get(), "demo0001"),
+                "friend": parse_kokoro_voice_id(self.friend_voice_menu.get(), "demo0001"),
             }
         default_guest = self._get_episode_guest_id()
         lock_guest = bool(self.lock_guest_var.get())
@@ -1283,7 +1347,7 @@ class AstroLabStudioApp(ctk.CTk):
         self.btn_render_all.configure(state="disabled")
         self.progress_bar.set(0.0)
         voice_note = (
-            f"kokoro(Host={voice_overrides['doc']}, Guest={voice_overrides['friend']})"
+            f"{voice_engine}(Host={voice_overrides['doc']}, Guest={voice_overrides['friend']})"
             if voice_overrides
             else voice_engine
         )
