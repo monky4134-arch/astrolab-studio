@@ -1,0 +1,534 @@
+"""
+AstroLab Studio — Modern Web Desktop Server (web_studio.py).
+Serves a sleek, native-RTL/LTR Glassmorphism Dark-Cosmic Studio UI (web_ui/index.html)
+on http://127.0.0.1:8765 and opens it in a frameless native desktop app window
+(Edge/Chrome --app mode, zero browser tabs/address bar, ultra-low RAM).
+Zero extra Python dependencies required (uses stdlib ThreadingHTTPServer).
+"""
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import shutil
+import subprocess
+import threading
+import time
+import urllib.parse
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from engine.proc_utils import install_silent_subprocess_patch
+
+install_silent_subprocess_patch()
+
+from director import generate_clips, get_available_gemini_models
+from engine.gemini_keys import get_key_pool
+from engine.lab_tools import (
+    ASTRO_FORMULAS,
+    estimate_video_duration_sec,
+    format_mmss,
+    get_system_telemetry,
+    render_single_preview_frame,
+)
+from engine.renderer import merge_project_clips, render_project_clips
+from engine.sketch_animator import generate_astro_sketch_image
+from engine.svg_puppet import (
+    BOARD_SIMS,
+    GUEST_CAST,
+    GUEST_LABELS,
+    HOST_PROFILE,
+    PROP_ICONS,
+    normalize_guest_id,
+)
+from engine.voice import (
+    KOKORO_VOICE_OPTIONS,
+    list_voicestudio_voices,
+    parse_kokoro_voice_id,
+    preview_voice,
+)
+from tools.gen_sfx import get_builtin_music_path
+
+BASE_DIR = Path(__file__).resolve().parent
+WEB_UI_DIR = BASE_DIR / "web_ui"
+HOST = "127.0.0.1"
+PORT = 8765
+
+# Global live job state for background Director / Render / Sketch tasks
+STATE_LOCK = threading.Lock()
+JOB_STATE = {
+    "rendering": False,
+    "director_running": False,
+    "progress": 0.0,
+    "status": "Ready",
+    "logs": ["AstroLab Web Studio ready."],
+    "last_video": "",
+}
+
+
+def _append_log(msg: str) -> None:
+    with STATE_LOCK:
+        JOB_STATE["logs"].append(str(msg))
+        if len(JOB_STATE["logs"]) > 250:
+            JOB_STATE["logs"] = JOB_STATE["logs"][-250:]
+
+
+def _default_session() -> dict:
+    clips = []
+    sb = BASE_DIR / "storyboard.json"
+    if sb.exists():
+        try:
+            clips = json.loads(sb.read_text(encoding="utf-8"))
+        except Exception:
+            clips = []
+    return {
+        "project_name": "astro_demo",
+        "episode_title": "Event Horizons & Relativity",
+        "script_text": (
+            "Astro: Welcome back to AstroLab! Today we explore how general relativity defines the exact boundary of a black hole.\n"
+            "Dr. Nova: When a massive star collapses past its Schwarzschild radius, the escape velocity exceeds the speed of light and an event horizon forms.\n"
+            "Astro: How does that compare to the escape velocity of Earth, the Sun, or even a neutron star?\n"
+            "Dr. Nova: Earth needs just eleven kilometers per second, a neutron star requires half the speed of light, and at the horizon nothing escapes—confirmed directly by the Event Horizon Telescope.\n"
+        ),
+        "instructions": "",
+        "episode_guest": "dr_nova",
+        "lock_guest": True,
+        "academic_level": "university",
+        "backend": "gemini",
+        "gemini_model": "Auto (Latest Flash)",
+        "voice_engine": "kokoro",
+        "host_voice": KOKORO_VOICE_OPTIONS[0],
+        "guest_voice": "af_bella (US Female - Expressive Astrophysicist)",
+        "music_style": "interstellar_organ",
+        "music_volume": 0.18,
+        "custom_music_path": "",
+        "export_mode": "both",
+        "show_captions": True,
+        "show_chapter_bar": True,
+        "include_title_card": True,
+        "include_summary_card": True,
+        "bg_music_enabled": True,
+        "smooth_transitions": True,
+        "lively_mode": True,
+        "show_nameplates": False,
+        "resume_render": False,
+        "export_shorts_9x16": False,
+        "clips": clips,
+    }
+
+
+def _load_session(project_name: str | None = None) -> dict:
+    base = _default_session()
+    if project_name:
+        sf = BASE_DIR / "projects" / f"{project_name}.json"
+    else:
+        sf = BASE_DIR / "session_state.json"
+    if sf.exists():
+        try:
+            loaded = json.loads(sf.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                base.update(loaded)
+        except Exception:
+            pass
+    # Normalize voice_engine to canonical id
+    ve = str(base.get("voice_engine") or "kokoro")
+    if "VoiceStudio" in ve:
+        base["voice_engine"] = "voicestudio"
+    elif "Kokoro" in ve:
+        base["voice_engine"] = "kokoro"
+    elif "Gemini" in ve:
+        base["voice_engine"] = "gemini_tts"
+    elif "Edge" in ve:
+        base["voice_engine"] = "edge_tts"
+    return base
+
+
+def _save_session(state: dict) -> list[str]:
+    proj_name = (state.get("project_name") or "astro_demo").strip() or "astro_demo"
+    state["project_name"] = proj_name
+    (BASE_DIR / "session_state.json").write_text(
+        json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    proj_dir = BASE_DIR / "projects"
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    safe = "".join(ch if (ch.isalnum() or ch in ("_", "-")) else "_" for ch in proj_name)
+    (proj_dir / f"{safe}.json").write_text(
+        json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    if isinstance(state.get("clips"), list) and state["clips"]:
+        (BASE_DIR / "storyboard.json").write_text(
+            json.dumps(state["clips"], indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+    return _list_projects(proj_name)
+
+
+def _list_projects(current: str = "astro_demo") -> list[str]:
+    proj_dir = BASE_DIR / "projects"
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    names = sorted({p.stem for p in proj_dir.glob("*.json")})
+    if current and current not in names:
+        names.insert(0, current)
+    return names
+
+
+def _open_windows_file_dialog(filetypes: list[tuple[str, str]]) -> str:
+    """Open native Windows file picker from a short-lived tkinter root."""
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        path = filedialog.askopenfilename(filetypes=filetypes)
+        root.destroy()
+        return path or ""
+    except Exception:
+        return ""
+
+
+class StudioHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args) -> None:
+        return  # keep console silent
+
+    def _send_json(self, obj: dict | list, status: int = 200) -> None:
+        data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _send_file(self, path: Path, content_type: str | None = None) -> None:
+        if not path.exists() or not path.is_file():
+            self.send_error(HTTPStatus.NOT_FOUND, "File not found")
+            return
+        ctype = content_type or mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+        data = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        return json.loads(raw.decode("utf-8") or "{}")
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+
+        if path in ("/", "/index.html"):
+            return self._send_file(WEB_UI_DIR / "index.html", "text/html; charset=utf-8")
+        if path.startswith("/static/"):
+            rel = path[len("/static/"):]
+            return self._send_file(WEB_UI_DIR / rel)
+
+        if path == "/api/bootstrap":
+            session = _load_session()
+            models = ["Auto (Latest Flash)"]
+            try:
+                models += get_available_gemini_models(BASE_DIR)[:15]
+            except Exception:
+                pass
+            guests = [{"id": gid, "label": info["label"], "name": info["name"], "kokoro_voice": info["kokoro_voice"]} for gid, info in GUEST_CAST.items()]
+            formulas = [{"label": lbl, "wb": wb, "sim": sim} for lbl, wb, sim in ASTRO_FORMULAS]
+            return self._send_json({
+                "session": session,
+                "projects": _list_projects(session.get("project_name", "astro_demo")),
+                "guests": guests,
+                "kokoro_voices": KOKORO_VOICE_OPTIONS,
+                "gemini_models": models,
+                "board_sims": BOARD_SIMS,
+                "prop_icons": PROP_ICONS,
+                "formulas": formulas,
+                "gemini_keys": get_key_pool(BASE_DIR).count,
+            })
+
+        if path == "/api/project":
+            name = (qs.get("name") or [""])[0].strip()
+            return self._send_json({"session": _load_session(name)})
+
+        if path == "/api/telemetry":
+            info = get_system_telemetry()
+            with STATE_LOCK:
+                job = {
+                    "rendering": JOB_STATE["rendering"],
+                    "director_running": JOB_STATE["director_running"],
+                    "progress": JOB_STATE["progress"],
+                    "status": JOB_STATE["status"],
+                    "logs": JOB_STATE["logs"][-80:],
+                    "last_video": JOB_STATE["last_video"],
+                }
+            return self._send_json({"telemetry": info, "job": job})
+
+        if path == "/api/voicestudio/voices":
+            try:
+                voices = list_voicestudio_voices()
+                return self._send_json({"ok": True, "voices": voices})
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc), "voices": []})
+
+        if path == "/api/audio/music_preview":
+            preset = (qs.get("preset") or ["interstellar_organ"])[0]
+            custom = (qs.get("path") or [""])[0].strip()
+            if preset == "custom" and custom and Path(custom).exists():
+                return self._send_file(Path(custom))
+            wav = get_builtin_music_path(BASE_DIR / "assets" / "music", preset=preset)
+            return self._send_file(wav, "audio/wav")
+
+        if path == "/api/preview_image":
+            return self._send_file(BASE_DIR / "cache" / "live_preview.png", "image/png")
+
+        if path == "/api/audio/voice_preview":
+            f = (qs.get("file") or [""])[0]
+            target = BASE_DIR / "cache" / "voice" / Path(f).name
+            return self._send_file(target, "audio/wav")
+
+        self.send_error(HTTPStatus.NOT_FOUND)
+
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        body = self._read_json()
+
+        if path == "/api/save":
+            projects = _save_session(body)
+            _append_log(f"Saved project: {body.get('project_name', 'astro_demo')}")
+            return self._send_json({"ok": True, "projects": projects})
+
+        if path == "/api/browse":
+            kind = body.get("kind", "music")
+            if kind == "music":
+                ft = [("Audio Files", "*.mp3;*.wav;*.ogg;*.m4a")]
+            elif kind == "media":
+                ft = [("Board Media", "*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm")]
+            else:
+                ft = [("Audio Files", "*.wav;*.mp3;*.ogg;*.m4a")]
+            chosen = _open_windows_file_dialog(ft)
+            return self._send_json({"path": chosen})
+
+        if path == "/api/open_folder":
+            project = (body.get("project_name") or "astro_demo").strip() or "astro_demo"
+            out_dir = BASE_DIR / "output" / project
+            out_dir.mkdir(parents=True, exist_ok=True)
+            os.startfile(str(out_dir))
+            return self._send_json({"ok": True})
+
+        if path == "/api/voice/preview":
+            try:
+                wav = preview_voice(
+                    voice_label=body.get("voice") or "",
+                    speaker=body.get("speaker") or "doc",
+                    base_dir=BASE_DIR,
+                    engine=body.get("engine") or "kokoro",
+                )
+                return self._send_json({"ok": True, "url": f"/api/audio/voice_preview?file={urllib.parse.quote(wav.name)}&t={int(time.time())}"})
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=400)
+
+        if path == "/api/preview_frame":
+            try:
+                out_png = BASE_DIR / "cache" / "live_preview.png"
+                render_single_preview_frame(
+                    clip_cfg=body.get("clip") or {},
+                    out_png=out_png,
+                    default_guest=body.get("default_guest") or "dr_nova",
+                    lock_episode_guest=bool(body.get("lock_guest", True)),
+                    show_captions=bool(body.get("show_captions", True)),
+                    show_chapter_bar=bool(body.get("show_chapter_bar", True)),
+                    ordered_chapters=body.get("chapters") or [],
+                )
+                return self._send_json({"ok": True, "url": f"/api/preview_image?t={int(time.time()*1000)}"})
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
+
+        if path == "/api/sketch":
+            try:
+                project = (body.get("project_name") or "astro_demo").strip() or "astro_demo"
+                cache_dir = BASE_DIR / "output" / project / "assets" / "sketches"
+                gen_path = generate_astro_sketch_image(
+                    text=(body.get("text") or "").strip(),
+                    whiteboard_text=(body.get("whiteboard_text") or "").strip(),
+                    director_instructions=(body.get("instructions") or "").strip(),
+                    cache_dir=cache_dir,
+                    base_dir=BASE_DIR,
+                    force_regenerate=bool(body.get("force", False)),
+                    log_cb=_append_log,
+                )
+                if gen_path and gen_path.exists():
+                    return self._send_json({"ok": True, "path": str(gen_path)})
+                return self._send_json({"ok": False, "error": "Could not generate AI sketch."}, status=500)
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
+
+        if path == "/api/director":
+            with STATE_LOCK:
+                if JOB_STATE["director_running"]:
+                    return self._send_json({"ok": False, "error": "Director already running"}, status=409)
+                JOB_STATE["director_running"] = True
+            try:
+                clips, msg = generate_clips(
+                    body.get("script_text") or "",
+                    body.get("instructions") or "",
+                    backend="offline" if body.get("offline_fast") else (body.get("backend") or "gemini"),
+                    base_dir=BASE_DIR,
+                    model_choice=body.get("gemini_model") or "Auto (Latest Flash)",
+                    academic_level=body.get("academic_level") or "university",
+                    lock_episode_guest=bool(body.get("lock_guest", True)),
+                    log_cb=_append_log,
+                )
+                _append_log(msg)
+                return self._send_json({"ok": True, "clips": clips, "message": msg})
+            except Exception as exc:
+                _append_log(f"Director Error: {exc}")
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
+            finally:
+                with STATE_LOCK:
+                    JOB_STATE["director_running"] = False
+
+        if path == "/api/merge":
+            try:
+                project = (body.get("project_name") or "astro_demo").strip() or "astro_demo"
+                preset = body.get("music_style") or "interstellar_organ"
+                custom_path = (body.get("custom_music_path") or "").strip() if preset == "custom" else ""
+                full_path = merge_project_clips(
+                    BASE_DIR,
+                    project,
+                    include_overlays=False,
+                    bg_music_enabled=bool(body.get("bg_music_enabled", True)),
+                    bg_music_path=custom_path,
+                    bg_music_preset=preset if preset != "custom" else "interstellar_organ",
+                    bg_music_volume=float(body.get("music_volume", 0.18)),
+                    smooth_transitions=bool(body.get("smooth_transitions", True)),
+                )
+                _append_log(f"Merged full video: {full_path}")
+                os.startfile(str(full_path.parent))
+                return self._send_json({"ok": True, "path": str(full_path)})
+            except Exception as exc:
+                _append_log(f"Merge Error: {exc}")
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
+
+        if path == "/api/render":
+            with STATE_LOCK:
+                if JOB_STATE["rendering"]:
+                    return self._send_json({"ok": False, "error": "Render already in progress"}, status=409)
+                JOB_STATE["rendering"] = True
+                JOB_STATE["progress"] = 0.0
+                JOB_STATE["status"] = "Starting render..."
+
+            state = body.get("state") or {}
+            selected_only = bool(body.get("selected_only", False))
+            selected_idx = body.get("selected_idx")
+            _save_session(state)
+
+            def worker() -> None:
+                try:
+                    clips = state.get("clips") or []
+                    indices = [int(selected_idx)] if (selected_only and selected_idx is not None) else list(range(len(clips)))
+                    project = (state.get("project_name") or "astro_demo").strip() or "astro_demo"
+                    export_mode = "separate" if selected_only else (state.get("export_mode") or "both")
+                    ve = state.get("voice_engine") or "kokoro"
+                    voice_overrides = None
+                    if ve in ("kokoro", "voicestudio"):
+                        fb_doc = "demo0001" if ve == "voicestudio" else HOST_PROFILE["kokoro_voice"]
+                        fb_fr = "demo0001" if ve == "voicestudio" else "af_bella"
+                        voice_overrides = {
+                            "doc": parse_kokoro_voice_id(state.get("host_voice") or "", fb_doc),
+                            "friend": parse_kokoro_voice_id(state.get("guest_voice") or "", fb_fr),
+                        }
+                    preset = state.get("music_style") or "interstellar_organ"
+                    custom_m = (state.get("custom_music_path") or "").strip() if preset == "custom" else ""
+
+                    def _prog(pct: float, msg: str) -> None:
+                        with STATE_LOCK:
+                            JOB_STATE["progress"] = max(0.0, min(1.0, float(pct)))
+                            JOB_STATE["status"] = msg
+                        _append_log(msg)
+
+                    render_project_clips(
+                        base_dir=BASE_DIR,
+                        project_name=project,
+                        clips=clips,
+                        clip_indices=indices,
+                        export_mode=export_mode,
+                        voice_engine=ve,
+                        voice_overrides=voice_overrides,
+                        director_instructions=state.get("instructions") or "",
+                        default_guest=normalize_guest_id(state.get("episode_guest") or "dr_nova"),
+                        lock_episode_guest=bool(state.get("lock_guest", True)),
+                        show_nameplates=bool(state.get("show_nameplates", False)),
+                        show_captions=bool(state.get("show_captions", True)),
+                        show_chapter_bar=bool(state.get("show_chapter_bar", True)),
+                        include_title_card=bool(state.get("include_title_card", True)) and not selected_only,
+                        include_summary_card=bool(state.get("include_summary_card", True)) and not selected_only,
+                        episode_title=(state.get("episode_title") or project.replace("_", " ")).strip(),
+                        bg_music_enabled=bool(state.get("bg_music_enabled", True)),
+                        bg_music_path=custom_m,
+                        bg_music_preset=preset if preset != "custom" else "interstellar_organ",
+                        bg_music_volume=float(state.get("music_volume", 0.18)),
+                        smooth_transitions=bool(state.get("smooth_transitions", True)),
+                        lively_mode=bool(state.get("lively_mode", True)),
+                        resume_existing=bool(state.get("resume_render", False)) and not selected_only,
+                        export_shorts_9x16=bool(state.get("export_shorts_9x16", False)) and not selected_only,
+                        progress_cb=_prog,
+                    )
+                    out_dir = BASE_DIR / "output" / project
+                    with STATE_LOCK:
+                        JOB_STATE["progress"] = 1.0
+                        JOB_STATE["status"] = "Render complete!"
+                        JOB_STATE["last_video"] = str(out_dir / "full_video.mp4")
+                    os.startfile(str(out_dir))
+                except Exception as exc:
+                    _append_log(f"Render Error: {exc}")
+                    with STATE_LOCK:
+                        JOB_STATE["status"] = f"Error: {exc}"
+                finally:
+                    with STATE_LOCK:
+                        JOB_STATE["rendering"] = False
+
+            threading.Thread(target=worker, daemon=True).start()
+            return self._send_json({"ok": True})
+
+        self.send_error(HTTPStatus.NOT_FOUND)
+
+
+def _launch_app_window(url: str) -> None:
+    """Open the studio in a clean frameless desktop app window (Edge/Chrome --app mode)."""
+    candidates = [
+        Path(os.environ.get("PROGRAMFILES(X86)", "")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+        Path(os.environ.get("PROGRAMFILES", "")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+        Path(os.environ.get("PROGRAMFILES", "")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Google" / "Chrome" / "Application" / "chrome.exe",
+    ]
+    for exe in candidates:
+        if exe.exists():
+            subprocess.Popen([str(exe), f"--app={url}", "--window-size=1320,840"])
+            return
+    webbrowser.open(url)
+
+
+def main(open_window: bool = True) -> None:
+    server = ThreadingHTTPServer((HOST, PORT), StudioHandler)
+    url = f"http://{HOST}:{PORT}"
+    print(f"[AstroLab Web Studio] Running on {url}")
+    if open_window:
+        threading.Timer(0.6, lambda: _launch_app_window(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    import sys
+    main(open_window=("--no-open" not in sys.argv))

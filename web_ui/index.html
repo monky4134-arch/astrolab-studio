@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AstroLab Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-sidebar: rgba(12, 17, 30, 0.88);
+      --card: rgba(17, 24, 39, 0.72);
+      --card-solid: #111827;
+      --card-hover: rgba(30, 41, 59, 0.75);
+      --input: rgba(8, 12, 22, 0.85);
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.24);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-glow: rgba(59, 130, 246, 0.28);
+      --green: #10b981;
+      --green-hover: #059669;
+      --radius: 14px;
+      --font: "Cairo", "Inter", "Segoe UI", system-ui, sans-serif;
+    }
+    [data-theme="cyan"] {
+      --accent: #06b6d4;
+      --accent-hover: #0891b2;
+      --accent-glow: rgba(6, 182, 212, 0.28);
+    }
+    [data-theme="gold"] {
+      --accent: #f59e0b;
+      --accent-hover: #d97706;
+      --accent-glow: rgba(245, 158, 11, 0.28);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Subtle cosmic ambient backdrop */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(circle at 18% 15%, var(--accent-glow), transparent 42%),
+        radial-gradient(circle at 85% 85%, rgba(99, 102, 241, 0.14), transparent 45%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-rows: 58px 1fr 36px;
+      grid-template-columns: 230px 1fr;
+      height: 100vh;
+    }
+
+    /* Header */
+    .topbar {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: -0.01em;
+    }
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 14px var(--accent);
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(16px);
+      border-inline-end: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 18px 14px;
+      gap: 6px;
+    }
+    .sidebar-sub {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 0 10px 14px;
+    }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      padding: 11px 14px;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-align: start;
+    }
+    .nav-btn:hover {
+      background: var(--card-hover);
+      color: var(--text);
+    }
+    .nav-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 6px 20px -4px var(--accent-glow);
+    }
+    .nav-btn svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      opacity: 0.9;
+    }
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 12px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Main Content */
+    .main {
+      overflow-y: auto;
+      padding: 24px 28px;
+    }
+    .page { display: none; max-width: 1160px; margin: 0 auto; animation: fadeIn 0.18s ease; }
+    .page.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .page-header { margin-bottom: 18px; }
+    .page-title { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+    .page-sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
+
+    /* Cards */
+    .card {
+      background: var(--card);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-board { display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+    .row { display: flex; align-items: center; gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+
+    /* Inputs */
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      background: var(--input);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-family: inherit;
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+    textarea { resize: vertical; line-height: 1.6; }
+    select option { background: #0f172a; color: #f1f5f9; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); border-color: var(--border-strong); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 6px 20px -4px var(--accent-glow);
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-green {
+      background: var(--green);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 6px 20px -4px rgba(16, 185, 129, 0.35);
+    }
+    .btn-green:hover:not(:disabled) { background: var(--green-hover); }
+    .btn-sm { padding: 6px 12px; font-size: 12.5px; border-radius: 8px; }
+    .btn-lg { padding: 12px 22px; font-size: 14.5px; }
+    .btn-icon { width: 38px; height: 38px; padding: 0; flex-shrink: 0; }
+
+    /* Toggle Switch */
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-item span { font-size: 13px; }
+    .switch {
+      position: relative;
+      width: 38px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #334155;
+      border-radius: 999px;
+      transition: 0.2s;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider::before { transform: translateX(16px); }
+
+    /* Scene List */
+    .scene-list {
+      max-height: 560px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-inline-end: 4px;
+    }
+    .scene-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(8, 12, 22, 0.55);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .scene-item:hover { background: var(--card-hover); }
+    .scene-item.active {
+      border-color: var(--accent);
+      background: var(--accent-glow);
+    }
+    .scene-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .scene-badge {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .scene-text {
+      font-size: 12.5px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Inner Tabs */
+    .subtabs {
+      display: flex;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--input);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .subtab {
+      flex: 1;
+      padding: 7px 10px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .subtab.active { background: var(--accent); color: #fff; }
+    .subpanel { display: none; }
+    .subpanel.active { display: block; }
+
+    /* Live Preview Frame */
+    .preview-box {
+      display: none;
+      margin-bottom: 14px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: #05080f;
+      aspect-ratio: 16 / 9;
+    }
+    .preview-box.visible { display: block; }
+    .preview-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    /* Progress & Terminal Log */
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--input);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.25s ease;
+    }
+    .console-log {
+      background: #060911;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      height: 220px;
+      overflow-y: auto;
+      font-family: "Consolas", "Cascadia Mono", monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #cbd5e1;
+      direction: ltr;
+      text-align: left;
+      white-space: pre-wrap;
+    }
+
+    /* Footer Telemetry */
+    .footer {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      background: rgba(8, 11, 20, 0.95);
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot-ok { width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 8px #10b981; }
+    .dot-off { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 50px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid var(--border-strong);
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 99;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.38); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HEADER -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>AstroLab Studio</span>
+      </div>
+      <div class="topbar-right">
+        <select id="projectsSelect" style="width:165px; padding:6px 10px; font-size:12.5px;"></select>
+        <button class="btn btn-sm" id="btnSaveTop" data-i18n="save">حفظ</button>
+        <button class="btn btn-sm" id="btnLangToggle">English</button>
+      </div>
+    </header>
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="sidebar-sub" data-i18n="brand_sub">مختبر وثائقيات الفيزياء الفلكية</div>
+
+      <button class="nav-btn active" data-page="script">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span data-i18n="nav_script">السكريبت والإخراج</span>
+      </button>
+
+      <button class="nav-btn" data-page="board">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span data-i18n="nav_board">المشاهد والتعديل</span>
+      </button>
+
+      <button class="nav-btn" data-page="audio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+        <span data-i18n="nav_audio">الصوت والموسيقى</span>
+      </button>
+
+      <button class="nav-btn" data-page="render">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <span data-i18n="nav_render">التصدير والرندر</span>
+      </button>
+
+      <div class="sidebar-footer" id="sidebarStatus">0 scenes • Auto-Save</div>
+    </aside>
+
+    <!-- MAIN STAGE -->
+    <main class="main">
+      <!-- PAGE 1: SCRIPT -->
+      <section class="page active" id="page-script">
+        <div class="page-header">
+          <div class="page-title" data-i18n="p1_title">السكريبت والمخرج الذكي</div>
+          <div class="page-sub" data-i18n="p1_sub">الصق حوار الحلقة بالإنجليزي واضغط تشغيل المخرج الذكي لتقسيم المشاهد تلقائياً.</div>
+        </div>
+
+        <div class="card">
+          <div class="grid-2">
+            <div class="field" style="margin-bottom:0">
+              <label data-i18n="project_name">اسم المشروع</label>
+              <input type="text" id="projectName" placeholder="astro_demo" />
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label data-i18n="episode_title">عنوان الحلقة</label>
+              <input type="text" id="episodeTitle" placeholder="Event Horizons & Relativity" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span data-i18n="script_lbl">نص السكريبت (إنجليزي)</span>
+            <div class="row">
+              <select id="academicLevel" style="width:175px; padding:6px 10px; font-size:12.5px;">
+                <option value="university">University Documentary</option>
+                <option value="general">General Edutainment</option>
+              </select>
+              <select id="directorBackend" style="width:95px; padding:6px 10px; font-size:12.5px;">
+                <option value="gemini">Gemini</option>
+                <option value="ollama">Ollama</option>
+                <option value="offline">Offline</option>
+              </select>
+              <select id="geminiModel" style="width:170px; padding:6px 10px; font-size:12.5px;"></select>
+            </div>
+          </div>
+          <textarea id="scriptText" rows="11" dir="ltr" placeholder="Astro: Welcome back to AstroLab!..."></textarea>
+          <div class="field" style="margin-top:12px; margin-bottom:0;">
+            <label data-i18n="inst_lbl">توجيهات إضافية للمخرج (اختياري)</label>
+            <input type="text" id="directorInst" dir="ltr" placeholder="e.g., physics_chalkboard + black_hole_sim..." />
+          </div>
+        </div>
+
+        <div class="row" style="justify-content:space-between;">
+          <button class="btn btn-primary btn-lg" id="btnRunDirector" style="flex:1;" data-i18n="run_dir">تشغيل المخرج الذكي</button>
+          <label class="toggle-item" style="min-width:210px;">
+            <span data-i18n="offline_fast">تقسيم أوفلاين سريع</span>
+            <div class="switch"><input type="checkbox" id="chkOfflineFast" /><span class="slider"></span></div>
+          </label>
+        </div>
+      </section>
+
+      <!-- PAGE 2: STORYBOARD -->
+      <section class="page" id="page-board">
+        <div class="grid-board">
+          <div class="card" style="padding:14px;">
+            <div class="card-title">
+              <span data-i18n="scenes_lbl">مشاهد الحلقة</span>
+              <button class="btn btn-sm btn-primary" id="btnAddScene" data-i18n="add_scene">+ مشهد</button>
+            </div>
+            <div class="scene-list" id="sceneList"></div>
+          </div>
+
+          <div class="card">
+            <div class="preview-box" id="previewBox">
+              <img id="previewImg" alt="Live Scene Preview" />
+            </div>
+
+            <div class="subtabs">
+              <button class="subtab active" data-subtab="basic" data-i18n="tab_basic">الأساسي</button>
+              <button class="subtab" data-subtab="science" data-i18n="tab_science">السبورة والعلم</button>
+              <button class="subtab" data-subtab="adv" data-i18n="tab_adv">متقدم</button>
+            </div>
+
+            <!-- Subtab Basic -->
+            <div class="subpanel active" id="sub-basic">
+              <div class="field">
+                <label data-i18n="dlg_lbl">نص الحوار (إنجليزي)</label>
+                <textarea id="clipText" rows="4" dir="ltr"></textarea>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label data-i18n="f_speaker">المتحدث</label>
+                  <select id="clipSpeaker">
+                    <option value="doc">Astro (Host)</option>
+                    <option value="friend">Guest</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label data-i18n="f_mode">نمط المشهد</label>
+                  <select id="clipMode">
+                    <option value="two_shot">two_shot</option>
+                    <option value="whiteboard_ref">whiteboard_ref</option>
+                    <option value="whiteboard_sketch">whiteboard_sketch</option>
+                    <option value="solo_focus">solo_focus</option>
+                    <option value="chapter_card">chapter_card</option>
+                    <option value="floating_overlay">floating_overlay</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label data-i18n="f_bg">الخلفية</label>
+                  <select id="clipBg">
+                    <option value="observatory_lounge">observatory_lounge</option>
+                    <option value="astro_whiteboard">astro_whiteboard</option>
+                    <option value="physics_chalkboard">physics_chalkboard</option>
+                    <option value="star_map_board">star_map_board</option>
+                    <option value="deep_space_stage">deep_space_stage</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label data-i18n="f_sfx">المؤثر الصوتي</label>
+                  <select id="clipSfx">
+                    <option value="">(None)</option>
+                    <option value="pop">pop</option>
+                    <option value="whoosh">whoosh</option>
+                    <option value="ding">ding</option>
+                    <option value="cosmic_boom">cosmic_boom</option>
+                    <option value="sparkle">sparkle</option>
+                    <option value="sci_fi_blip">sci_fi_blip</option>
+                    <option value="chalk">chalk</option>
+                    <option value="boing">boing</option>
+                    <option value="wow_shimmer">wow_shimmer</option>
+                    <option value="gasp_whoosh">gasp_whoosh</option>
+                    <option value="comic_pop">comic_pop</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label data-i18n="f_hem">تعبير المحاور</label>
+                  <select id="clipDocEm"></select>
+                </div>
+                <div class="field">
+                  <label data-i18n="f_gem">تعبير الضيف</label>
+                  <select id="clipFrEm"></select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Subtab Science -->
+            <div class="subpanel" id="sub-science">
+              <div class="field">
+                <label data-i18n="formula_bank">مكتبة المعادلات الجاهزة</label>
+                <select id="formulaBank"></select>
+              </div>
+              <div class="field">
+                <label data-i18n="wb_eq">نص السبورة / معادلات LaTeX</label>
+                <textarea id="clipWb" rows="2" dir="ltr" placeholder="[[TITLE]]&#10;$$r_s = \frac{2GM}{c^2}$$"></textarea>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label data-i18n="f_sim">محاكاة السبورة الحية</label>
+                  <select id="clipSim"></select>
+                </div>
+                <div class="field">
+                  <label data-i18n="chart_lbl">رسم بياني مقارن</label>
+                  <input type="text" id="clipChart" dir="ltr" placeholder="Earth: 11.2 km/s | Sun: 618 km/s" />
+                </div>
+                <div class="field">
+                  <label data-i18n="f_chapter">الفصل (Chapter)</label>
+                  <input type="text" id="clipChapter" dir="ltr" placeholder="01. Event Horizon" />
+                </div>
+                <div class="field">
+                  <label data-i18n="f_citation">المرجع العلمي</label>
+                  <input type="text" id="clipCitation" dir="ltr" placeholder="Ref: Einstein (1915)" />
+                </div>
+              </div>
+              <div class="field">
+                <label data-i18n="board_media">وسائط السبورة (صورة / فيديو)</label>
+                <div class="row">
+                  <input type="text" id="clipMedia" dir="ltr" />
+                  <button class="btn btn-sm" id="btnBrowseMedia" data-i18n="browse">اختيار</button>
+                  <button class="btn btn-sm btn-primary" id="btnGenSketch" data-i18n="gen_sketch">توليد رسم</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Subtab Advanced -->
+            <div class="subpanel" id="sub-adv">
+              <div class="grid-2">
+                <div class="field">
+                  <label data-i18n="f_cam">حركة الكاميرا</label>
+                  <select id="clipCam">
+                    <option value="auto_speaker_focus">auto_speaker_focus</option>
+                    <option value="dramatic_punch_in">dramatic_punch_in</option>
+                    <option value="none">none</option>
+                    <option value="slow_zoom_in">slow_zoom_in</option>
+                    <option value="focus_speaker">focus_speaker</option>
+                    <option value="zoom_to_board">zoom_to_board</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label data-i18n="f_move">حركة الشخصية</label>
+                  <select id="clipMove">
+                    <option value="none">none</option>
+                    <option value="walk_to_board">walk_to_board</option>
+                    <option value="step_forward">step_forward</option>
+                    <option value="step_back">step_back</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label data-i18n="f_prop">أيقونة منبثقة</label>
+                  <select id="clipProp"></select>
+                </div>
+                <div class="field">
+                  <label data-i18n="delay_lbl">تأخير السبورة (ثانية)</label>
+                  <input type="number" step="0.1" id="clipDelay" value="0.0" />
+                </div>
+              </div>
+              <div class="field">
+                <label data-i18n="cust_aud">ملف صوت مخصص للمشهد</label>
+                <div class="row">
+                  <input type="text" id="clipCustomAudio" dir="ltr" />
+                  <button class="btn btn-sm" id="btnBrowseAudio" data-i18n="browse">اختيار</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="row" style="margin-top:14px;">
+              <button class="btn btn-green" id="btnApplyClip" style="flex:2;" data-i18n="apply_clip">حفظ تعديلات المشهد</button>
+              <button class="btn" id="btnLivePreview" style="flex:1;" data-i18n="live_preview">معاينة المشهد</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 3: AUDIO & MUSIC -->
+      <section class="page" id="page-audio">
+        <div class="page-header">
+          <div class="page-title" data-i18n="p3_title">الصوت والموسيقى والإخراج البصري</div>
+          <div class="page-sub" data-i18n="p3_sub">اختر ضيف الحلقة، محرك الصوت (Kokoro أو VoiceStudio)، وموسيقى الخلفية.</div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Cast & Voice -->
+          <div class="card">
+            <div class="card-title" data-i18n="cast_hdr">الشخصيات والأصوات</div>
+
+            <div class="field">
+              <label data-i18n="ep_guest">ضيف الحلقة</label>
+              <select id="episodeGuest"></select>
+            </div>
+
+            <label class="toggle-item" style="margin-bottom:14px;">
+              <span data-i18n="lock_guest">تثبيت ضيف واحد فقط للحلقة</span>
+              <div class="switch"><input type="checkbox" id="chkLockGuest" checked /><span class="slider"></span></div>
+            </label>
+
+            <div class="field">
+              <label data-i18n="voice_eng">محرك الصوت</label>
+              <div class="row">
+                <select id="voiceEngine">
+                  <option value="kokoro">Kokoro Local (Offline)</option>
+                  <option value="voicestudio">VoiceStudio Local (Port 3900)</option>
+                  <option value="edge_tts">Edge TTS (Fast)</option>
+                  <option value="gemini_tts">Gemini Voices</option>
+                </select>
+                <button class="btn btn-icon" id="btnRefreshVS" title="Refresh VoiceStudio Voices">↻</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label data-i18n="host_voice">صوت المحاور (Astro)</label>
+              <div class="row">
+                <select id="hostVoice"></select>
+                <button class="btn btn-icon btn-green" id="btnTestHost">▶</button>
+              </div>
+            </div>
+
+            <div class="field" style="margin-bottom:0;">
+              <label data-i18n="guest_voice">صوت الضيف</label>
+              <div class="row">
+                <select id="guestVoice"></select>
+                <button class="btn btn-icon btn-green" id="btnTestGuest">▶</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Music & Visuals -->
+          <div class="card">
+            <div class="card-title" data-i18n="music_hdr">الموسيقى والعناصر البصرية</div>
+
+            <div class="field">
+              <label data-i18n="music_style">نوع موسيقى الخلفية</label>
+              <div class="row">
+                <select id="musicStyle">
+                  <option value="interstellar_organ">Interstellar-Style Organ (Copyright-Free)</option>
+                  <option value="space_ambient">Ambient Space Pad</option>
+                  <option value="custom">Custom File</option>
+                </select>
+                <button class="btn btn-icon btn-primary" id="btnTestMusic">▶</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label><span data-i18n="music_vol">مستوى الموسيقى</span>: <strong id="musicVolVal">18%</strong></label>
+              <input type="range" id="musicVol" min="5" max="60" value="18" style="width:100%; accent-color:var(--accent);" />
+            </div>
+
+            <div class="field">
+              <label data-i18n="custom_music">ملف موسيقى مخصص (اختياري)</label>
+              <div class="row">
+                <input type="text" id="customMusicPath" dir="ltr" placeholder="Optional .mp3 / .wav" />
+                <button class="btn btn-sm" id="btnBrowseMusic" data-i18n="browse">اختيار</button>
+              </div>
+            </div>
+
+            <div class="grid-2" style="gap:8px; margin-top:14px;">
+              <label class="toggle-item"><span data-i18n="captions">ترجمة متحركة</span><div class="switch"><input type="checkbox" id="chkCaptions" checked /><span class="slider"></span></div></label>
+              <label class="toggle-item"><span data-i18n="bg_music">موسيقى الخلفية</span><div class="switch"><input type="checkbox" id="chkBgMusic" checked /><span class="slider"></span></div></label>
+              <label class="toggle-item"><span data-i18n="chapter_bar">شريط الفصول</span><div class="switch"><input type="checkbox" id="chkChapterBar" checked /><span class="slider"></span></div></label>
+              <label class="toggle-item"><span data-i18n="crossfades">انتقالات ناعمة</span><div class="switch"><input type="checkbox" id="chkCrossfades" checked /><span class="slider"></span></div></label>
+              <label class="toggle-item"><span data-i18n="title_card">مقدمة الحلقة</span><div class="switch"><input type="checkbox" id="chkTitleCard" checked /><span class="slider"></span></div></label>
+              <label class="toggle-item"><span data-i18n="lively_mode">حيوية عالية</span><div class="switch"><input type="checkbox" id="chkLively" checked /><span class="slider"></span></div></label>
+              <label class="toggle-item"><span data-i18n="recap_card">ملخص النهاية</span><div class="switch"><input type="checkbox" id="chkSummaryCard" checked /><span class="slider"></span></div></label>
+              <label class="toggle-item"><span data-i18n="nameplates">شريط الاسم</span><div class="switch"><input type="checkbox" id="chkNameplates" /><span class="slider"></span></div></label>
+            </div>
+          </div>
+        </div>
+        <audio id="audioPlayer" style="display:none"></audio>
+      </section>
+
+      <!-- PAGE 4: RENDER & EXPORT -->
+      <section class="page" id="page-render">
+        <div class="page-header">
+          <div class="page-title" data-i18n="p4_title">التصدير والرندر</div>
+          <div class="page-sub" data-i18n="p4_sub">يتم تلقائياً تصدير الفيديو الكامل + ملف الترجمة SRT + فصول اليوتيوب + الصورة المصغرة.</div>
+        </div>
+
+        <div class="card" id="renderSummaryCard" style="font-weight:600; color:var(--text);"></div>
+
+        <div class="card">
+          <div class="grid-2" style="margin-bottom:14px;">
+            <div class="field" style="margin-bottom:0;">
+              <label data-i18n="export_mode">وضع التصدير</label>
+              <select id="exportMode">
+                <option value="both">Clips + Full Merged Video</option>
+                <option value="full_only">Full Merged Video Only</option>
+                <option value="separate">Separate Clips Only</option>
+              </select>
+            </div>
+            <div class="row" style="align-items:flex-end;">
+              <label class="toggle-item" style="flex:1;">
+                <span data-i18n="resume_render">استكمال الرندر</span>
+                <div class="switch"><input type="checkbox" id="chkResume" /><span class="slider"></span></div>
+              </label>
+              <label class="toggle-item" style="flex:1;">
+                <span data-i18n="shorts_9x16">شورتس 9:16</span>
+                <div class="switch"><input type="checkbox" id="chkShorts" /><span class="slider"></span></div>
+              </label>
+            </div>
+          </div>
+
+          <div class="row" style="margin-bottom:16px;">
+            <button class="btn btn-green btn-lg" id="btnRenderAll" style="flex:2;" data-i18n="render_all">رندر كل المشاهد</button>
+            <button class="btn btn-lg" id="btnRenderOne" style="flex:1;" data-i18n="render_one">رندر المشهد المحدد</button>
+            <button class="btn btn-lg" id="btnMergeNow" style="flex:1;" data-i18n="merge_now">دمج الكليبات</button>
+            <button class="btn btn-lg" id="btnOpenFolder" style="flex:1;" data-i18n="open_folder">فتح المجلد</button>
+          </div>
+
+          <div class="row">
+            <div class="progress-track" style="flex:1;"><div class="progress-fill" id="progressFill"></div></div>
+            <strong id="progressPct" style="min-width:44px; text-align:center;">0%</strong>
+          </div>
+          <div id="progressStatus" style="font-size:12.5px; color:var(--muted); margin-top:8px;">Ready</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" data-i18n="live_log">السجل المباشر</div>
+          <div class="console-log" id="consoleLog"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- FOOTER TELEMETRY -->
+    <footer class="footer">
+      <div class="row" style="gap:18px;">
+        <span class="status-pill"><span class="dot-off" id="vsDot"></span><span id="vsStatusTxt">VoiceStudio: Offline</span></span>
+        <span id="ramStatusTxt">RAM: --</span>
+        <span id="estDurTxt">Est. Video: 00:00</span>
+      </div>
+      <div class="row" style="gap:8px;">
+        <select id="themeSelect" style="width:145px; padding:3px 8px; font-size:11.5px;">
+          <option value="blue">Observatory Blue</option>
+          <option value="cyan">Mission Control Cyan</option>
+          <option value="gold">Event Horizon Gold</option>
+        </select>
+      </div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const EMOTIONS = ["neutral","playful","excited","amazed","laughing","shocked","confused","skeptical","sarcastic","angry","facepalm"];
+    const I18N = {
+      ar: {
+        save:"حفظ", brand_sub:"مختبر وثائقيات الفيزياء الفلكية",
+        nav_script:"السكريبت والإخراج", nav_board:"المشاهد والتعديل", nav_audio:"الصوت والموسيقى", nav_render:"التصدير والرندر",
+        p1_title:"السكريبت والمخرج الذكي", p1_sub:"الصق حوار الحلقة بالإنجليزي واضغط تشغيل المخرج الذكي لتقسيم المشاهد تلقائياً.",
+        project_name:"اسم المشروع", episode_title:"عنوان الحلقة", script_lbl:"نص السكريبت (إنجليزي)", inst_lbl:"توجيهات إضافية للمخرج (اختياري)",
+        run_dir:"تشغيل المخرج الذكي", offline_fast:"تقسيم أوفلاين سريع",
+        scenes_lbl:"مشاهد الحلقة", add_scene:"+ مشهد", tab_basic:"الأساسي", tab_science:"السبورة والعلم", tab_adv:"متقدم",
+        dlg_lbl:"نص الحوار (إنجليزي)", f_speaker:"المتحدث", f_mode:"نمط المشهد", f_bg:"الخلفية", f_sfx:"المؤثر الصوتي",
+        f_hem:"تعبير المحاور", f_gem:"تعبير الضيف", formula_bank:"مكتبة المعادلات الجاهزة", wb_eq:"نص السبورة / معادلات LaTeX",
+        f_sim:"محاكاة السبورة الحية", chart_lbl:"رسم بياني مقارن", f_chapter:"الفصل", f_citation:"المرجع العلمي",
+        board_media:"وسائط السبورة (صورة / فيديو)", browse:"اختيار", gen_sketch:"توليد رسم",
+        f_cam:"حركة الكاميرا", f_move:"حركة الشخصية", f_prop:"أيقونة منبثقة", delay_lbl:"تأخير السبورة (ثانية)", cust_aud:"ملف صوت مخصص للمشهد",
+        apply_clip:"حفظ تعديلات المشهد", live_preview:"معاينة المشهد",
+        p3_title:"الصوت والموسيقى والإخراج البصري", p3_sub:"اختر ضيف الحلقة، محرك الصوت (Kokoro أو VoiceStudio)، وموسيقى الخلفية.",
+        cast_hdr:"الشخصيات والأصوات", ep_guest:"ضيف الحلقة", lock_guest:"تثبيت ضيف واحد فقط للحلقة", voice_eng:"محرك الصوت",
+        host_voice:"صوت المحاور (Astro)", guest_voice:"صوت الضيف", music_hdr:"الموسيقى والعناصر البصرية",
+        music_style:"نوع موسيقى الخلفية", music_vol:"مستوى الموسيقى", custom_music:"ملف موسيقى مخصص (اختياري)",
+        captions:"ترجمة متحركة", bg_music:"موسيقى الخلفية", chapter_bar:"شريط الفصول", crossfades:"انتقالات ناعمة",
+        title_card:"مقدمة الحلقة", lively_mode:"حيوية عالية", recap_card:"ملخص النهاية", nameplates:"شريط الاسم",
+        p4_title:"التصدير والرندر", p4_sub:"يتم تلقائياً تصدير الفيديو الكامل + ملف الترجمة SRT + فصول اليوتيوب + الصورة المصغرة.",
+        export_mode:"وضع التصدير", resume_render:"استكمال الرندر", shorts_9x16:"شورتس 9:16",
+        render_all:"رندر كل المشاهد", render_one:"رندر المشهد المحدد", merge_now:"دمج الكليبات", open_folder:"فتح المجلد", live_log:"السجل المباشر"
+      },
+      en: {
+        save:"Save", brand_sub:"Astrophysics Documentary Lab",
+        nav_script:"Script & AI", nav_board:"Storyboard", nav_audio:"Audio & Music", nav_render:"Render & Export",
+        p1_title:"Script & AI Director", p1_sub:"Paste your English dialogue script and run the AI Director to build scenes automatically.",
+        project_name:"Project Name", episode_title:"Episode Title", script_lbl:"Dialogue Script (English)", inst_lbl:"Director Instructions (Optional)",
+        run_dir:"Run AI Director", offline_fast:"Fast Offline Split",
+        scenes_lbl:"Storyboard Scenes", add_scene:"+ Scene", tab_basic:"Basic", tab_science:"Board & Science", tab_adv:"Advanced",
+        dlg_lbl:"Dialogue Text", f_speaker:"Speaker", f_mode:"Scene Mode", f_bg:"Background", f_sfx:"SFX",
+        f_hem:"Host Emotion", f_gem:"Guest Emotion", formula_bank:"Astrophysics Formula Bank", wb_eq:"Whiteboard / LaTeX Equations",
+        f_sim:"Live Board Simulation", chart_lbl:"Data Comparison Chart", f_chapter:"Chapter", f_citation:"Citation",
+        board_media:"Board Media (Image / Video)", browse:"Browse", gen_sketch:"AI Sketch",
+        f_cam:"Camera", f_move:"Movement", f_prop:"Pop-up Icon", delay_lbl:"Board Reveal Delay (s)", cust_aud:"Custom Scene Audio",
+        apply_clip:"Save Scene Changes", live_preview:"Preview Scene",
+        p3_title:"Audio, Cast & Visual Polish", p3_sub:"Choose your episode guest, voice engine (Kokoro or VoiceStudio), and background soundtrack.",
+        cast_hdr:"Cast & Voices", ep_guest:"Episode Guest", lock_guest:"Lock 1 Guest per Episode", voice_eng:"Voice Engine",
+        host_voice:"Host Voice (Astro)", guest_voice:"Guest Voice", music_hdr:"Music & Visuals",
+        music_style:"Background Music Style", music_vol:"Music Volume", custom_music:"Custom Music File (Optional)",
+        captions:"Animated Captions", bg_music:"Background Music", chapter_bar:"Chapter Bar", crossfades:"Smooth Crossfades",
+        title_card:"Episode Title Card", lively_mode:"Lively Energy", recap_card:"Closing Recap Card", nameplates:"Nameplates",
+        p4_title:"Render & Export", p4_sub:"Automatically exports full video, SRT subtitles, YouTube chapters, and 1280x720 thumbnail.",
+        export_mode:"Export Mode", resume_render:"Resume Render", shorts_9x16:"Export 9:16 Shorts",
+        render_all:"Render All Scenes", render_one:"Render Selected", merge_now:"Merge Clips", open_folder:"Open Folder", live_log:"Live Output Log"
+      }
+    };
+
+    let lang = "ar";
+    let appState = {};
+    let meta = {};
+    let selectedIdx = 0;
+    let musicPlaying = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    function applyLang(l) {
+      lang = l;
+      document.documentElement.lang = l;
+      document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+      $("btnLangToggle").textContent = l === "ar" ? "English" : "العربية";
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const k = el.getAttribute("data-i18n");
+        if (I18N[l][k]) el.textContent = I18N[l][k];
+      });
+    }
+
+    function fillSelect(el, items, getVal = x => x, getLbl = x => x) {
+      el.innerHTML = "";
+      items.forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = getVal(item);
+        opt.textContent = getLbl(item);
+        el.appendChild(opt);
+      });
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        ...opts,
+      });
+      return res.json();
+    }
+
+    function collectStateFromUI() {
+      applyCurrentClipEdits(false);
+      appState.project_name = $("projectName").value.trim() || "astro_demo";
+      appState.episode_title = $("episodeTitle").value.trim();
+      appState.script_text = $("scriptText").value;
+      appState.instructions = $("directorInst").value.trim();
+      appState.academic_level = $("academicLevel").value;
+      appState.backend = $("directorBackend").value;
+      appState.gemini_model = $("geminiModel").value;
+      appState.episode_guest = $("episodeGuest").value;
+      appState.lock_guest = $("chkLockGuest").checked;
+      appState.voice_engine = $("voiceEngine").value;
+      appState.host_voice = $("hostVoice").value;
+      appState.guest_voice = $("guestVoice").value;
+      appState.music_style = $("musicStyle").value;
+      appState.music_volume = Number($("musicVol").value) / 100.0;
+      appState.custom_music_path = $("customMusicPath").value.trim();
+      appState.show_captions = $("chkCaptions").checked;
+      appState.bg_music_enabled = $("chkBgMusic").checked;
+      appState.show_chapter_bar = $("chkChapterBar").checked;
+      appState.smooth_transitions = $("chkCrossfades").checked;
+      appState.include_title_card = $("chkTitleCard").checked;
+      appState.lively_mode = $("chkLively").checked;
+      appState.include_summary_card = $("chkSummaryCard").checked;
+      appState.show_nameplates = $("chkNameplates").checked;
+      appState.export_mode = $("exportMode").value;
+      appState.resume_render = $("chkResume").checked;
+      appState.export_shorts_9x16 = $("chkShorts").checked;
+      return appState;
+    }
+
+    function applyStateToUI(st) {
+      appState = st;
+      $("projectName").value = st.project_name || "astro_demo";
+      $("episodeTitle").value = st.episode_title || "";
+      $("scriptText").value = st.script_text || "";
+      $("directorInst").value = st.instructions || "";
+      $("academicLevel").value = st.academic_level || "university";
+      $("directorBackend").value = st.backend || "gemini";
+      if (st.gemini_model) $("geminiModel").value = st.gemini_model;
+      $("episodeGuest").value = st.episode_guest || "dr_nova";
+      $("chkLockGuest").checked = st.lock_guest !== false;
+      $("voiceEngine").value = st.voice_engine || "kokoro";
+      if (st.host_voice) $("hostVoice").value = st.host_voice;
+      if (st.guest_voice) $("guestVoice").value = st.guest_voice;
+      $("musicStyle").value = st.music_style || "interstellar_organ";
+      const mv = Math.round((st.music_volume ?? 0.18) * 100);
+      $("musicVol").value = mv;
+      $("musicVolVal").textContent = mv + "%";
+      $("customMusicPath").value = st.custom_music_path || "";
+      $("chkCaptions").checked = st.show_captions !== false;
+      $("chkBgMusic").checked = st.bg_music_enabled !== false;
+      $("chkChapterBar").checked = st.show_chapter_bar !== false;
+      $("chkCrossfades").checked = st.smooth_transitions !== false;
+      $("chkTitleCard").checked = st.include_title_card !== false;
+      $("chkLively").checked = st.lively_mode !== false;
+      $("chkSummaryCard").checked = st.include_summary_card !== false;
+      $("chkNameplates").checked = !!st.show_nameplates;
+      $("exportMode").value = st.export_mode || "both";
+      $("chkResume").checked = !!st.resume_render;
+      $("chkShorts").checked = !!st.export_shorts_9x16;
+      selectedIdx = 0;
+      renderSceneList();
+      if ((appState.clips || []).length) loadClipToInspector(0);
+      updateSummaries();
+    }
+
+    function renderSceneList() {
+      const box = $("sceneList");
+      box.innerHTML = "";
+      (appState.clips || []).forEach((c, i) => {
+        const div = document.createElement("div");
+        div.className = "scene-item" + (i === selectedIdx ? " active" : "");
+        const spk = (c.speaker || "doc") === "doc" ? "Astro" : "Guest";
+        div.innerHTML = `
+          <div class="scene-meta">
+            <span>#${String(i + 1).padStart(2, "0")} • ${spk}</span>
+            <span class="scene-badge">${c.mode || "two_shot"}</span>
+          </div>
+          <div class="scene-text" dir="ltr">${(c.text || "").slice(0, 60)}</div>
+        `;
+        div.onclick = () => {
+          applyCurrentClipEdits(false);
+          selectedIdx = i;
+          renderSceneList();
+          loadClipToInspector(i);
+        };
+        box.appendChild(div);
+      });
+      updateSummaries();
+    }
+
+    function loadClipToInspector(idx) {
+      const c = (appState.clips || [])[idx];
+      if (!c) return;
+      $("clipText").value = c.text || "";
+      $("clipSpeaker").value = c.speaker || "doc";
+      $("clipMode").value = c.mode || "two_shot";
+      $("clipBg").value = c.background || "observatory_lounge";
+      $("clipSfx").value = c.sfx || "";
+      $("clipDocEm").value = c.doc_emotion || "neutral";
+      $("clipFrEm").value = c.friend_emotion || "neutral";
+      $("clipWb").value = c.whiteboard_text || "";
+      $("clipSim").value = c.board_sim || "";
+      $("clipChart").value = c.chart_data || "";
+      $("clipChapter").value = c.chapter || "";
+      $("clipCitation").value = c.citation || "";
+      $("clipMedia").value = c.whiteboard_image || "";
+      $("clipCam").value = c.camera || "auto_speaker_focus";
+      $("clipMove").value = c.move_action || "none";
+      $("clipProp").value = c.prop_icon || "";
+      $("clipDelay").value = c.board_reveal_delay ?? 0.0;
+      $("clipCustomAudio").value = c.custom_audio || "";
+    }
+
+    function applyCurrentClipEdits(notify = true) {
+      const c = (appState.clips || [])[selectedIdx];
+      if (!c) return;
+      c.text = $("clipText").value.trim();
+      c.speaker = $("clipSpeaker").value;
+      c.mode = $("clipMode").value;
+      c.background = $("clipBg").value;
+      c.sfx = $("clipSfx").value;
+      c.doc_emotion = $("clipDocEm").value;
+      c.friend_emotion = $("clipFrEm").value;
+      c.whiteboard_text = $("clipWb").value;
+      c.board_sim = $("clipSim").value;
+      c.chart_data = $("clipChart").value.trim();
+      c.chapter = $("clipChapter").value.trim();
+      c.citation = $("clipCitation").value.trim();
+      c.whiteboard_image = $("clipMedia").value.trim();
+      c.camera = $("clipCam").value;
+      c.move_action = $("clipMove").value;
+      c.prop_icon = $("clipProp").value;
+      c.board_reveal_delay = parseFloat($("clipDelay").value || "0") || 0.0;
+      c.custom_audio = $("clipCustomAudio").value.trim();
+      if (notify) {
+        renderSceneList();
+        saveSession(false);
+        showToast(lang === "ar" ? "تم حفظ تعديلات المشهد" : "Scene saved");
+      }
+    }
+
+    function estimateDurationSec() {
+      let s = $("chkTitleCard").checked ? 2.6 : 0;
+      (appState.clips || []).forEach(c => {
+        if (c.mode === "chapter_card") s += 1.8;
+        else s += Math.max(2.2, ((c.text || "").trim().split(/\s+/).filter(Boolean).length / 2.45) + 0.5);
+      });
+      if ($("chkSummaryCard").checked && (appState.clips || []).length) s += 3.8;
+      return Math.round(s);
+    }
+
+    function fmtMMSS(sec) {
+      const m = Math.floor(sec / 60), s = sec % 60;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function updateSummaries() {
+      const n = (appState.clips || []).length;
+      const dur = fmtMMSS(estimateDurationSec());
+      $("sidebarStatus").textContent = `${n} scenes • ~${dur} • Auto-Save`;
+      $("estDurTxt").textContent = `Est. Video: ~${dur}`;
+      const proj = $("projectName").value.trim() || "astro_demo";
+      const eng = $("voiceEngine").value;
+      const ms = $("musicStyle").value;
+      const mv = $("musicVol").value;
+      $("renderSummaryCard").textContent = `${proj}   •   ${n} Scenes   •   ~${dur}   •   Voice: ${eng}   •   Music: ${ms} (${mv}%)`;
+    }
+
+    async function saveSession(toast = true) {
+      const st = collectStateFromUI();
+      const r = await api("/api/save", { method: "POST", body: JSON.stringify(st) });
+      if (r.projects) {
+        fillSelect($("projectsSelect"), r.projects);
+        $("projectsSelect").value = st.project_name;
+      }
+      if (toast) showToast(lang === "ar" ? "تم حفظ المشروع بنجاح" : "Project saved");
+    }
+
+    function switchPage(pid) {
+      document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + pid));
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.page === pid));
+      if (pid === "render") updateSummaries();
+    }
+
+    async function refreshVoiceStudioVoices() {
+      $("btnRefreshVS").disabled = true;
+      const r = await api("/api/voicestudio/voices");
+      $("btnRefreshVS").disabled = false;
+      if (r.ok && r.voices.length) {
+        fillSelect($("hostVoice"), r.voices);
+        fillSelect($("guestVoice"), r.voices);
+        if (r.voices.length > 1) $("guestVoice").value = r.voices[1];
+        $("voiceEngine").value = "voicestudio";
+        showToast(lang === "ar" ? `تم تحميل ${r.voices.length} صوت من VoiceStudio` : `Loaded ${r.voices.length} VoiceStudio voices`);
+      } else {
+        showToast(lang === "ar" ? "تأكد إن برنامج VoiceStudio مفتوح" : (r.error || "VoiceStudio offline"));
+      }
+    }
+
+    async function previewVoiceSpeaker(speaker) {
+      const btn = speaker === "doc" ? $("btnTestHost") : $("btnTestGuest");
+      const voice = speaker === "doc" ? $("hostVoice").value : $("guestVoice").value;
+      const engine = $("voiceEngine").value === "voicestudio" ? "voicestudio" : "kokoro";
+      btn.disabled = true;
+      btn.textContent = "…";
+      const r = await api("/api/voice/preview", { method: "POST", body: JSON.stringify({ voice, speaker, engine }) });
+      btn.disabled = false;
+      btn.textContent = "▶";
+      if (r.ok) {
+        const player = $("audioPlayer");
+        player.src = r.url;
+        player.play();
+      } else {
+        alert(r.error || "Preview failed");
+      }
+    }
+
+    async function pollTelemetry() {
+      try {
+        const r = await api("/api/telemetry");
+        if (r.telemetry) {
+          const on = r.telemetry.voicestudio_online;
+          $("vsDot").className = on ? "dot-ok" : "dot-off";
+          $("vsStatusTxt").textContent = on ? "VoiceStudio: Online" : "VoiceStudio: Offline";
+          $("ramStatusTxt").textContent = `Free RAM: ${r.telemetry.free_gb.toFixed(1)} / ${r.telemetry.total_gb.toFixed(1)} GB`;
+        }
+        if (r.job) {
+          const pct = Math.round((r.job.progress || 0) * 100);
+          $("progressFill").style.width = pct + "%";
+          $("progressPct").textContent = pct + "%";
+          $("progressStatus").textContent = r.job.status || "Ready";
+          $("btnRenderAll").disabled = !!r.job.rendering;
+          $("btnRenderOne").disabled = !!r.job.rendering;
+          const logEl = $("consoleLog");
+          const txt = (r.job.logs || []).join("\n");
+          if (logEl.textContent !== txt) {
+            logEl.textContent = txt;
+            logEl.scrollTop = logEl.scrollHeight;
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function init() {
+      fillSelect($("clipDocEm"), EMOTIONS);
+      fillSelect($("clipFrEm"), EMOTIONS);
+
+      const data = await api("/api/bootstrap");
+      meta = data;
+      fillSelect($("projectsSelect"), data.projects || ["astro_demo"]);
+      fillSelect($("episodeGuest"), data.guests || [], g => g.id, g => g.label);
+      fillSelect($("hostVoice"), data.kokoro_voices || []);
+      fillSelect($("guestVoice"), data.kokoro_voices || []);
+      fillSelect($("geminiModel"), data.gemini_models || ["Auto (Latest Flash)"]);
+      fillSelect($("clipSim"), data.board_sims || [""], x => x, x => x || "(None)");
+      fillSelect($("clipProp"), data.prop_icons || [""], x => x, x => x || "(None)");
+      fillSelect(
+        $("formulaBank"),
+        [{ label: "-- Choose Physics Formula --", wb: "", sim: "" }, ...(data.formulas || [])],
+        f => f.label,
+        f => f.label
+      );
+
+      applyStateToUI(data.session || {});
+      $("projectsSelect").value = appState.project_name || "astro_demo";
+      applyLang("ar");
+
+      // Events
+      document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchPage(b.dataset.page));
+      document.querySelectorAll(".subtab").forEach(t => {
+        t.onclick = () => {
+          document.querySelectorAll(".subtab").forEach(x => x.classList.toggle("active", x === t));
+          document.querySelectorAll(".subpanel").forEach(p => p.classList.toggle("active", p.id === "sub-" + t.dataset.subtab));
+        };
+      });
+
+      $("btnLangToggle").onclick = () => applyLang(lang === "ar" ? "en" : "ar");
+      $("btnSaveTop").onclick = () => saveSession(true);
+      $("themeSelect").onchange = (e) => document.documentElement.setAttribute("data-theme", e.target.value);
+      $("projectsSelect").onchange = async (e) => {
+        const r = await api("/api/project?name=" + encodeURIComponent(e.target.value));
+        if (r.session) { applyStateToUI(r.session); showToast("Loaded " + e.target.value); }
+      };
+
+      $("formulaBank").onchange = (e) => {
+        const found = (meta.formulas || []).find(f => f.label === e.target.value);
+        if (!found) return;
+        $("clipWb").value = found.wb;
+        if (found.sim) $("clipSim").value = found.sim;
+        $("clipMode").value = "whiteboard_ref";
+        if (!["astro_whiteboard","physics_chalkboard","star_map_board"].includes($("clipBg").value)) $("clipBg").value = "astro_whiteboard";
+        applyCurrentClipEdits(false);
+        showToast("Inserted: " + found.label);
+      };
+
+      $("btnAddScene").onclick = () => {
+        applyCurrentClipEdits(false);
+        appState.clips = appState.clips || [];
+        appState.clips.push({
+          mode: "two_shot", background: "observatory_lounge", speaker: "doc", guest: "",
+          text: "New dialogue line.", doc_emotion: "neutral", friend_emotion: "neutral", sfx: "", camera: "auto_speaker_focus"
+        });
+        selectedIdx = appState.clips.length - 1;
+        renderSceneList();
+        loadClipToInspector(selectedIdx);
+        saveSession(false);
+      };
+
+      $("btnApplyClip").onclick = () => applyCurrentClipEdits(true);
+
+      $("btnLivePreview").onclick = async () => {
+        applyCurrentClipEdits(false);
+        const clip = (appState.clips || [])[selectedIdx];
+        if (!clip) return;
+        const btn = $("btnLivePreview");
+        btn.disabled = true;
+        btn.textContent = "…";
+        const chapters = [...new Set((appState.clips || []).map(c => (c.chapter || "").trim()).filter(Boolean))];
+        const r = await api("/api/preview_frame", {
+          method: "POST",
+          body: JSON.stringify({
+            clip,
+            default_guest: $("episodeGuest").value,
+            lock_guest: $("chkLockGuest").checked,
+            show_captions: $("chkCaptions").checked,
+            show_chapter_bar: $("chkChapterBar").checked,
+            chapters,
+          }),
+        });
+        btn.disabled = false;
+        btn.textContent = I18N[lang].live_preview;
+        if (r.ok) {
+          $("previewImg").src = r.url;
+          $("previewBox").classList.add("visible");
+        } else {
+          showToast(r.error || "Preview failed");
+        }
+      };
+
+      $("voiceEngine").onchange = () => {
+        if ($("voiceEngine").value === "voicestudio") {
+          refreshVoiceStudioVoices();
+        } else {
+          fillSelect($("hostVoice"), meta.kokoro_voices || []);
+          fillSelect($("guestVoice"), meta.kokoro_voices || []);
+        }
+        updateSummaries();
+      };
+      $("btnRefreshVS").onclick = refreshVoiceStudioVoices;
+      $("btnTestHost").onclick = () => previewVoiceSpeaker("doc");
+      $("btnTestGuest").onclick = () => previewVoiceSpeaker("friend");
+
+      $("musicVol").oninput = () => { $("musicVolVal").textContent = $("musicVol").value + "%"; updateSummaries(); };
+      $("btnTestMusic").onclick = () => {
+        const player = $("audioPlayer");
+        if (musicPlaying) {
+          player.pause();
+          musicPlaying = false;
+          $("btnTestMusic").textContent = "▶";
+          return;
+        }
+        const preset = $("musicStyle").value;
+        const path = $("customMusicPath").value.trim();
+        player.src = `/api/audio/music_preview?preset=${encodeURIComponent(preset)}&path=${encodeURIComponent(path)}&t=${Date.now()}`;
+        player.loop = true;
+        player.volume = Math.min(1, Number($("musicVol").value) / 60);
+        player.play();
+        musicPlaying = true;
+        $("btnTestMusic").textContent = "■";
+      };
+
+      $("btnBrowseMusic").onclick = async () => {
+        const r = await api("/api/browse", { method: "POST", body: JSON.stringify({ kind: "music" }) });
+        if (r.path) { $("customMusicPath").value = r.path; $("musicStyle").value = "custom"; }
+      };
+      $("btnBrowseMedia").onclick = async () => {
+        const r = await api("/api/browse", { method: "POST", body: JSON.stringify({ kind: "media" }) });
+        if (r.path) { $("clipMedia").value = r.path; }
+      };
+      $("btnBrowseAudio").onclick = async () => {
+        const r = await api("/api/browse", { method: "POST", body: JSON.stringify({ kind: "audio" }) });
+        if (r.path) { $("clipCustomAudio").value = r.path; }
+      };
+      $("btnGenSketch").onclick = async () => {
+        applyCurrentClipEdits(false);
+        const btn = $("btnGenSketch");
+        btn.disabled = true; btn.textContent = "…";
+        const r = await api("/api/sketch", {
+          method: "POST",
+          body: JSON.stringify({
+            project_name: $("projectName").value.trim() || "astro_demo",
+            text: $("clipText").value,
+            whiteboard_text: $("clipWb").value,
+            instructions: $("directorInst").value,
+          }),
+        });
+        btn.disabled = false; btn.textContent = I18N[lang].gen_sketch;
+        if (r.ok) { $("clipMedia").value = r.path; applyCurrentClipEdits(false); showToast("Sketch generated!"); }
+        else showToast(r.error || "Sketch failed");
+      };
+
+      $("btnRunDirector").onclick = async () => {
+        const st = collectStateFromUI();
+        if (!st.script_text.trim()) return showToast(lang === "ar" ? "الصق السكريبت أولاً" : "Paste script first");
+        const btn = $("btnRunDirector");
+        btn.disabled = true; btn.textContent = "…";
+        const r = await api("/api/director", {
+          method: "POST",
+          body: JSON.stringify({
+            script_text: st.script_text,
+            instructions: st.instructions,
+            backend: st.backend,
+            offline_fast: $("chkOfflineFast").checked,
+            gemini_model: st.gemini_model,
+            academic_level: st.academic_level,
+            lock_guest: st.lock_guest,
+          }),
+        });
+        btn.disabled = false; btn.textContent = I18N[lang].run_dir;
+        if (r.ok) {
+          appState.clips = r.clips || [];
+          selectedIdx = 0;
+          renderSceneList();
+          if (appState.clips.length) loadClipToInspector(0);
+          await saveSession(false);
+          switchPage("board");
+          showToast(r.message || "Storyboard ready!");
+        } else {
+          alert(r.error || "Director error");
+        }
+      };
+
+      async function startRender(selectedOnly) {
+        const st = collectStateFromUI();
+        if (!(st.clips || []).length) return showToast(lang === "ar" ? "لا توجد مشاهد للرندر" : "No scenes to render");
+        switchPage("render");
+        const r = await api("/api/render", {
+          method: "POST",
+          body: JSON.stringify({ state: st, selected_only: selectedOnly, selected_idx: selectedIdx }),
+        });
+        if (!r.ok) showToast(r.error || "Render busy");
+        else showToast(lang === "ar" ? "بدأ الرندر..." : "Render started...");
+      }
+
+      $("btnRenderAll").onclick = () => startRender(false);
+      $("btnRenderOne").onclick = () => startRender(true);
+      $("btnMergeNow").onclick = async () => {
+        const st = collectStateFromUI();
+        const r = await api("/api/merge", { method: "POST", body: JSON.stringify(st) });
+        if (r.ok) showToast(lang === "ar" ? "تم الدمج بنجاح" : "Merged successfully!");
+        else alert(r.error || "Merge failed");
+      };
+      $("btnOpenFolder").onclick = () => api("/api/open_folder", { method: "POST", body: JSON.stringify({ project_name: $("projectName").value.trim() || "astro_demo" }) });
+
+      pollTelemetry();
+      setInterval(pollTelemetry, 2000);
+    }
+
+    init();
+  </script>
+</body>
+</html>
