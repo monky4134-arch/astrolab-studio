@@ -10,14 +10,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #070b14;
-      --bg-sidebar: rgba(12, 17, 30, 0.88);
-      --card: rgba(17, 24, 39, 0.72);
-      --card-solid: #111827;
-      --card-hover: rgba(30, 41, 59, 0.75);
-      --input: rgba(8, 12, 22, 0.85);
-      --border: rgba(148, 163, 184, 0.14);
-      --border-strong: rgba(148, 163, 184, 0.24);
+      --bg: #030610;
+      --bg-sidebar: rgba(8, 13, 26, 0.66);
+      --card: rgba(13, 20, 38, 0.62);
+      --card-solid: #0f172a;
+      --card-hover: rgba(30, 41, 59, 0.72);
+      --input: rgba(5, 9, 18, 0.78);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.28);
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #3b82f6;
@@ -50,14 +50,23 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Subtle cosmic ambient backdrop */
+    /* Deep outer-space nebula + live starfield canvas */
+    #spaceBg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
     body::before {
       content: "";
       position: fixed;
       inset: 0;
       background:
-        radial-gradient(circle at 18% 15%, var(--accent-glow), transparent 42%),
-        radial-gradient(circle at 85% 85%, rgba(99, 102, 241, 0.14), transparent 45%);
+        radial-gradient(ellipse 60% 45% at 18% 18%, rgba(56, 189, 248, 0.14), transparent 65%),
+        radial-gradient(ellipse 55% 50% at 82% 78%, rgba(99, 102, 241, 0.18), transparent 65%),
+        radial-gradient(ellipse 40% 35% at 74% 22%, rgba(245, 158, 11, 0.08), transparent 60%);
       pointer-events: none;
       z-index: 0;
     }
@@ -461,6 +470,7 @@
   </style>
 </head>
 <body>
+  <canvas id="spaceBg"></canvas>
   <div class="app-shell">
     <!-- TOP HEADER -->
     <header class="topbar">
@@ -1452,6 +1462,110 @@
     }
 
     init();
+
+    // --- Lightweight Deep-Space Starfield + Distant Planet + Shooting Stars ---
+    (function initSpaceCanvas() {
+      const canvas = document.getElementById("spaceBg");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      let w = 0, h = 0;
+      const stars = [];
+      let meteor = null;
+      let nextMeteorAt = performance.now() + 4500;
+
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      const colors = ["#ffffff", "#dbeafe", "#bae6fd", "#fef3c7", "#c7d2fe"];
+      for (let i = 0; i < 165; i++) {
+        stars.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: Math.random() * 1.55 + 0.35,
+          a: Math.random() * 0.75 + 0.2,
+          tw: Math.random() * 0.02 + 0.006,
+          ph: Math.random() * Math.PI * 2,
+          vx: -(Math.random() * 0.09 + 0.02),
+          vy: (Math.random() - 0.5) * 0.03,
+          col: colors[i % colors.length],
+        });
+      }
+
+      function draw(now) {
+        ctx.clearRect(0, 0, w, h);
+
+        // Distant soft glowing ringed planet silhouette in top-right space
+        const px = w * 0.86, py = h * 0.22, pr = 56;
+        const pg = ctx.createRadialGradient(px - 18, py - 18, 6, px, py, pr);
+        pg.addColorStop(0, "rgba(147, 197, 253, 0.26)");
+        pg.addColorStop(0.65, "rgba(37, 99, 235, 0.12)");
+        pg.addColorStop(1, "rgba(15, 23, 42, 0.0)");
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(-0.36);
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.18)";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pr * 1.85, pr * 0.42, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Twinkling drifting stars
+        for (const s of stars) {
+          s.x += s.vx;
+          s.y += s.vy;
+          if (s.x < -2) s.x = w + 2;
+          if (s.y < -2) s.y = h + 2;
+          if (s.y > h + 2) s.y = -2;
+          const alpha = s.a * (0.62 + 0.38 * Math.sin(now * 0.002 * (s.tw * 40) + s.ph));
+          ctx.globalAlpha = Math.max(0.08, Math.min(1, alpha));
+          ctx.fillStyle = s.col;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Occasional gentle shooting star
+        if (!meteor && now > nextMeteorAt) {
+          meteor = {
+            x: Math.random() * w * 0.7 + w * 0.25,
+            y: Math.random() * h * 0.35 + 20,
+            vx: -11,
+            vy: 4.2,
+            life: 1.0,
+          };
+          nextMeteorAt = now + 7000 + Math.random() * 6000;
+        }
+        if (meteor) {
+          const grad = ctx.createLinearGradient(meteor.x, meteor.y, meteor.x - meteor.vx * 8, meteor.y - meteor.vy * 8);
+          grad.addColorStop(0, `rgba(255,255,255,${meteor.life * 0.85})`);
+          grad.addColorStop(1, "rgba(56,189,248,0)");
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(meteor.x, meteor.y);
+          ctx.lineTo(meteor.x - meteor.vx * 8, meteor.y - meteor.vy * 8);
+          ctx.stroke();
+          meteor.x += meteor.vx;
+          meteor.y += meteor.vy;
+          meteor.life -= 0.032;
+          if (meteor.life <= 0) meteor = null;
+        }
+
+        requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+    })();
   </script>
 </body>
 </html>
