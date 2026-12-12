@@ -7,14 +7,17 @@ Clean 4-step studio workflow with zero clutter:
   4. Render & Export Dashboard (Resume Render, Auto-Save Session, Live Terminal Log)
 """
 import json
+import math
 import os
 import queue
 import threading
+import tkinter as tk
 import winsound
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
+from PIL import Image
 
 from engine.proc_utils import install_silent_subprocess_patch
 
@@ -22,6 +25,14 @@ install_silent_subprocess_patch()
 
 from director import generate_clips, get_available_gemini_models
 from engine.gemini_keys import get_key_pool
+from engine.lab_tools import (
+    ASTRO_FORMULA_LABELS,
+    ASTRO_FORMULA_MAP,
+    estimate_video_duration_sec,
+    format_mmss,
+    get_system_telemetry,
+    render_single_preview_frame,
+)
 from engine.renderer import merge_project_clips, render_project_clips
 from engine.sketch_animator import generate_astro_sketch_image
 from engine.svg_puppet import (
@@ -63,6 +74,12 @@ ACCENT_AMBER = "#D97706"
 ACCENT_AMBER_HOVER = "#B45309"
 TEXT_MUTED = "#94A3B8"
 
+LAB_THEMES = {
+    "Observatory Blue": {"accent": "#3B82F6", "hover": "#2563EB", "ring": "#38BDF8", "sphere": "#60A5FA", "moon": "#FBBF24"},
+    "Mission Control Cyan": {"accent": "#06B6D4", "hover": "#0891B2", "ring": "#22D3EE", "sphere": "#34D399", "moon": "#A7F3D0"},
+    "Event Horizon Gold": {"accent": "#D97706", "hover": "#B45309", "ring": "#FBBF24", "sphere": "#F59E0B", "moon": "#FEF3C7"},
+}
+
 UI_STRINGS = {
     "ar": {
         "title": "AstroLab Studio — استوديو وثائقيات الفيزياء الفلكية",
@@ -70,6 +87,7 @@ UI_STRINGS = {
         "lang_btn": "🌐 English",
         "save_btn": "💾 حفظ",
         "project": "المشروع:",
+        "projects_lbl": "الحلقات:",
         "ep_title": "عنوان الحلقة:",
         # Navigation tabs
         "nav_script": "📝  السكريبت والإخراج",
@@ -107,6 +125,8 @@ UI_STRINGS = {
         "reveal_col": "تلوين بالنهاية",
         "clip_np": "شريط الاسم للمشهد",
         "wb_eq": "نص السبورة / معادلات LaTeX:",
+        "formula_bank": "📐 معادلة جاهزة:",
+        "live_preview": "🔭 معاينة حية للمشهد",
         "chap_cit": "الفصل / المرجع العلمي:",
         "chart_lbl": "رسم بياني مقارن:",
         "board_media": "وسائط السبورة (صورة/فيديو):",
@@ -140,6 +160,7 @@ UI_STRINGS = {
         "p4_sub": "كل التعديلات بتتحفظ تلقائياً — ولو الرندر وقف في النص تقدر تكمله من نفس النقطة.",
         "export_lbl": "وضع التصدير:",
         "resume_render": "استكمال الرندر (تخطي المشاهد المكتملة)",
+        "shorts_9x16": "تصدير نسخة شورتس 9:16 (Shorts)",
         "render_all": "🎬  رندر كل المشاهد",
         "render_one": "🎞️  رندر المشهد المحدد",
         "merge_all": "🧩  دمج الكليبات في فيديو كامل",
@@ -168,6 +189,7 @@ UI_STRINGS = {
         "lang_btn": "🌐 العربية",
         "save_btn": "💾 Save",
         "project": "Project:",
+        "projects_lbl": "Episodes:",
         "ep_title": "Episode Title:",
         # Navigation tabs
         "nav_script": "📝  Script & AI",
@@ -205,6 +227,8 @@ UI_STRINGS = {
         "reveal_col": "Reveal Color",
         "clip_np": "Clip Nameplate",
         "wb_eq": "Whiteboard / LaTeX Equations:",
+        "formula_bank": "📐 Formula Bank:",
+        "live_preview": "🔭 Live Frame Preview",
         "chap_cit": "Chapter / Citation:",
         "chart_lbl": "Data Chart (Label:Val | ...):",
         "board_media": "Board Media (Image / Video):",
@@ -238,6 +262,7 @@ UI_STRINGS = {
         "p4_sub": "Your workspace auto-saves continuously. Enable Resume Render to continue interrupted renders.",
         "export_lbl": "Export Mode:",
         "resume_render": "Resume Render (Skip Done Clips)",
+        "shorts_9x16": "Also Export 9:16 Vertical Shorts",
         "render_all": "🎬  Render All Clips",
         "render_one": "🎞️  Render Selected Clip",
         "merge_all": "🧩  Merge Clips into Full Video",
@@ -311,13 +336,19 @@ class AstroLabStudioApp(ctk.CTk):
         self._pages: dict[str, ctk.CTkFrame] = {}
         self._nav_btns: dict[str, ctk.CTkButton] = {}
         self._active_page = "script"
+        self._theme_name = "Observatory Blue"
+        self._orb_angle = 0.0
+        self._preview_ctk_img = None
 
         self._build_ui()
         self._load_session()
+        self._refresh_projects_dropdown()
         self._switch_page("script")
         self._update_render_summary()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(80, self._poll_ui_queue)
+        self.after(60, self._animate_3d_observatory)
+        self.after(600, self._poll_telemetry)
         threading.Thread(target=self._populate_gemini_models, daemon=True).start()
 
     def _reg(self, widget, key: str):
@@ -341,9 +372,10 @@ class AstroLabStudioApp(ctk.CTk):
                 frame.grid(row=0, column=0, sticky="nsew")
             else:
                 frame.grid_forget()
+        th = LAB_THEMES.get(self._theme_name, LAB_THEMES["Observatory Blue"])
         for pid, btn in self._nav_btns.items():
             if pid == page_id:
-                btn.configure(fg_color=ACCENT_BLUE, text_color="#FFFFFF", hover_color=ACCENT_BLUE_HOVER)
+                btn.configure(fg_color=th["accent"], text_color="#FFFFFF", hover_color=th["hover"])
             else:
                 btn.configure(fg_color="transparent", text_color="#CBD5E1", hover_color=BG_CARD_ALT)
         if page_id == "render":
@@ -394,22 +426,28 @@ class AstroLabStudioApp(ctk.CTk):
             brand_box, text="🪐  AstroLab Studio", font=ctk.CTkFont(size=18, weight="bold"), text_color="#F8FAFC"
         ).pack(side="left")
 
-        # Project + Episode Title inline pills
+        # Project + Episode Title inline pills + Projects Hub Switcher
         meta_bar = ctk.CTkFrame(header, fg_color="transparent")
-        meta_bar.grid(row=0, column=1, columnspan=2, padx=10, pady=10, sticky="ew")
-        meta_bar.grid_columnconfigure(3, weight=1)
+        meta_bar.grid(row=0, column=1, columnspan=2, padx=8, pady=10, sticky="ew")
+        meta_bar.grid_columnconfigure(5, weight=1)
 
-        self._reg(ctk.CTkLabel(meta_bar, text=s["project"], text_color=TEXT_MUTED), "project").grid(row=0, column=0, padx=(0, 6))
-        self.project_entry = ctk.CTkEntry(meta_bar, width=155, fg_color=BG_INPUT, border_color=BORDER_SUBTLE)
+        self._reg(ctk.CTkLabel(meta_bar, text=s["projects_lbl"], text_color=TEXT_MUTED), "projects_lbl").grid(row=0, column=0, padx=(0, 5))
+        self.projects_menu = ctk.CTkOptionMenu(
+            meta_bar, values=["astro_demo"], width=140, fg_color=BG_CARD_ALT, command=self._on_project_selected
+        )
+        self.projects_menu.grid(row=0, column=1, padx=(0, 12))
+
+        self._reg(ctk.CTkLabel(meta_bar, text=s["project"], text_color=TEXT_MUTED), "project").grid(row=0, column=2, padx=(0, 5))
+        self.project_entry = ctk.CTkEntry(meta_bar, width=135, fg_color=BG_INPUT, border_color=BORDER_SUBTLE)
         self.project_entry.insert(0, "astro_demo")
-        self.project_entry.grid(row=0, column=1, padx=(0, 14))
+        self.project_entry.grid(row=0, column=3, padx=(0, 12))
 
-        self._reg(ctk.CTkLabel(meta_bar, text=s["ep_title"], text_color=TEXT_MUTED), "ep_title").grid(row=0, column=2, padx=(0, 6))
+        self._reg(ctk.CTkLabel(meta_bar, text=s["ep_title"], text_color=TEXT_MUTED), "ep_title").grid(row=0, column=4, padx=(0, 5))
         self.ep_title_entry = ctk.CTkEntry(
             meta_bar, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="Event Horizons & Relativity"
         )
         self.ep_title_entry.insert(0, "Event Horizons & Relativity")
-        self.ep_title_entry.grid(row=0, column=3, sticky="ew", padx=(0, 10))
+        self.ep_title_entry.grid(row=0, column=5, sticky="ew", padx=(0, 8))
 
         # Right Header Actions (Save + Lang)
         hdr_actions = ctk.CTkFrame(header, fg_color="transparent")
@@ -431,16 +469,22 @@ class AstroLabStudioApp(ctk.CTk):
         ).pack(side="left")
 
         # ==================== LEFT NAVIGATION SIDEBAR ====================
-        sidebar = ctk.CTkFrame(self, width=215, fg_color=BG_SIDEBAR, corner_radius=0)
+        sidebar = ctk.CTkFrame(self, width=220, fg_color=BG_SIDEBAR, corner_radius=0)
         sidebar.grid(row=1, column=0, sticky="nsw")
         sidebar.grid_propagate(False)
-        sidebar.grid_rowconfigure(6, weight=1)
+        sidebar.grid_rowconfigure(7, weight=1)
         sidebar.grid_columnconfigure(0, weight=1)
+
+        # Live 3D Rotating Wireframe Planet / Accretion Disk Observatory Canvas
+        orb_card = ctk.CTkFrame(sidebar, fg_color="#090D18", corner_radius=12, border_width=1, border_color=BORDER_SUBTLE)
+        orb_card.grid(row=0, column=0, padx=12, pady=(12, 6), sticky="ew")
+        self.orb_canvas = tk.Canvas(orb_card, width=190, height=106, bg="#090D18", highlightthickness=0)
+        self.orb_canvas.pack(padx=2, pady=2)
 
         self._reg(
             ctk.CTkLabel(sidebar, text=s["brand_sub"], font=ctk.CTkFont(size=12), text_color=TEXT_MUTED),
             "brand_sub",
-        ).grid(row=0, column=0, padx=18, pady=(12, 16), sticky="w")
+        ).grid(row=1, column=0, padx=16, pady=(2, 10), sticky="w")
 
         nav_items = [
             ("script", "nav_script"),
@@ -448,7 +492,7 @@ class AstroLabStudioApp(ctk.CTk):
             ("audio", "nav_audio"),
             ("render", "nav_render"),
         ]
-        for idx, (pid, skey) in enumerate(nav_items, start=1):
+        for idx, (pid, skey) in enumerate(nav_items, start=2):
             btn = self._reg(
                 ctk.CTkButton(
                     sidebar,
@@ -468,7 +512,7 @@ class AstroLabStudioApp(ctk.CTk):
 
         # Sidebar bottom mini-status card
         status_card = ctk.CTkFrame(sidebar, fg_color=BG_CARD, corner_radius=10, border_width=1, border_color=BORDER_SUBTLE)
-        status_card.grid(row=7, column=0, padx=12, pady=14, sticky="ew")
+        status_card.grid(row=8, column=0, padx=12, pady=12, sticky="ew")
         self.sidebar_status_lbl = ctk.CTkLabel(
             status_card,
             text="0 clips  •  Auto-Save ON",
@@ -480,9 +524,28 @@ class AstroLabStudioApp(ctk.CTk):
 
         # ==================== MAIN CONTENT CONTAINER ====================
         main_area = ctk.CTkFrame(self, fg_color=BG_APP, corner_radius=0)
-        main_area.grid(row=1, column=1, sticky="nsew", padx=18, pady=16)
+        main_area.grid(row=1, column=1, sticky="nsew", padx=18, pady=(14, 8))
         main_area.grid_rowconfigure(0, weight=1)
         main_area.grid_columnconfigure(0, weight=1)
+
+        # ==================== BOTTOM LAB TELEMETRY BAR ====================
+        tele_bar = ctk.CTkFrame(self, height=34, fg_color="#090D16", corner_radius=0, border_width=1, border_color=BORDER_SUBTLE)
+        tele_bar.grid(row=2, column=0, columnspan=2, sticky="ew")
+        tele_bar.grid_columnconfigure(1, weight=1)
+        self.tele_left_lbl = ctk.CTkLabel(
+            tele_bar, text="📡 VoiceStudio: Checking...   |   🧠 RAM: --   |   ⏱️ Est. Video: 00:00",
+            font=ctk.CTkFont(family="Consolas", size=11), text_color=TEXT_MUTED,
+        )
+        self.tele_left_lbl.grid(row=0, column=0, padx=16, pady=4, sticky="w")
+        theme_box = ctk.CTkFrame(tele_bar, fg_color="transparent")
+        theme_box.grid(row=0, column=2, padx=14, pady=3, sticky="e")
+        ctk.CTkLabel(theme_box, text="🎨 Lab Theme:", font=ctk.CTkFont(size=11), text_color=TEXT_MUTED).pack(side="left", padx=(0, 6))
+        self.theme_menu = ctk.CTkOptionMenu(
+            theme_box, values=list(LAB_THEMES.keys()), width=155, height=24, font=ctk.CTkFont(size=11),
+            command=self._on_theme_changed,
+        )
+        self.theme_menu.set("Observatory Blue")
+        self.theme_menu.pack(side="left")
 
         self._build_page_script(main_area, s)
         self._build_page_storyboard(main_area, s)
@@ -627,11 +690,29 @@ class AstroLabStudioApp(ctk.CTk):
         self.clip_scroll.grid(row=1, column=0, padx=12, pady=(0, 12), sticky="nsew")
         self.clip_scroll.grid_columnconfigure(0, weight=1)
 
-        # Right Card: Tabbed Inspector
+        # Right Card: Live Observatory Preview Monitor + Tabbed Inspector
         insp_card = self._card(page)
         insp_card.grid(row=0, column=1, sticky="nsew")
-        insp_card.grid_rowconfigure(0, weight=1)
+        insp_card.grid_rowconfigure(1, weight=1)
         insp_card.grid_columnconfigure(0, weight=1)
+
+        # Compact Live Observatory Preview Strip
+        prev_bar = ctk.CTkFrame(insp_card, fg_color="#090D18", corner_radius=10, border_width=1, border_color=BORDER_SUBTLE)
+        prev_bar.grid(row=0, column=0, padx=14, pady=(12, 4), sticky="ew")
+        prev_bar.grid_columnconfigure(0, weight=1)
+        self.preview_img_lbl = ctk.CTkLabel(
+            prev_bar, text="🔭 اضغط 'معاينة حية' لعرض المشهد المحدد هنا قبل الرندر",
+            height=138, text_color=TEXT_MUTED, font=ctk.CTkFont(size=12),
+        )
+        self.preview_img_lbl.grid(row=0, column=0, padx=10, pady=6, sticky="ew")
+        self.btn_live_preview = self._reg(
+            ctk.CTkButton(
+                prev_bar, text=s["live_preview"], width=168, height=34, corner_radius=8,
+                fg_color=ACCENT_INDIGO, hover_color=ACCENT_INDIGO_HOVER, command=self._render_live_preview,
+            ),
+            "live_preview",
+        )
+        self.btn_live_preview.grid(row=0, column=1, padx=(4, 10), pady=6)
 
         self.insp_tabs = ctk.CTkTabview(
             insp_card, fg_color="transparent",
@@ -641,7 +722,7 @@ class AstroLabStudioApp(ctk.CTk):
             segmented_button_unselected_color=BG_INPUT,
             segmented_button_unselected_hover_color=BG_CARD_ALT,
         )
-        self.insp_tabs.grid(row=0, column=0, padx=14, pady=(10, 8), sticky="nsew")
+        self.insp_tabs.grid(row=1, column=0, padx=14, pady=(2, 6), sticky="nsew")
 
         t_basic = self.insp_tabs.add("🎬 Basic / الأساسي")
         t_sci = self.insp_tabs.add("🧪 Science / السبورة")
@@ -684,21 +765,28 @@ class AstroLabStudioApp(ctk.CTk):
             w.grid(row=r_i, column=1, padx=8, pady=6, sticky="ew")
 
         # -- Tab 2: Board & Science --
-        self._reg(ctk.CTkLabel(t_sci, text=s["wb_eq"], text_color=TEXT_MUTED), "wb_eq").grid(row=0, column=0, padx=8, pady=7, sticky="w")
+        self._reg(ctk.CTkLabel(t_sci, text=s["formula_bank"], text_color=TEXT_MUTED), "formula_bank").grid(row=0, column=0, padx=8, pady=5, sticky="w")
+        self.formula_menu = ctk.CTkOptionMenu(
+            t_sci, values=["-- Select Equation --"] + ASTRO_FORMULA_LABELS, command=self._on_formula_picked
+        )
+        self.formula_menu.set("-- Select Equation --")
+        self.formula_menu.grid(row=0, column=1, padx=8, pady=5, sticky="ew")
+
+        self._reg(ctk.CTkLabel(t_sci, text=s["wb_eq"], text_color=TEXT_MUTED), "wb_eq").grid(row=1, column=0, padx=8, pady=5, sticky="w")
         self.wb_entry = ctk.CTkEntry(t_sci, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="Title\\n$$r_s = \\frac{2GM}{c^2}$$")
-        self.wb_entry.grid(row=0, column=1, padx=8, pady=7, sticky="ew")
+        self.wb_entry.grid(row=1, column=1, padx=8, pady=5, sticky="ew")
 
-        self._reg(ctk.CTkLabel(t_sci, text=s["f_sim"], text_color=TEXT_MUTED), "f_sim").grid(row=1, column=0, padx=8, pady=7, sticky="w")
+        self._reg(ctk.CTkLabel(t_sci, text=s["f_sim"], text_color=TEXT_MUTED), "f_sim").grid(row=2, column=0, padx=8, pady=5, sticky="w")
         self.board_sim_menu = ctk.CTkOptionMenu(t_sci, values=BOARD_SIMS)
-        self.board_sim_menu.grid(row=1, column=1, padx=8, pady=7, sticky="ew")
+        self.board_sim_menu.grid(row=2, column=1, padx=8, pady=5, sticky="ew")
 
-        self._reg(ctk.CTkLabel(t_sci, text=s["chart_lbl"], text_color=TEXT_MUTED), "chart_lbl").grid(row=2, column=0, padx=8, pady=7, sticky="w")
+        self._reg(ctk.CTkLabel(t_sci, text=s["chart_lbl"], text_color=TEXT_MUTED), "chart_lbl").grid(row=3, column=0, padx=8, pady=5, sticky="w")
         self.chart_entry = ctk.CTkEntry(t_sci, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="Earth: 11.2 km/s | Sun: 618 km/s")
-        self.chart_entry.grid(row=2, column=1, padx=8, pady=7, sticky="ew")
+        self.chart_entry.grid(row=3, column=1, padx=8, pady=5, sticky="ew")
 
-        self._reg(ctk.CTkLabel(t_sci, text=s["chap_cit"], text_color=TEXT_MUTED), "chap_cit").grid(row=3, column=0, padx=8, pady=7, sticky="w")
+        self._reg(ctk.CTkLabel(t_sci, text=s["chap_cit"], text_color=TEXT_MUTED), "chap_cit").grid(row=4, column=0, padx=8, pady=5, sticky="w")
         acad_meta = ctk.CTkFrame(t_sci, fg_color="transparent")
-        acad_meta.grid(row=3, column=1, padx=8, pady=7, sticky="ew")
+        acad_meta.grid(row=4, column=1, padx=8, pady=5, sticky="ew")
         acad_meta.grid_columnconfigure(0, weight=2)
         acad_meta.grid_columnconfigure(1, weight=3)
         self.chapter_entry = ctk.CTkEntry(acad_meta, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="01. Phenomenon")
@@ -706,9 +794,9 @@ class AstroLabStudioApp(ctk.CTk):
         self.citation_entry = ctk.CTkEntry(acad_meta, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="Ref: Einstein (1915)")
         self.citation_entry.grid(row=0, column=1, sticky="ew")
 
-        self._reg(ctk.CTkLabel(t_sci, text=s["board_media"], text_color=TEXT_MUTED), "board_media").grid(row=4, column=0, padx=8, pady=7, sticky="w")
+        self._reg(ctk.CTkLabel(t_sci, text=s["board_media"], text_color=TEXT_MUTED), "board_media").grid(row=5, column=0, padx=8, pady=5, sticky="w")
         img_row = ctk.CTkFrame(t_sci, fg_color="transparent")
-        img_row.grid(row=4, column=1, padx=8, pady=7, sticky="ew")
+        img_row.grid(row=5, column=1, padx=8, pady=5, sticky="ew")
         img_row.grid_columnconfigure(0, weight=1)
         self.img_entry = ctk.CTkEntry(img_row, fg_color=BG_INPUT, border_color=BORDER_SUBTLE)
         self.img_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
@@ -719,16 +807,16 @@ class AstroLabStudioApp(ctk.CTk):
         )
         self.btn_gen_sketch.grid(row=0, column=2)
 
-        self._reg(ctk.CTkLabel(t_sci, text=s["f_sketch"], text_color=TEXT_MUTED), "f_sketch").grid(row=5, column=0, padx=8, pady=7, sticky="w")
+        self._reg(ctk.CTkLabel(t_sci, text=s["f_sketch"], text_color=TEXT_MUTED), "f_sketch").grid(row=6, column=0, padx=8, pady=5, sticky="w")
         self.sketch_style_menu = ctk.CTkOptionMenu(t_sci, values=SKETCH_STYLES)
-        self.sketch_style_menu.grid(row=5, column=1, padx=8, pady=7, sticky="ew")
+        self.sketch_style_menu.grid(row=6, column=1, padx=8, pady=5, sticky="ew")
 
-        self._reg(ctk.CTkLabel(t_sci, text=s["delay_lbl"], text_color=TEXT_MUTED), "delay_lbl").grid(row=6, column=0, padx=8, pady=7, sticky="w")
+        self._reg(ctk.CTkLabel(t_sci, text=s["delay_lbl"], text_color=TEXT_MUTED), "delay_lbl").grid(row=7, column=0, padx=8, pady=5, sticky="w")
         self.delay_entry = ctk.CTkEntry(t_sci, fg_color=BG_INPUT, border_color=BORDER_SUBTLE, placeholder_text="0.0")
-        self.delay_entry.grid(row=6, column=1, padx=8, pady=7, sticky="ew")
+        self.delay_entry.grid(row=7, column=1, padx=8, pady=5, sticky="ew")
 
         sk_row = ctk.CTkFrame(t_sci, fg_color="transparent")
-        sk_row.grid(row=7, column=0, columnspan=2, padx=8, pady=10, sticky="w")
+        sk_row.grid(row=8, column=0, columnspan=2, padx=8, pady=6, sticky="w")
         self.show_hand_var = ctk.BooleanVar(value=True)
         self.reveal_color_var = ctk.BooleanVar(value=True)
         self._reg(ctk.CTkSwitch(sk_row, text=s["show_hand"], variable=self.show_hand_var), "show_hand").pack(side="left", padx=(0, 18))
@@ -770,12 +858,12 @@ class AstroLabStudioApp(ctk.CTk):
         # Sticky Apply Button at bottom of Inspector
         self._reg(
             ctk.CTkButton(
-                insp_card, text=s["apply_clip"], height=42, corner_radius=10,
+                insp_card, text=s["apply_clip"], height=40, corner_radius=10,
                 font=ctk.CTkFont(size=14, weight="bold"),
                 fg_color=ACCENT_GREEN, hover_color=ACCENT_GREEN_HOVER, command=self._apply_clip_edits,
             ),
             "apply_clip",
-        ).grid(row=1, column=0, padx=16, pady=(4, 14), sticky="ew")
+        ).grid(row=2, column=0, padx=16, pady=(4, 12), sticky="ew")
 
     # ---------- PAGE 3: AUDIO, CAST & VISUAL POLISH ----------
     def _build_page_audio(self, parent, s: dict) -> None:
@@ -938,12 +1026,16 @@ class AstroLabStudioApp(ctk.CTk):
 
         self.resume_render_var = ctk.BooleanVar(value=False)
         self._reg(ctk.CTkSwitch(ctrl_card, text=s["resume_render"], variable=self.resume_render_var), "resume_render").grid(
-            row=0, column=2, padx=(0, 18), pady=14, sticky="e"
+            row=0, column=2, padx=(0, 14), pady=14, sticky="e"
+        )
+        self.shorts_9x16_var = ctk.BooleanVar(value=False)
+        self._reg(ctk.CTkSwitch(ctrl_card, text=s["shorts_9x16"], variable=self.shorts_9x16_var), "shorts_9x16").grid(
+            row=0, column=3, padx=(0, 18), pady=14, sticky="e"
         )
 
         # Primary + Secondary Action Buttons
         btn_grid = ctk.CTkFrame(ctrl_card, fg_color="transparent")
-        btn_grid.grid(row=1, column=0, columnspan=3, padx=18, pady=(0, 14), sticky="ew")
+        btn_grid.grid(row=1, column=0, columnspan=4, padx=18, pady=(0, 14), sticky="ew")
         btn_grid.grid_columnconfigure(0, weight=2)
         btn_grid.grid_columnconfigure(1, weight=1)
         btn_grid.grid_columnconfigure(2, weight=1)
@@ -990,7 +1082,7 @@ class AstroLabStudioApp(ctk.CTk):
 
         # Progress bar
         prog_row = ctk.CTkFrame(ctrl_card, fg_color="transparent")
-        prog_row.grid(row=2, column=0, columnspan=3, padx=18, pady=(0, 16), sticky="ew")
+        prog_row.grid(row=2, column=0, columnspan=4, padx=18, pady=(0, 16), sticky="ew")
         prog_row.grid_columnconfigure(0, weight=1)
         self.progress_bar = ctk.CTkProgressBar(prog_row, height=12, progress_color=ACCENT_GREEN)
         self.progress_bar.set(0.0)
@@ -1013,6 +1105,174 @@ class AstroLabStudioApp(ctk.CTk):
             font=ctk.CTkFont(family="Consolas", size=12), text_color="#CBD5E1",
         )
         self.log_box.grid(row=1, column=0, padx=14, pady=(0, 14), sticky="nsew")
+
+    # ==================== 3D OBSERVATORY, THEMES, TELEMETRY & LIVE PREVIEW ====================
+    def _animate_3d_observatory(self) -> None:
+        """Render a lightweight real-time 3D wireframe ringed planet / accretion disk on the sidebar canvas."""
+        try:
+            c = self.orb_canvas
+            c.delete("all")
+            w, h = 190, 106
+            cx, cy = w * 0.5, h * 0.52
+            th = LAB_THEMES.get(self._theme_name, LAB_THEMES["Observatory Blue"])
+            a = self._orb_angle
+            tilt = 0.42  # 24-degree axial tilt
+
+            # Subtle background starfield
+            for sx, sy in [(18, 16), (42, 88), (162, 22), (174, 80), (26, 54), (150, 56), (95, 10)]:
+                c.create_oval(sx, sy, sx + 1.5, sy + 1.5, fill="#475569", outline="")
+
+            def proj(x, y, z):
+                # Rotate Y then tilt X
+                rx = x * math.cos(a) + z * math.sin(a)
+                rz = -x * math.sin(a) + z * math.cos(a)
+                ry = y * math.cos(tilt) - rz * math.sin(tilt)
+                rz2 = y * math.sin(tilt) + rz * math.cos(tilt)
+                scale = 220.0 / (220.0 + rz2)
+                return cx + rx * scale, cy + ry * scale, rz2
+
+            # Back half of 3D accretion / Saturn ring
+            ring_pts_back, ring_pts_front = [], []
+            for deg in range(0, 365, 12):
+                rad = math.radians(deg)
+                px, py, pz = proj(math.cos(rad) * 62, 0.0, math.sin(rad) * 62)
+                (ring_pts_back if pz >= 0 else ring_pts_front).append((px, py))
+            for i in range(len(ring_pts_back) - 1):
+                c.create_line(*ring_pts_back[i], *ring_pts_back[i + 1], fill="#334155", width=1.5)
+
+            # 3D Wireframe Planet Sphere (3 latitude + 6 longitude ellipses)
+            R = 30.0
+            c.create_oval(cx - R, cy - R, cx + R, cy + R, fill="#0F172A", outline=th["sphere"], width=1.6)
+            for lon in range(0, 180, 36):
+                lrad = math.radians(lon)
+                pts = []
+                for lat in range(-90, 95, 22):
+                    ph = math.radians(lat)
+                    x = R * math.cos(ph) * math.cos(lrad)
+                    y = R * math.sin(ph)
+                    z = R * math.cos(ph) * math.sin(lrad)
+                    px, py, pz = proj(x, y, z)
+                    if pz < 18:
+                        pts.append((px, py))
+                for i in range(len(pts) - 1):
+                    c.create_line(*pts[i], *pts[i + 1], fill=th["sphere"], width=1)
+
+            # Front glowing half of 3D accretion ring
+            for i in range(len(ring_pts_front) - 1):
+                c.create_line(*ring_pts_front[i], *ring_pts_front[i + 1], fill=th["ring"], width=2.0)
+
+            # Orbiting glowing moon
+            mx, my, _ = proj(math.cos(a * 1.7) * 72, -10.0, math.sin(a * 1.7) * 72)
+            c.create_oval(mx - 3.5, my - 3.5, mx + 3.5, my + 3.5, fill=th["moon"], outline="")
+
+            c.create_text(10, 96, text="ASTROLAB 3D TELEMETRY", anchor="w", fill="#64748B", font=("Consolas", 8))
+            self._orb_angle = (self._orb_angle + 0.055) % (2 * math.pi)
+        except Exception:
+            pass
+        self.after(60, self._animate_3d_observatory)
+
+    def _on_theme_changed(self, name: str) -> None:
+        if name in LAB_THEMES:
+            self._theme_name = name
+            th = LAB_THEMES[name]
+            self.btn_run_director.configure(fg_color=th["accent"], hover_color=th["hover"])
+            self.insp_tabs.configure(
+                segmented_button_selected_color=th["accent"],
+                segmented_button_selected_hover_color=th["hover"],
+            )
+            self._switch_page(self._active_page)
+            self._log(f"[Lab Theme] Switched to {name}")
+
+    def _poll_telemetry(self) -> None:
+        def worker() -> None:
+            info = get_system_telemetry()
+            self._ui_queue.put(("call", lambda d=info: self._apply_telemetry(d)))
+        threading.Thread(target=worker, daemon=True).start()
+        self.after(6000, self._poll_telemetry)
+
+    def _apply_telemetry(self, info: dict) -> None:
+        vs_txt = "🟢 VoiceStudio: Online" if info.get("voicestudio_online") else "⚪ VoiceStudio: Offline"
+        ram_txt = f"🧠 Free RAM: {info.get('free_gb', 0.0):.1f}/{info.get('total_gb', 0.0):.1f} GB"
+        est_sec = estimate_video_duration_sec(
+            self.clips,
+            include_title=bool(self.title_card_var.get()),
+            include_summary=bool(self.summary_card_var.get()),
+        )
+        self.tele_left_lbl.configure(text=f"📡 {vs_txt}   |   {ram_txt}   |   ⏱️ Est. Video: ~{format_mmss(est_sec)}")
+
+    def _on_formula_picked(self, label: str) -> None:
+        if label not in ASTRO_FORMULA_MAP:
+            return
+        wb_txt, sim_id = ASTRO_FORMULA_MAP[label]
+        self.wb_entry.delete(0, "end")
+        self.wb_entry.insert(0, wb_txt.replace("\n", "\\n"))
+        if sim_id in BOARD_SIMS:
+            self.board_sim_menu.set(sim_id)
+        self.mode_menu.set("whiteboard_ref")
+        if self.bg_menu.get() not in ("astro_whiteboard", "physics_chalkboard", "star_map_board"):
+            self.bg_menu.set("astro_whiteboard")
+        self._apply_clip_edits(silent=True)
+        self._log(f"[Formula Bank] Inserted {label} (+ sim={sim_id})")
+
+    def _render_live_preview(self) -> None:
+        if self.selected_idx is None or self.selected_idx >= len(self.clips):
+            return
+        self._apply_clip_edits(silent=True)
+        clip_cfg = dict(self.clips[self.selected_idx])
+        ep_guest = self._get_episode_guest_id()
+        lock_guest = bool(self.lock_guest_var.get())
+        show_cap = bool(self.show_captions_var.get())
+        show_ch = bool(self.chapter_bar_var.get())
+        chapters = []
+        for c in self.clips:
+            ch = (c.get("chapter") or "").strip()
+            if ch and ch not in chapters:
+                chapters.append(ch)
+        out_png = BASE_DIR / "cache" / "live_preview.png"
+        self.btn_live_preview.configure(state="disabled", text="⏳ Rendering...")
+
+        def worker() -> None:
+            try:
+                render_single_preview_frame(
+                    clip_cfg=clip_cfg,
+                    out_png=out_png,
+                    default_guest=ep_guest,
+                    lock_episode_guest=lock_guest,
+                    show_captions=show_cap,
+                    show_chapter_bar=show_ch,
+                    ordered_chapters=chapters,
+                )
+                self._ui_queue.put(("call", lambda p=out_png: self._show_preview_png(p)))
+            except Exception as exc:
+                err = str(exc)
+                self._ui_queue.put(("call", lambda m=err: self._log(f"[Preview Error] {m}")))
+            finally:
+                self._ui_queue.put(("call", lambda: self.btn_live_preview.configure(state="normal", text=UI_STRINGS[self.ui_lang]["live_preview"])))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_preview_png(self, png_path: Path) -> None:
+        if not png_path.exists():
+            return
+        im = Image.open(png_path)
+        self._preview_ctk_img = ctk.CTkImage(light_image=im, dark_image=im, size=(244, 137))
+        self.preview_img_lbl.configure(image=self._preview_ctk_img, text="")
+
+    def _refresh_projects_dropdown(self) -> None:
+        proj_dir = BASE_DIR / "projects"
+        proj_dir.mkdir(parents=True, exist_ok=True)
+        names = sorted({p.stem for p in proj_dir.glob("*.json")})
+        cur = self.project_entry.get().strip() or "astro_demo"
+        if cur not in names:
+            names.insert(0, cur)
+        self.projects_menu.configure(values=names)
+        self.projects_menu.set(cur)
+
+    def _on_project_selected(self, proj_name: str) -> None:
+        pf = BASE_DIR / "projects" / f"{proj_name}.json"
+        if pf.exists():
+            self._load_session(pf)
+            self._log(f"[Projects] Loaded episode: {proj_name}")
 
     # ==================== CORE LOGIC & HANDLERS ====================
     def _update_render_summary(self) -> None:
@@ -1170,6 +1430,13 @@ class AstroLabStudioApp(ctk.CTk):
             (BASE_DIR / "session_state.json").write_text(
                 json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8"
             )
+            proj_dir = BASE_DIR / "projects"
+            proj_dir.mkdir(parents=True, exist_ok=True)
+            safe_proj = "".join(ch if (ch.isalnum() or ch in ("_", "-")) else "_" for ch in state["project_name"])
+            (proj_dir / f"{safe_proj}.json").write_text(
+                json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            self._refresh_projects_dropdown()
             if self.clips:
                 (BASE_DIR / "storyboard.json").write_text(
                     json.dumps(self.clips, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -1179,8 +1446,8 @@ class AstroLabStudioApp(ctk.CTk):
         except Exception:
             pass
 
-    def _load_session(self) -> None:
-        sf = BASE_DIR / "session_state.json"
+    def _load_session(self, custom_file: Path | None = None) -> None:
+        sf = custom_file if custom_file is not None else (BASE_DIR / "session_state.json")
         if not sf.exists():
             self._load_default_storyboard()
             return
@@ -1676,6 +1943,7 @@ class AstroLabStudioApp(ctk.CTk):
         smooth_transitions = bool(self.smooth_trans_var.get())
         lively_mode = bool(self.lively_mode_var.get())
         resume_existing = bool(self.resume_render_var.get()) and not selected_only
+        export_shorts_9x16 = bool(self.shorts_9x16_var.get()) and not selected_only
         instructions = (self.inst_entry.get() or "").strip()
 
         self.btn_render_one.configure(state="disabled")
@@ -1713,6 +1981,7 @@ class AstroLabStudioApp(ctk.CTk):
                     smooth_transitions=smooth_transitions,
                     lively_mode=lively_mode,
                     resume_existing=resume_existing,
+                    export_shorts_9x16=export_shorts_9x16,
                     progress_cb=lambda pct, msg: self._ui_queue.put(
                         ("call", lambda p=pct, m=msg: self._update_progress(p, m))
                     ),

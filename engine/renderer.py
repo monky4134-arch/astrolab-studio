@@ -14,6 +14,7 @@ import numpy as np
 from moviepy.editor import AudioFileClip, CompositeAudioClip
 from playwright.sync_api import sync_playwright
 
+from engine.lab_tools import convert_to_shorts_9x16, export_youtube_pack
 from engine.lipsync import analyze_phonemes, get_mouth_shape_at, smooth_phoneme_cues
 from engine.proc_utils import install_silent_subprocess_patch, silent_popen_kwargs
 from engine.sketch_animator import render_whiteboard_sketch
@@ -804,6 +805,7 @@ def render_project_clips(
     smooth_transitions: bool = True,
     lively_mode: bool = True,
     resume_existing: bool = False,
+    export_shorts_9x16: bool = False,
     progress_cb: Callable[[float, str], None] | None = None,
 ) -> list[Path]:
     """Render selected (or all) clips in V7 AstroLab Studio."""
@@ -1357,6 +1359,29 @@ def render_project_clips(
                 for p in rendered_paths:
                     if p != full_path and "floating_overlay" not in p.name:
                         p.unlink(missing_ok=True)
+            # Auto-export YouTube Creator Pack (.srt + chapters.txt + thumbnail.png)
+            try:
+                if progress_cb:
+                    progress_cb(0.98, "Generating YouTube Pack (.srt, chapters, thumbnail)...")
+                clip_durs = [(pr["idx"], float(pr["duration"])) for pr in prepared]
+                export_youtube_pack(
+                    out_root=out_root,
+                    episode_title=(episode_title or project_name.replace("_", " ")).strip(),
+                    clips=clips,
+                    clip_durations=clip_durs,
+                    title_card_dur=2.6 if include_title_card else 0.0,
+                    default_guest=ep_guest,
+                )
+            except Exception as yt_exc:
+                print(f"[Studio] YouTube pack warning: {yt_exc}")
+            # Optional 9:16 Vertical Shorts / Reels export
+            if export_shorts_9x16 and full_path.exists():
+                try:
+                    if progress_cb:
+                        progress_cb(0.99, "Exporting 9:16 Vertical Shorts version...")
+                    convert_to_shorts_9x16(full_path, out_root / "full_video_shorts_9x16.mp4")
+                except Exception as sh_exc:
+                    print(f"[Studio] Shorts 9:16 export warning: {sh_exc}")
         except FileNotFoundError:
             pass
 
