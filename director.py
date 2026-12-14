@@ -30,6 +30,11 @@ SYSTEM_PROMPT = """You are an expert astrophysics & astronomy YouTube documentar
     * "eng_lyra"   : Eng. Lyra (Rocket & Telescope Engineer)
     * "friend"     : Sam (Curious Space Enthusiast)
     * "aria_ai"    : A.R.I.A. (Cosmic AI Hologram)
+    * "dj_pulse"   : Pulse (Radio & SETI Analyst)
+    * "dr_nightshift": Dr. Nightshift (Observatory Night-Shift Astronomer)
+    * "leo_viz"    : Leo Viz (Cosmic Data Illustrator)
+    * "max_thrust" : Max Thrust (Extreme Astrophysics Challenger)
+    * "quanta"     : Quanta (Theoretical Physics Researcher)
 
 Split the user's raw script and instructions into a JSON array of distinct clips (typically 1-2 sentences per clip, 4-7 seconds each).
 Apply the AstroLab Edutainment Documentary Formula:
@@ -226,7 +231,10 @@ def _normalize_clips(
 
         speaker_raw = _coerce_str(c.get("speaker"), "doc").strip().lower()
         guest_raw = "" if lock_episode_guest else _coerce_str(c.get("guest"), "").strip().lower()
-        valid_guests = {"", "dr_nova", "commander", "prof_orion", "eng_lyra", "friend", "aria_ai"}
+        valid_guests = {
+            "", "dr_nova", "commander", "prof_orion", "eng_lyra", "friend", "aria_ai",
+            "dj_pulse", "dr_nightshift", "leo_viz", "max_thrust", "quanta",
+        }
         if guest_raw not in valid_guests:
             guest_raw = ""
         prop_raw = _coerce_str(c.get("prop_icon"), "").strip().lower()
@@ -444,6 +452,11 @@ def _offline_parse(
         "eng. lyra": "eng_lyra", "eng lyra": "eng_lyra", "lyra": "eng_lyra", "engineer": "eng_lyra",
         "friend": "friend", "sam": "friend", "guest": "",
         "aria": "aria_ai", "a.r.i.a.": "aria_ai", "ai": "aria_ai", "hologram": "aria_ai",
+        "pulse": "dj_pulse", "dj pulse": "dj_pulse", "seti": "dj_pulse",
+        "dr. nightshift": "dr_nightshift", "dr nightshift": "dr_nightshift", "nightshift": "dr_nightshift",
+        "leo": "leo_viz", "leo viz": "leo_viz", "artist": "leo_viz",
+        "max": "max_thrust", "max thrust": "max_thrust", "thrust": "max_thrust",
+        "quanta": "quanta", "nerd": "quanta",
     }
     parsed_lines: list[tuple[str, str, str]] = []
     last_guest = ""
@@ -452,7 +465,7 @@ def _offline_parse(
         guest_id = last_guest
         text = line
         m = re.match(
-            r"^(astro|host|doc|doctor|dr\.?\s*nova|nova|commander|cmdr\.?\s*marcus|cmdr|marcus|astronaut|prof\.?\s*orion|orion|prof|professor|eng\.?\s*lyra|lyra|engineer|a\.r\.i\.a\.|aria|ai|hologram|friend|sam|guest)\s*:\s*(.+)$",
+            r"^(astro|host|doc|doctor|dr\.?\s*nova|nova|commander|cmdr\.?\s*marcus|cmdr|marcus|astronaut|prof\.?\s*orion|orion|prof|professor|eng\.?\s*lyra|lyra|engineer|a\.r\.i\.a\.|aria|ai|hologram|friend|sam|guest|dj\s*pulse|pulse|seti|dr\.?\s*nightshift|nightshift|leo\s*viz|leo|artist|max\s*thrust|max|thrust|quanta)\s*:\s*(.+)$",
             line,
             re.IGNORECASE,
         )

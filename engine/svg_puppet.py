@@ -85,6 +85,56 @@ GUEST_CAST = {
         "edge_voice": {"voice": "en-GB-SoniaNeural", "rate": "+2%", "pitch": "+2Hz"},
         "accent": "#4CC9F0",
     },
+    "dj_pulse": {
+        "id": "dj_pulse",
+        "label": "Pulse — Radio & SETI Analyst",
+        "name": "PULSE",
+        "role": "Radio & SETI Analyst",
+        "kokoro_voice": "am_puck",
+        "gemini_voice": "Puck",
+        "edge_voice": {"voice": "en-US-AndrewMultilingualNeural", "rate": "+3%", "pitch": "+2Hz"},
+        "accent": "#4DA8B4",
+    },
+    "dr_nightshift": {
+        "id": "dr_nightshift",
+        "label": "Dr. Nightshift — Observatory Astronomer",
+        "name": "DR. NIGHTSHIFT",
+        "role": "Observatory Night-Shift Astronomer",
+        "kokoro_voice": "am_onyx",
+        "gemini_voice": "Charon",
+        "edge_voice": {"voice": "en-US-GuyNeural", "rate": "-3%", "pitch": "-3Hz"},
+        "accent": "#8B3A4E",
+    },
+    "leo_viz": {
+        "id": "leo_viz",
+        "label": "Leo Viz — Cosmic Illustrator",
+        "name": "LEO VIZ",
+        "role": "Cosmic Data Illustrator",
+        "kokoro_voice": "am_michael",
+        "gemini_voice": "Aoede",
+        "edge_voice": {"voice": "en-GB-RyanNeural", "rate": "+0%", "pitch": "+1Hz"},
+        "accent": "#D9A752",
+    },
+    "max_thrust": {
+        "id": "max_thrust",
+        "label": "Max Thrust — Extreme Physics Challenger",
+        "name": "MAX THRUST",
+        "role": "Extreme Astrophysics Challenger",
+        "kokoro_voice": "am_adam",
+        "gemini_voice": "Fenrir",
+        "edge_voice": {"voice": "en-US-ChristopherNeural", "rate": "+4%", "pitch": "+0Hz"},
+        "accent": "#C94A4A",
+    },
+    "quanta": {
+        "id": "quanta",
+        "label": "Quanta — Theoretical Physics Nerd",
+        "name": "QUANTA",
+        "role": "Theoretical Physics Researcher",
+        "kokoro_voice": "bm_lewis",
+        "gemini_voice": "Leda",
+        "edge_voice": {"voice": "en-GB-LibbyNeural", "rate": "+2%", "pitch": "+1Hz"},
+        "accent": "#7FA67E",
+    },
 }
 
 GUEST_IDS = list(GUEST_CAST.keys())
@@ -126,6 +176,27 @@ def normalize_guest_id(raw: str | None, fallback: str = "dr_nova") -> str:
         "a.r.i.a.": "aria_ai",
         "ai": "aria_ai",
         "hologram": "aria_ai",
+        "pulse": "dj_pulse",
+        "dj pulse": "dj_pulse",
+        "headphones": "dj_pulse",
+        "seti": "dj_pulse",
+        "nightshift": "dr_nightshift",
+        "dr nightshift": "dr_nightshift",
+        "dr. nightshift": "dr_nightshift",
+        "tired": "dr_nightshift",
+        "coffee": "dr_nightshift",
+        "leo": "leo_viz",
+        "leo viz": "leo_viz",
+        "artist": "leo_viz",
+        "beret": "leo_viz",
+        "max": "max_thrust",
+        "max thrust": "max_thrust",
+        "thrust": "max_thrust",
+        "headband": "max_thrust",
+        "quanta": "quanta",
+        "bookworm": "quanta",
+        "nerd": "quanta",
+        "curly": "quanta",
     }
     return aliases.get(low, fallback)
 
@@ -342,6 +413,65 @@ FRIEND_SVG_INNER = r"""
         <circle cx="582" cy="596" r="6" fill="#4CC9F0"/>
         <circle cx="498" cy="674" r="6" fill="#4CC9F0"/>
       </g>
+
+      <!-- GUEST 7: Pulse (Radio & SETI Analyst — clean cartoon torso) -->
+      <g class="guest-layer" data-guest="dj_pulse" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+              fill="#FAF7F2" stroke-width="13"/>
+        <path d="M 464 448 Q 498 474 532 448" fill="none" stroke="#4DA8B4" stroke-width="7"/>
+      </g>
+
+      <!-- GUEST 8: Dr. Nightshift (Tired Observatory Astronomer — maroon crooked tie + steaming coffee mug) -->
+      <g class="guest-layer" data-guest="dr_nightshift" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+              fill="#FAF7F2" stroke-width="13"/>
+        <!-- Crooked maroon tie -->
+        <polygon points="484,454 512,454 506,478 490,478" fill="#8B3A4E" stroke-width="6"/>
+        <polygon points="490,478 506,478 514,578 496,604 478,578" fill="#8B3A4E" stroke-width="6.5"/>
+        <!-- Steaming coffee mug beside torso -->
+        <g transform="translate(596, 556)">
+          <path d="M 48 16 C 68 16 68 48 48 48" fill="none" stroke="#1E1E24" stroke-width="7"/>
+          <rect x="0" y="4" width="50" height="58" rx="8" fill="#FAF7F2" stroke="#1E1E24" stroke-width="7"/>
+          <ellipse cx="25" cy="8" rx="22" ry="6" fill="#4A2E20" stroke="#1E1E24" stroke-width="4.5"/>
+          <path d="M 16 -8 Q 10 -22 18 -34 M 32 -10 Q 38 -24 30 -36" fill="none" stroke="#CBD5E1" stroke-width="4.5" opacity="0.85"/>
+        </g>
+      </g>
+
+      <!-- GUEST 9: Leo Viz (Cosmic Illustrator — clean artist torso + held paintbrush) -->
+      <g class="guest-layer" data-guest="leo_viz" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+              fill="#FAF7F2" stroke-width="13"/>
+        <!-- Artist Paintbrush on right side -->
+        <g transform="translate(632, 502) rotate(14)">
+          <path d="M -5 78 L -8 -18 L 8 -18 L 5 78 Z" fill="#C9A26B" stroke="#1E1E24" stroke-width="5.5"/>
+          <rect x="-8" y="-34" width="16" height="18" rx="2" fill="#CBD5E1" stroke="#1E1E24" stroke-width="5"/>
+          <path d="M -8 -34 C -10 -58 0 -76 4 -84 C 12 -64 11 -48 8 -34 Z" fill="#E9C46A" stroke="#1E1E24" stroke-width="5.5"/>
+        </g>
+      </g>
+
+      <!-- GUEST 10: Max Thrust (Extreme Physics Challenger — athletic clean torso) -->
+      <g class="guest-layer" data-guest="max_thrust" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+              fill="#FAF7F2" stroke-width="13"/>
+      </g>
+
+      <!-- GUEST 11: Quanta (Theoretical Physics Nerd — clean torso + open sage-green textbook) -->
+      <g class="guest-layer" data-guest="quanta" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+        <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
+              fill="#FAF7F2" stroke-width="13"/>
+        <!-- Open Sage-Green Physics Textbook held in front -->
+        <g transform="translate(498, 594)">
+          <path d="M -78 -36 L -2 -20 L 78 -36 L 68 48 L -2 62 L -68 48 Z" fill="#7FA67E" stroke="#1E1E24" stroke-width="7"/>
+          <path d="M -68 -26 L -2 -14 L -2 50 L -60 38 Z" fill="#FAF7F2" stroke="#1E1E24" stroke-width="5"/>
+          <path d="M 68 -26 L 2 -14 L 2 50 L 60 38 Z" fill="#FAF7F2" stroke="#1E1E24" stroke-width="5"/>
+          <line x1="-54" y1="-6" x2="-14" y2="2" stroke="#64748B" stroke-width="3.5"/>
+          <line x1="-52" y1="10" x2="-14" y2="18" stroke="#64748B" stroke-width="3.5"/>
+          <line x1="-50" y1="26" x2="-16" y2="34" stroke="#64748B" stroke-width="3.5"/>
+          <line x1="54" y1="-6" x2="14" y2="2" stroke="#64748B" stroke-width="3.5"/>
+          <line x1="52" y1="10" x2="14" y2="18" stroke="#64748B" stroke-width="3.5"/>
+          <line x1="50" y1="26" x2="16" y2="34" stroke="#64748B" stroke-width="3.5"/>
+        </g>
+      </g>
     </g>
 
     <g id="friend_arm_right_g" stroke="#1E1E24" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
@@ -368,6 +498,29 @@ FRIEND_SVG_INNER = r"""
         <g class="guest-layer" data-guest="aria_ai" style="display:none">
           <ellipse cx="492" cy="116" rx="112" ry="22" fill="none" stroke="#4CC9F0" stroke-width="7"/>
           <circle cx="604" cy="116" r="8" fill="#90E0EF"/>
+        </g>
+        <!-- Pulse: Over-ear headphones arch behind hair -->
+        <g class="guest-layer" data-guest="dj_pulse" stroke="#1E1E24" stroke-linejoin="round" style="display:none">
+          <path d="M 326 276 C 320 144 406 110 492 110 C 578 110 664 144 658 276" fill="none" stroke="#4DA8B4" stroke-width="24" stroke-linecap="round"/>
+          <path d="M 326 276 C 320 144 406 110 492 110 C 578 110 664 144 658 276" fill="none" stroke="#1E1E24" stroke-width="28" stroke-linecap="round" opacity="0.25"/>
+          <path d="M 326 276 C 320 144 406 110 492 110 C 578 110 664 144 658 276" fill="none" stroke="#4DA8B4" stroke-width="18" stroke-linecap="round"/>
+        </g>
+        <!-- Max Thrust: Headband fluttering tails behind head -->
+        <g class="guest-layer" data-guest="max_thrust" stroke="#1E1E24" stroke-width="8" stroke-linejoin="round" style="display:none">
+          <path d="M 638 206 L 708 188 L 696 220 L 640 226 Z" fill="#C94A4A"/>
+          <path d="M 642 222 L 716 238 L 698 262 L 638 238 Z" fill="#A93838"/>
+        </g>
+        <!-- Quanta: Fluffy curly hair cloud behind head -->
+        <g class="guest-layer" data-guest="quanta" stroke="#1E1E24" stroke-width="9" stroke-linejoin="round" fill="#FAF7F2" style="display:none">
+          <circle cx="348" cy="230" r="38"/>
+          <circle cx="366" cy="176" r="42"/>
+          <circle cx="422" cy="144" r="44"/>
+          <circle cx="492" cy="134" r="46"/>
+          <circle cx="562" cy="146" r="44"/>
+          <circle cx="618" cy="182" r="42"/>
+          <circle cx="638" cy="236" r="38"/>
+          <circle cx="336" cy="276" r="30"/>
+          <circle cx="648" cy="280" r="30"/>
         </g>
       </g>
 
@@ -424,6 +577,51 @@ FRIEND_SVG_INNER = r"""
           <rect x="644" y="274" width="22" height="56" rx="10" fill="#4CC9F0" stroke="#0077B6" stroke-width="6"/>
           <path d="M 380 212 Q 492 184 604 212" fill="none" stroke="#00B4D8" stroke-width="6" stroke-dasharray="12 8"/>
         </g>
+        <!-- Pulse: Swooshy light hair tufts + big teal over-ear headphone cups -->
+        <g class="guest-layer" data-guest="dj_pulse" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <path d="M 358 220 C 378 158 446 132 518 148 C 560 124 612 134 624 176 C 600 184 580 198 566 212 C 534 188 474 184 428 206 C 398 198 378 208 358 220 Z"
+                fill="#FAF7F2" stroke-width="10"/>
+          <!-- Left headphone cup -->
+          <ellipse cx="326" cy="296" rx="28" ry="52" fill="#4DA8B4" stroke-width="9"/>
+          <ellipse cx="322" cy="296" rx="12" ry="30" fill="#3B8B96" stroke-width="5"/>
+          <!-- Right headphone cup -->
+          <ellipse cx="658" cy="296" rx="28" ry="52" fill="#4DA8B4" stroke-width="9"/>
+          <ellipse cx="662" cy="296" rx="12" ry="30" fill="#3B8B96" stroke-width="5"/>
+        </g>
+        <!-- Dr. Nightshift: Messy unruly wispy hair (visible on dark & light backgrounds) + tired forehead creases -->
+        <g class="guest-layer" data-guest="dr_nightshift" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <path d="M 340 248 Q 312 206 346 184 M 368 206 Q 344 146 392 146 M 416 172 Q 422 118 462 146 M 484 156 Q 508 106 534 152 M 552 162 Q 594 114 606 164 M 618 198 Q 664 168 656 222" stroke="#94A3B8" stroke-width="11"/>
+          <path d="M 340 248 Q 312 206 346 184 M 368 206 Q 344 146 392 146 M 416 172 Q 422 118 462 146 M 484 156 Q 508 106 534 152 M 552 162 Q 594 114 606 164 M 618 198 Q 664 168 656 222" stroke="#1E1E24" stroke-width="6.5"/>
+          <path d="M 334 276 Q 308 260 326 236 M 646 266 Q 674 244 654 226" stroke="#94A3B8" stroke-width="9"/>
+          <path d="M 334 276 Q 308 260 326 236 M 646 266 Q 674 244 654 226" stroke="#1E1E24" stroke-width="5.5"/>
+          <path d="M 442 222 Q 492 214 542 222 M 456 238 Q 492 232 528 238" stroke="#1E1E24" stroke-width="4.5" opacity="0.65"/>
+        </g>
+        <!-- Leo Viz: Warm mustard-gold French beret tilted jauntily on head -->
+        <g class="guest-layer" data-guest="leo_viz" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <!-- Little beret stem -->
+          <path d="M 426 122 C 420 96 446 92 454 116 Z" fill="#D9A752" stroke-width="8"/>
+          <!-- Main beret dome -->
+          <path d="M 314 238 C 304 168 386 104 494 110 C 588 116 638 158 632 204 C 586 178 486 176 382 224 C 350 238 326 248 314 238 Z"
+                fill="#D9A752" stroke-width="10"/>
+          <!-- Beret lower rim band -->
+          <path d="M 332 236 C 414 190 540 176 626 206" fill="none" stroke="#1E1E24" stroke-width="9"/>
+          <path d="M 358 174 C 418 138 502 130 568 148" fill="none" stroke="#F0C97A" stroke-width="6" opacity="0.7"/>
+        </g>
+        <!-- Max Thrust: Spiky upright hair + bold crimson headband -->
+        <g class="guest-layer" data-guest="max_thrust" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <!-- Spiky hair burst above headband -->
+          <path d="M 350 202 L 336 146 L 392 162 L 418 102 L 474 146 L 522 104 L 552 152 L 614 128 L 604 176 L 642 198 Z"
+                fill="#FAF7F2" stroke-width="10"/>
+          <!-- Crimson red headband across forehead -->
+          <path d="M 336 226 Q 492 184 648 226 L 644 258 Q 492 216 340 258 Z"
+                fill="#C94A4A" stroke-width="9"/>
+          <path d="M 366 232 Q 492 200 618 232" fill="none" stroke="#E57373" stroke-width="5" opacity="0.65"/>
+        </g>
+        <!-- Quanta: Front curly bangs loops -->
+        <g class="guest-layer" data-guest="quanta" fill="#FAF7F2" stroke="#1E1E24" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <path d="M 354 226 C 344 194 388 180 404 206 C 416 176 466 174 476 202 C 492 172 544 176 552 206 C 574 182 622 194 618 228"/>
+          <path d="M 382 188 Q 402 164 426 184 M 456 178 Q 486 154 514 178 M 542 186 Q 570 166 592 190" fill="none" stroke-width="6"/>
+        </g>
       </g>
 
       <g id="friend_eyes"></g>
@@ -442,6 +640,20 @@ FRIEND_SVG_INNER = r"""
           <circle cx="512" cy="305" r="46"/>
           <path d="M 428 302 Q 447 290 466 303"/>
           <path d="M 558 303 L 646 296"/>
+        </g>
+        <!-- Dr. Nightshift: Tired under-eye bags & heavy upper lids -->
+        <g class="guest-layer" data-guest="dr_nightshift" fill="none" stroke="#1E1E24" stroke-linecap="round" style="display:none">
+          <path d="M 358 334 Q 388 348 418 332" stroke-width="6" opacity="0.65"/>
+          <path d="M 476 336 Q 506 350 536 334" stroke-width="6" opacity="0.65"/>
+          <path d="M 356 286 Q 388 294 420 286" stroke-width="6.5" opacity="0.75"/>
+          <path d="M 474 288 Q 506 296 538 288" stroke-width="6.5" opacity="0.75"/>
+        </g>
+        <!-- Quanta: Chunky rectangular nerd glasses -->
+        <g class="guest-layer" data-guest="quanta" fill="none" stroke="#1E1E24" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <rect x="334" y="262" width="100" height="76" rx="14" fill="rgba(255,255,255,0.18)"/>
+          <rect x="462" y="264" width="100" height="76" rx="14" fill="rgba(255,255,255,0.18)"/>
+          <line x1="434" y1="298" x2="462" y2="298"/>
+          <line x1="562" y1="294" x2="646" y2="288"/>
         </g>
       </g>
 
