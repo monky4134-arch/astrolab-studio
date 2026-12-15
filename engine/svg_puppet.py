@@ -295,8 +295,6 @@ DOC_SVG_INNER = r"""
         </g>
         <!-- Face -->
         <ellipse cx="490" cy="292" rx="150" ry="154" fill="#FAF7F2" stroke="#1E1E24" stroke-width="13"/>
-        <!-- Cute 2D Cartoon Nose -->
-        <path id="doc_nose" d="M 520 314 Q 539 329 518 338" fill="none" stroke="#1E1E24" stroke-width="7.5" stroke-linecap="round"/>
         <!-- Cosmic Rim Lighting & Soft Depth Shading on Face (toggled via fx.rim_lighting) -->
         <g id="doc_head_rim" style="display:none" pointer-events="none">
           <path d="M 622 238 A 140 144 0 0 1 564 416" fill="none" stroke="#38BDF8" stroke-width="10" stroke-linecap="round" opacity="0.52"/>
@@ -556,8 +554,6 @@ FRIEND_SVG_INNER = r"""
           <path d="M 648 296 Q 660 308 648 320" fill="none" stroke-width="5.5"/>
         </g>
         <ellipse id="friend_face_ellipse" cx="492" cy="300" rx="162" ry="156" fill="#FAF7F2" stroke="#1E1E24" stroke-width="13"/>
-        <!-- Cute 2D Cartoon Nose -->
-        <path id="friend_nose" d="M 476 318 Q 457 332 478 341" fill="none" stroke="#1E1E24" stroke-width="7.5" stroke-linecap="round"/>
         <!-- Cosmic Rim Lighting & Depth Shading on Guest Face -->
         <g id="friend_head_rim" style="display:none" pointer-events="none">
           <path d="M 352 240 A 152 146 0 0 0 416 426" fill="none" stroke="#FBBF24" stroke-width="10" stroke-linecap="round" opacity="0.52"/>
@@ -2344,10 +2340,6 @@ window.applyFrame = function(frame) {{
   const frEars = document.getElementById("friend_ears");
   if (frEars) {{
     frEars.style.display = (activeGuest === "dj_pulse" || isHolo) ? "none" : "inline";
-  }}
-  const frNose = document.getElementById("friend_nose");
-  if (frNose) {{
-    frNose.setAttribute("stroke", isHolo ? "#0077B6" : "#1E1E24");
   }}
   if (torsoBase) {{
     torsoBase.style.display = (activeGuest === "friend") ? "inline" : "none";
