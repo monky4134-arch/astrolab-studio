@@ -70,7 +70,7 @@ GUEST_CAST = {
         "label": "Sam — Curious Space Fan",
         "name": "SAM",
         "role": "Curious Space Enthusiast",
-        "kokoro_voice": "am_puck",
+        "kokoro_voice": "am_liam",
         "gemini_voice": "Puck",
         "edge_voice": {"voice": "en-US-BrianMultilingualNeural", "rate": "+4%", "pitch": "+0Hz"},
         "accent": "#2A9D8F",
@@ -110,7 +110,7 @@ GUEST_CAST = {
         "label": "Leo Viz — Cosmic Illustrator",
         "name": "LEO VIZ",
         "role": "Cosmic Data Illustrator",
-        "kokoro_voice": "am_michael",
+        "kokoro_voice": "bm_fable",
         "gemini_voice": "Aoede",
         "edge_voice": {"voice": "en-GB-RyanNeural", "rate": "+0%", "pitch": "+1Hz"},
         "accent": "#D9A752",
@@ -130,7 +130,7 @@ GUEST_CAST = {
         "label": "Quanta — Theoretical Physics Nerd",
         "name": "QUANTA",
         "role": "Theoretical Physics Researcher",
-        "kokoro_voice": "bm_lewis",
+        "kokoro_voice": "bm_daniel",
         "gemini_voice": "Leda",
         "edge_voice": {"voice": "en-GB-LibbyNeural", "rate": "+2%", "pitch": "+1Hz"},
         "accent": "#7FA67E",
@@ -460,32 +460,19 @@ FRIEND_SVG_INNER = r"""
         <path d="M 464 448 Q 498 474 532 448" fill="none" stroke="#4DA8B4" stroke-width="7"/>
       </g>
 
-      <!-- GUEST 8: Dr. Nightshift (Tired Observatory Astronomer — maroon crooked tie + steaming coffee mug) -->
+      <!-- GUEST 8: Dr. Nightshift (Tired Observatory Astronomer — maroon crooked tie; coffee mug attached to moving hand!) -->
       <g class="guest-layer" data-guest="dr_nightshift" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
         <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
               fill="#FAF7F2" stroke-width="13"/>
         <!-- Crooked maroon tie -->
         <polygon points="484,454 512,454 506,478 490,478" fill="#8B3A4E" stroke-width="6"/>
         <polygon points="490,478 506,478 514,578 496,604 478,578" fill="#8B3A4E" stroke-width="6.5"/>
-        <!-- Steaming coffee mug beside torso -->
-        <g transform="translate(596, 556)">
-          <path d="M 48 16 C 68 16 68 48 48 48" fill="none" stroke="#1E1E24" stroke-width="7"/>
-          <rect x="0" y="4" width="50" height="58" rx="8" fill="#FAF7F2" stroke="#1E1E24" stroke-width="7"/>
-          <ellipse cx="25" cy="8" rx="22" ry="6" fill="#4A2E20" stroke="#1E1E24" stroke-width="4.5"/>
-          <path d="M 16 -8 Q 10 -22 18 -34 M 32 -10 Q 38 -24 30 -36" fill="none" stroke="#CBD5E1" stroke-width="4.5" opacity="0.85"/>
-        </g>
       </g>
 
-      <!-- GUEST 9: Leo Viz (Cosmic Illustrator — clean artist torso + held paintbrush) -->
+      <!-- GUEST 9: Leo Viz (Cosmic Illustrator — clean artist torso; paintbrush attached to moving hand!) -->
       <g class="guest-layer" data-guest="leo_viz" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round" style="display:none">
         <path d="M 424 446 C 398 528 384 648 394 700 C 435 734 558 734 598 700 C 612 645 592 522 572 446 Z"
               fill="#FAF7F2" stroke-width="13"/>
-        <!-- Artist Paintbrush on right side -->
-        <g transform="translate(632, 502) rotate(14)">
-          <path d="M -5 78 L -8 -18 L 8 -18 L 5 78 Z" fill="#C9A26B" stroke="#1E1E24" stroke-width="5.5"/>
-          <rect x="-8" y="-34" width="16" height="18" rx="2" fill="#CBD5E1" stroke="#1E1E24" stroke-width="5"/>
-          <path d="M -8 -34 C -10 -58 0 -76 4 -84 C 12 -64 11 -48 8 -34 Z" fill="#E9C46A" stroke="#1E1E24" stroke-width="5.5"/>
-        </g>
       </g>
 
       <!-- GUEST 10: Max Thrust (Extreme Physics Challenger — athletic clean torso) -->
@@ -987,12 +974,35 @@ function renderMouth(role, shape, emotion) {
   return `<path d="M ${mx-30} ${my-4} Q ${mx} ${my+18} ${mx+32} ${my-2}" fill="none" stroke="#1E1E24" stroke-width="11" stroke-linecap="round"/>`;
 }
 
+function renderGuestHandProp(guestId) {
+  if (guestId === "dr_nightshift") {
+    return `
+      <g transform="translate(10, -18)" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 46 14 C 66 14 66 44 46 44" fill="none" stroke-width="6.5"/>
+        <rect x="0" y="2" width="48" height="54" rx="8" fill="#FAF7F2" stroke-width="6.5"/>
+        <ellipse cx="24" cy="7" rx="20" ry="5.5" fill="#4A2E20" stroke-width="4"/>
+        <path d="M 15 -9 Q 9 -22 17 -33 M 31 -11 Q 37 -24 29 -35" fill="none" stroke="#CBD5E1" stroke-width="4" opacity="0.85"/>
+      </g>
+    `;
+  }
+  if (guestId === "leo_viz") {
+    return `
+      <g transform="translate(8, -22) rotate(16)" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M -5 54 L -7 -26 L 7 -26 L 5 54 Z" fill="#C9A26B" stroke-width="5"/>
+        <rect x="-7" y="-42" width="14" height="17" rx="2" fill="#CBD5E1" stroke-width="4.5"/>
+        <path d="M -7 -42 C -9 -64 0 -80 4 -88 C 11 -68 10 -54 7 -42 Z" fill="#E9C46A" stroke-width="5"/>
+      </g>
+    `;
+  }
+  return "";
+}
+
 function setCharacterState(role, state) {
   const {
     headAngle = 0, breathScale = 1.0, emotion = "neutral", mouth = "closed", blinking = false,
     lArm, rArm, lStyle = "relaxed", rStyle = "relaxed", frontArm = false, showShadow = true,
     legSwing = 0, walkBob = 0,
-    bodyY = 0, scaleX = 1.0, scaleY = 1.0, bodyLean = 0, gazeX = 0, gazeY = 0, t = 0
+    bodyY = 0, scaleX = 1.0, scaleY = 1.0, bodyLean = 0, gazeX = 0, gazeY = 0, t = 0, guestId = ""
   } = state;
   const pivotX = role === "doc" ? 490 : 492;
   const pivotY = role === "doc" ? 444 : 454;
@@ -1039,6 +1049,7 @@ function setCharacterState(role, state) {
   const lGroup = document.getElementById(`${role}_arm_left_g`);
   const rGroup = document.getElementById(`${role}_arm_right_g`);
 
+  const rProp = role === "friend" ? renderGuestHandProp(guestId) : "";
   if (frontArm) {
     lGroup.style.display = "none";
     rGroup.style.display = "none";
@@ -1046,7 +1057,7 @@ function setCharacterState(role, state) {
       <path d="${lPath}" fill="none"/>
       <g transform="translate(${lArm[4].toFixed(1)}, ${lArm[5].toFixed(1)})">${renderHandSVG(lStyle)}</g>
       <path d="${rPath}" fill="none"/>
-      <g transform="translate(${rArm[4].toFixed(1)}, ${rArm[5].toFixed(1)})">${renderHandSVG(rStyle)}</g>
+      <g transform="translate(${rArm[4].toFixed(1)}, ${rArm[5].toFixed(1)})">${rProp}${renderHandSVG(rStyle)}</g>
     `;
   } else {
     lGroup.style.display = "inline";
@@ -1060,7 +1071,7 @@ function setCharacterState(role, state) {
     document.getElementById(`${role}_arm_right`).setAttribute("d", rPath);
     const hr = document.getElementById(`${role}_hand_right`);
     hr.setAttribute("transform", `translate(${rArm[4].toFixed(1)}, ${rArm[5].toFixed(1)})`);
-    hr.innerHTML = renderHandSVG(rStyle);
+    hr.innerHTML = rProp + renderHandSVG(rStyle);
   }
 }
 """
@@ -2789,6 +2800,7 @@ window.applyFrame = function(frame) {{
   frame.friend.showShadow = !isOverlay && !isTea;
   frame.doc.t = tNow;
   frame.friend.t = tNow;
+  frame.friend.guestId = activeGuest;
   setCharacterState("doc", frame.doc);
   setCharacterState("friend", frame.friend);
 

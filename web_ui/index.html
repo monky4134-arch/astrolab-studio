@@ -1544,14 +1544,32 @@
       const data = await api("/api/bootstrap");
       meta = data;
       fillSelect($("projectsSelect"), data.projects || ["astro_demo"]);
+      function syncVoiceToSelectedGuest(gid, notify = true) {
+        if ($("voiceEngine").value !== "kokoro") return;
+        const g = (meta.guests || []).find(x => x.id === gid);
+        if (!g || !g.kokoro_voice) return;
+        const match = (meta.kokoro_voices || []).find(v => v.startsWith(g.kokoro_voice + " ") || v === g.kokoro_voice);
+        if (match) {
+          $("guestVoice").value = match;
+          appState.guest_voice = match;
+          if (notify) {
+            showToast(lang === "ar"
+              ? `تم ربط صوت ${g.name} تلقائياً (${g.kokoro_voice})`
+              : `Auto-bound voice for ${g.name} (${g.kokoro_voice})`);
+          }
+        }
+      }
       fillSelect($("episodeGuest"), data.guests || [], g => g.id, g => g.label);
       fillSelect($("episodeGuestTop"), data.guests || [], g => g.id, g => g.label);
       $("episodeGuestTop").addEventListener("change", () => {
         $("episodeGuest").value = $("episodeGuestTop").value;
-        $("episodeGuest").dispatchEvent(new Event("change"));
+        syncVoiceToSelectedGuest($("episodeGuest").value, true);
+        saveSession(false);
       });
       $("episodeGuest").addEventListener("change", () => {
         if ($("episodeGuestTop")) $("episodeGuestTop").value = $("episodeGuest").value;
+        syncVoiceToSelectedGuest($("episodeGuest").value, true);
+        saveSession(false);
       });
       fillSelect($("hostVoice"), data.kokoro_voices || []);
       fillSelect($("guestVoice"), data.kokoro_voices || []);
