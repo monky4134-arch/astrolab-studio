@@ -534,28 +534,44 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if pool.count == 0:
                     raise RuntimeError("No Gemini API keys configured in .env")
                 model_choice = (body.get("gemini_model") or "").strip()
-                if not model_choice or "Auto" in model_choice:
-                    avail = get_available_gemini_models(BASE_DIR)
-                    model_id = avail[0] if avail else "gemini-2.5-flash"
-                else:
-                    model_id = model_choice
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
+                avail = get_available_gemini_models(BASE_DIR) or []
+                candidates: list[str] = []
+                if model_choice and "Auto" not in model_choice:
+                    candidates.append(model_choice)
+                for m in avail + ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.0-flash-lite"]:
+                    if m and m not in candidates:
+                        candidates.append(m)
+
                 payload = {
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"temperature": 0.75},
                 }
 
-                def _call_gen(api_key: str) -> str:
-                    resp = requests.post(url, params={"key": api_key}, json=payload, timeout=90)
-                    if not resp.ok:
-                        raise RuntimeError(f"Gemini error ({resp.status_code}): {resp.text[:250]}")
-                    cands = resp.json().get("candidates") or []
-                    if not cands:
-                        raise RuntimeError("Gemini returned empty response.")
-                    parts = (cands[0].get("content") or {}).get("parts") or []
-                    return "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+                raw_text = ""
+                last_err: Exception | None = None
+                for model_id in candidates[:6]:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
 
-                raw_text = pool.execute_with_failover(_call_gen)
+                    def _call_gen(api_key: str, _u: str = url) -> str:
+                        resp = requests.post(_u, params={"key": api_key}, json=payload, timeout=90)
+                        if not resp.ok:
+                            raise RuntimeError(f"Gemini error ({resp.status_code}) on {model_id}: {resp.text[:250]}")
+                        cands = resp.json().get("candidates") or []
+                        if not cands:
+                            raise RuntimeError("Gemini returned empty response.")
+                        parts = (cands[0].get("content") or {}).get("parts") or []
+                        return "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+
+                    try:
+                        raw_text = pool.execute_with_failover(_call_gen)
+                        if raw_text:
+                            break
+                    except Exception as err:
+                        last_err = err
+                        _append_log(f"[Script AI] {model_id} busy/unavailable, trying fallback model...")
+                        time.sleep(1.0)
+                if not raw_text:
+                    raise last_err or RuntimeError("All Gemini models are currently busy. Please try again in a few seconds.")
                 lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
                 ep_title = topic
                 script_lines = []
