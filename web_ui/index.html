@@ -206,6 +206,14 @@
     .row { display: flex; align-items: center; gap: 10px; }
     .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
     .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .lbl-row label { margin-bottom: 0; }
+    .apply-all-btn {
+      background: rgba(56, 189, 248, 0.12); color: #38BDF8; border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .apply-all-btn:hover { background: rgba(56, 189, 248, 0.28); color: #FFFFFF; }
 
     /* Inputs */
     input[type="text"], input[type="number"], select, textarea {
@@ -630,7 +638,10 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label data-i18n="f_mode">نمط المشهد</label>
+                  <div class="lbl-row">
+                    <label data-i18n="f_mode">نمط المشهد</label>
+                    <button type="button" class="apply-all-btn" data-apply-all="mode" data-src="clipMode">Apply to All</button>
+                  </div>
                   <select id="clipMode">
                     <option value="two_shot">two_shot</option>
                     <option value="whiteboard_ref">whiteboard_ref</option>
@@ -641,7 +652,10 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label data-i18n="f_bg">الخلفية</label>
+                  <div class="lbl-row">
+                    <label data-i18n="f_bg">الخلفية</label>
+                    <button type="button" class="apply-all-btn" data-apply-all="background" data-src="clipBg">Apply to All</button>
+                  </div>
                   <select id="clipBg">
                     <option value="observatory_lounge">observatory_lounge</option>
                     <option value="astro_whiteboard">astro_whiteboard</option>
@@ -651,7 +665,10 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label data-i18n="f_sfx">المؤثر الصوتي</label>
+                  <div class="lbl-row">
+                    <label data-i18n="f_sfx">المؤثر الصوتي</label>
+                    <button type="button" class="apply-all-btn" data-apply-all="sfx" data-src="clipSfx">Apply to All</button>
+                  </div>
                   <select id="clipSfx">
                     <option value="">(None)</option>
                     <option value="pop">pop</option>
@@ -668,11 +685,17 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label data-i18n="f_hem">تعبير المحاور</label>
+                  <div class="lbl-row">
+                    <label data-i18n="f_hem">تعبير المحاور</label>
+                    <button type="button" class="apply-all-btn" data-apply-all="doc_emotion" data-src="clipDocEm">Apply to All</button>
+                  </div>
                   <select id="clipDocEm"></select>
                 </div>
                 <div class="field">
-                  <label data-i18n="f_gem">تعبير الضيف</label>
+                  <div class="lbl-row">
+                    <label data-i18n="f_gem">تعبير الضيف</label>
+                    <button type="button" class="apply-all-btn" data-apply-all="friend_emotion" data-src="clipFrEm">Apply to All</button>
+                  </div>
                   <select id="clipFrEm"></select>
                 </div>
               </div>
@@ -735,7 +758,10 @@
             <div class="subpanel" id="sub-adv">
               <div class="grid-2">
                 <div class="field">
-                  <label data-i18n="f_cam">حركة الكاميرا</label>
+                  <div class="lbl-row">
+                    <label data-i18n="f_cam">حركة الكاميرا</label>
+                    <button type="button" class="apply-all-btn" data-apply-all="camera" data-src="clipCam">Apply to All</button>
+                  </div>
                   <select id="clipCam">
                     <option value="auto_speaker_focus">auto_speaker_focus</option>
                     <option value="dramatic_punch_in">dramatic_punch_in</option>
@@ -755,7 +781,10 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label data-i18n="f_prop">أيقونة منبثقة</label>
+                  <div class="lbl-row">
+                    <label data-i18n="f_prop">أيقونة منبثقة</label>
+                    <button type="button" class="apply-all-btn" data-apply-all="prop_icon" data-src="clipProp">Apply to All</button>
+                  </div>
                   <select id="clipProp"></select>
                 </div>
                 <div class="field">
@@ -1844,6 +1873,30 @@
       $("btnCopySeoDesc").onclick = () => { navigator.clipboard.writeText($("seoDesc").value || ""); showToast("Description copied!"); };
       $("btnCopySeoTags").onclick = () => { navigator.clipboard.writeText($("seoTags").value || ""); showToast("Tags copied!"); };
       $("btnCopySeoComment").onclick = () => { navigator.clipboard.writeText($("seoComment").value || ""); showToast("Pinned comment copied!"); };
+
+      // --- Apply Any Scene Field to ALL Scenes in One Click ---
+      document.querySelectorAll(".apply-all-btn").forEach((btn) => {
+        btn.onclick = () => {
+          const field = btn.dataset.applyAll;
+          const srcId = btn.dataset.src;
+          const clips = appState.clips || [];
+          if (!field || !srcId || !clips.length) return;
+          const val = $(srcId).value;
+          clips.forEach((c) => { c[field] = val; });
+          renderSceneList();
+          saveSession(false);
+          const displayVal = val || "(None)";
+          showToast(lang === "ar"
+            ? `تم تطبيق (${displayVal}) على كل المشاهد (${clips.length})!`
+            : `Applied ${field} = "${displayVal}" to all ${clips.length} scenes!`);
+        };
+      });
+
+      // Auto-sync scene edits when changing any inspector dropdown (no need to spam Save)
+      ["clipSpeaker", "clipMode", "clipBg", "clipSfx", "clipDocEm", "clipFrEm", "clipSim", "clipCam", "clipMove", "clipProp"].forEach((id) => {
+        const el = $(id);
+        if (el) el.addEventListener("change", () => { applyCurrentClipEdits(false); renderSceneList(); saveSession(false); });
+      });
 
       pollTelemetry();
       setInterval(pollTelemetry, 2000);
