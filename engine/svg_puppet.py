@@ -286,8 +286,17 @@ DOC_SVG_INNER = r"""
         <!-- Back messy hair tuft silhouette -->
         <path id="doc_hair_back" d="M 332 272 C 304 218 326 150 388 140 C 420 96 510 92 554 128 C 608 118 656 168 648 228 L 622 232 C 612 182 558 164 490 168 C 420 172 364 204 352 268 Z"
               fill="#2B2A33" stroke="#1E1E24" stroke-width="10" stroke-linejoin="round"/>
+        <!-- Cartoon Ears (left & right with subtle inner curve) -->
+        <g id="doc_ears" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
+          <ellipse cx="342" cy="304" rx="22" ry="30" fill="#FAF7F2" stroke-width="10"/>
+          <path d="M 346 292 Q 334 304 346 316" fill="none" stroke-width="5.5"/>
+          <ellipse cx="638" cy="304" rx="22" ry="30" fill="#FAF7F2" stroke-width="10"/>
+          <path d="M 634 292 Q 646 304 634 316" fill="none" stroke-width="5.5"/>
+        </g>
         <!-- Face -->
         <ellipse cx="490" cy="292" rx="150" ry="154" fill="#FAF7F2" stroke="#1E1E24" stroke-width="13"/>
+        <!-- Cute 2D Cartoon Nose -->
+        <path id="doc_nose" d="M 520 314 Q 539 329 518 338" fill="none" stroke="#1E1E24" stroke-width="7.5" stroke-linecap="round"/>
         <!-- Cosmic Rim Lighting & Soft Depth Shading on Face (toggled via fx.rim_lighting) -->
         <g id="doc_head_rim" style="display:none" pointer-events="none">
           <path d="M 622 238 A 140 144 0 0 1 564 416" fill="none" stroke="#38BDF8" stroke-width="10" stroke-linecap="round" opacity="0.52"/>
@@ -539,7 +548,16 @@ FRIEND_SVG_INNER = r"""
       </g>
 
       <g id="friend_head_base">
+        <!-- Cartoon Ears for Guests (auto-hidden for headphone/hologram guests) -->
+        <g id="friend_ears" stroke="#1E1E24" stroke-linecap="round" stroke-linejoin="round">
+          <ellipse cx="332" cy="308" rx="22" ry="30" fill="#FAF7F2" stroke-width="10"/>
+          <path d="M 336 296 Q 324 308 336 320" fill="none" stroke-width="5.5"/>
+          <ellipse cx="652" cy="308" rx="22" ry="30" fill="#FAF7F2" stroke-width="10"/>
+          <path d="M 648 296 Q 660 308 648 320" fill="none" stroke-width="5.5"/>
+        </g>
         <ellipse id="friend_face_ellipse" cx="492" cy="300" rx="162" ry="156" fill="#FAF7F2" stroke="#1E1E24" stroke-width="13"/>
+        <!-- Cute 2D Cartoon Nose -->
+        <path id="friend_nose" d="M 476 318 Q 457 332 478 341" fill="none" stroke="#1E1E24" stroke-width="7.5" stroke-linecap="round"/>
         <!-- Cosmic Rim Lighting & Depth Shading on Guest Face -->
         <g id="friend_head_rim" style="display:none" pointer-events="none">
           <path d="M 352 240 A 152 146 0 0 0 416 426" fill="none" stroke="#FBBF24" stroke-width="10" stroke-linecap="round" opacity="0.52"/>
@@ -928,23 +946,31 @@ function renderMouth(role, shape, emotion) {
     }
     return `<path d="M ${mx-30} ${my-4} Q ${mx} ${my+16} ${mx+32} ${my-2}" fill="none" stroke="#1E1E24" stroke-width="11" stroke-linecap="round"/>`;
   }
-  if (shape === "small_open") return `<rect x="${mx-22}" y="${my-10}" width="44" height="22" rx="11" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>`;
-  if (shape === "wide_e") {
-    const h = happy ? 32 : 24;
-    return `<rect x="${mx-36}" y="${my-12}" width="72" height="${h}" rx="12" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>
-            <rect x="${mx-26}" y="${my-7}" width="52" height="8" rx="3" fill="#FAF7F2"/>`;
+  if (shape === "small_open") {
+    return `<rect x="${mx-24}" y="${my-10}" width="48" height="24" rx="12" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>
+            <path d="M ${mx-14} ${my+11} Q ${mx} ${my+3} ${mx+14} ${my+11} Z" fill="#D97777"/>`;
   }
-  if (shape === "wide_open") {
+  if (shape === "wide_e") {
+    const h = happy ? 34 : 26;
+    return `<rect x="${mx-36}" y="${my-12}" width="72" height="${h}" rx="12" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>
+            <rect x="${mx-26}" y="${my-7}" width="52" height="8" rx="3" fill="#FAF7F2"/>
+            <path d="M ${mx-18} ${my+h-15} Q ${mx} ${my+h-24} ${mx+18} ${my+h-15} Z" fill="#D97777"/>`;
+  }
+  if (shape === "wide_open" || shape === "open") {
     const ry = (emotion === "shocked" || emotion === "angry" || emotion === "laughing" || emotion === "excited") ? 30 : 24;
     return `<ellipse cx="${mx}" cy="${my+4}" rx="30" ry="${ry}" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>
-            <path d="M ${mx-18} ${my+ry-4} Q ${mx} ${my+6} ${mx+18} ${my+ry-4} Z" fill="#C97A7A"/>`;
+            <rect x="${mx-18}" y="${my-ry+7}" width="36" height="7" rx="3.5" fill="#FAF7F2"/>
+            <path d="M ${mx-18} ${my+ry-4} Q ${mx} ${my+6} ${mx+18} ${my+ry-4} Z" fill="#E07A7A"/>`;
   }
-  if (shape === "round_o") return `<ellipse cx="${mx}" cy="${my+2}" rx="18" ry="21" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>`;
+  if (shape === "round_o") {
+    return `<ellipse cx="${mx}" cy="${my+2}" rx="19" ry="22" fill="#28282E" stroke="#1E1E24" stroke-width="9"/>
+            <path d="M ${mx-11} ${my+18} Q ${mx} ${my+10} ${mx+11} ${my+18} Z" fill="#D97777"/>`;
+  }
   if (shape === "fv") {
     return `<rect x="${mx-26}" y="${my-10}" width="52" height="20" rx="9" fill="#FAF7F2" stroke="#1E1E24" stroke-width="9"/>
             <line x1="${mx-22}" y1="${my+3}" x2="${mx+22}" y2="${my+3}" stroke="#1E1E24" stroke-width="7" stroke-linecap="round"/>`;
   }
-  return "";
+  return `<path d="M ${mx-30} ${my-4} Q ${mx} ${my+18} ${mx+32} ${my-2}" fill="none" stroke="#1E1E24" stroke-width="11" stroke-linecap="round"/>`;
 }
 
 function setCharacterState(role, state) {
@@ -2314,6 +2340,14 @@ window.applyFrame = function(frame) {{
   if (faceEl) {{
     faceEl.setAttribute("fill", isHolo ? "#E2FAFF" : "#FAF7F2");
     faceEl.setAttribute("stroke", isHolo ? "#0077B6" : "#1E1E24");
+  }}
+  const frEars = document.getElementById("friend_ears");
+  if (frEars) {{
+    frEars.style.display = (activeGuest === "dj_pulse" || isHolo) ? "none" : "inline";
+  }}
+  const frNose = document.getElementById("friend_nose");
+  if (frNose) {{
+    frNose.setAttribute("stroke", isHolo ? "#0077B6" : "#1E1E24");
   }}
   if (torsoBase) {{
     torsoBase.style.display = (activeGuest === "friend") ? "inline" : "none";
