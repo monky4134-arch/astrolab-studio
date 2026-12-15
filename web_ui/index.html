@@ -504,6 +504,11 @@
         <span data-i18n="nav_audio">الصوت والموسيقى</span>
       </button>
 
+      <button class="nav-btn" data-page="youtube">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"/><polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02"/></svg>
+        <span data-i18n="nav_youtube">YouTube Growth</span>
+      </button>
+
       <button class="nav-btn" data-page="render">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
         <span data-i18n="nav_render">التصدير والرندر</span>
@@ -699,6 +704,13 @@
                 <div class="field">
                   <label data-i18n="f_citation">المرجع العلمي</label>
                   <input type="text" id="clipCitation" dir="ltr" placeholder="Ref: Einstein (1915)" />
+                </div>
+              </div>
+              <div class="field">
+                <label>⚡ Myth vs. Reality / Quick Quiz Card (Question | Option A | Option B | A or B)</label>
+                <div class="row">
+                  <input type="text" id="clipQuiz" dir="ltr" placeholder="Does time stop at an event horizon? | Yes, for outside observers | No, never | A" />
+                  <button class="btn btn-sm" id="btnSampleQuiz" title="Insert a sample astrophysics quiz">Sample</button>
                 </div>
               </div>
               <div class="field">
@@ -934,6 +946,115 @@
           <div class="console-log" id="consoleLog"></div>
         </div>
       </section>
+
+      <!-- PAGE 5: YOUTUBE GROWTH STUDIO -->
+      <section class="page" id="page-youtube">
+        <div class="page-header">
+          <div class="page-title">🚀 YouTube Growth Studio</div>
+          <div class="page-sub">High-CTR Thumbnail Studio, Auto YouTube SEO Pack, and Built-in End Screen Outro.</div>
+        </div>
+
+        <div class="grid-2" style="align-items:start;">
+          <!-- High-CTR Thumbnail Studio -->
+          <div class="card">
+            <div class="card-title">🎨 High-CTR Thumbnail Studio (1280×720)</div>
+            <div class="grid-2">
+              <div class="field">
+                <label>Hook Text (2–4 Bold Words)</label>
+                <input type="text" id="thumbHook" dir="ltr" value="TIME STOPS?" placeholder="TIME STOPS?" />
+              </div>
+              <div class="field">
+                <label>Top Badge</label>
+                <input type="text" id="thumbBadge" dir="ltr" value="ASTROLAB" placeholder="ASTROLAB" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Bottom Subtitle (Optional)</label>
+              <input type="text" id="thumbSub" dir="ltr" value="The Physics Nobody Explains" placeholder="The Physics Nobody Explains" />
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label>Character</label>
+                <select id="thumbChar">
+                  <option value="doc">Astro (Host)</option>
+                  <option value="guest">Current Episode Guest</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Expression</label>
+                <select id="thumbEmotion">
+                  <option value="shocked">Shocked</option>
+                  <option value="amazed">Amazed</option>
+                  <option value="mind_blown">Mind Blown</option>
+                  <option value="excited">Excited</option>
+                  <option value="laughing">Laughing</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label>Background Photo (Optional NASA / Local Image)</label>
+              <div class="row">
+                <input type="text" id="thumbBgPath" dir="ltr" placeholder="Leave empty for dramatic deep-space gradient..." />
+                <button class="btn btn-sm" id="btnBrowseThumbBg">Browse</button>
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btnGenThumb" style="width:100%; margin-bottom:12px;">✨ Generate High-CTR Thumbnail</button>
+            <div style="border-radius:12px; overflow:hidden; border:1px solid var(--border); background:#040712; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center;">
+              <img id="thumbPreviewImg" style="width:100%; height:100%; object-fit:cover; display:none;" />
+              <span id="thumbPreviewHint" style="color:var(--muted); font-size:13px;">Click Generate to preview your 1280×720 thumbnail</span>
+            </div>
+          </div>
+
+          <!-- End Screen Outro + Viral SEO Pack -->
+          <div style="display:flex; flex-direction:column; gap:16px;">
+            <div class="card">
+              <div class="card-title">🎬 YouTube End Screen Outro (Last 6.5s)</div>
+              <label class="toggle-item" style="margin-bottom:12px;">
+                <span>Append YouTube End Screen (2 Video Slots + Subscribe Ring)</span>
+                <div class="switch"><input type="checkbox" id="chkEndScreen" checked /><span class="slider"></span></div>
+              </label>
+              <div class="field" style="margin-bottom:0;">
+                <label>Next-Video Teaser Hook</label>
+                <input type="text" id="endScreenHook" dir="ltr" placeholder="WAIT... WHAT HAPPENS WHEN TWO BLACK HOLES COLLIDE?" />
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="row" style="justify-content:space-between; margin-bottom:12px;">
+                <div class="card-title" style="margin-bottom:0;">📈 Auto YouTube SEO Pack</div>
+                <button class="btn btn-primary btn-sm" id="btnGenSeo">⚡ Generate SEO Pack</button>
+              </div>
+              <div class="field">
+                <label>3 High-CTR Titles (Click to Copy)</label>
+                <div id="seoTitlesBox" style="display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--muted);">
+                  Click "Generate SEO Pack" to create viral titles, description, tags &amp; pinned comment.
+                </div>
+              </div>
+              <div class="field">
+                <div class="row" style="justify-content:space-between;">
+                  <label>YouTube Description</label>
+                  <button class="btn btn-sm" id="btnCopySeoDesc">Copy</button>
+                </div>
+                <textarea id="seoDesc" dir="ltr" rows="4" placeholder="Ready-to-paste description with chapters & hashtags..."></textarea>
+              </div>
+              <div class="field">
+                <div class="row" style="justify-content:space-between;">
+                  <label>YouTube Tags</label>
+                  <button class="btn btn-sm" id="btnCopySeoTags">Copy</button>
+                </div>
+                <input type="text" id="seoTags" dir="ltr" placeholder="astrophysics, black holes, space documentary..." />
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <div class="row" style="justify-content:space-between;">
+                  <label>Pinned Comment (Boosts Engagement)</label>
+                  <button class="btn btn-sm" id="btnCopySeoComment">Copy</button>
+                </div>
+                <input type="text" id="seoComment" dir="ltr" placeholder="Engaging question to pin in comments..." />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- FOOTER TELEMETRY -->
@@ -1087,6 +1208,8 @@
       appState.include_title_card = $("chkTitleCard").checked;
       appState.lively_mode = $("chkLively").checked;
       appState.include_summary_card = $("chkSummaryCard").checked;
+      appState.include_end_screen = $("chkEndScreen").checked;
+      appState.end_screen_hook = $("endScreenHook").value.trim();
       appState.show_nameplates = $("chkNameplates").checked;
       appState.export_mode = $("exportMode").value;
       appState.resume_render = $("chkResume").checked;
@@ -1133,6 +1256,8 @@
       $("chkTitleCard").checked = st.include_title_card !== false;
       $("chkLively").checked = st.lively_mode !== false;
       $("chkSummaryCard").checked = st.include_summary_card !== false;
+      $("chkEndScreen").checked = st.include_end_screen !== false;
+      $("endScreenHook").value = st.end_screen_hook || "";
       $("chkNameplates").checked = !!st.show_nameplates;
       $("exportMode").value = st.export_mode || "both";
       $("chkResume").checked = !!st.resume_render;
@@ -1195,6 +1320,7 @@
       $("clipChart").value = c.chart_data || "";
       $("clipChapter").value = c.chapter || "";
       $("clipCitation").value = c.citation || "";
+      $("clipQuiz").value = c.quiz_card || "";
       $("clipMedia").value = c.whiteboard_image || "";
       $("clipCam").value = c.camera || "auto_speaker_focus";
       $("clipMove").value = c.move_action || "none";
@@ -1218,6 +1344,7 @@
       c.chart_data = $("clipChart").value.trim();
       c.chapter = $("clipChapter").value.trim();
       c.citation = $("clipCitation").value.trim();
+      c.quiz_card = $("clipQuiz").value.trim();
       c.whiteboard_image = $("clipMedia").value.trim();
       c.camera = $("clipCam").value;
       c.move_action = $("clipMove").value;
@@ -1619,6 +1746,104 @@
         else alert(r.error || "Merge failed");
       };
       $("btnOpenFolder").onclick = () => api("/api/open_folder", { method: "POST", body: JSON.stringify({ project_name: $("projectName").value.trim() || "astro_demo" }) });
+
+      // --- YouTube Growth Studio Handlers ---
+      $("btnSampleQuiz").onclick = () => {
+        $("clipQuiz").value = "Does time actually stop at an event horizon? | Yes, for outside observers | No, never | A";
+        applyCurrentClipEdits(false);
+        showToast(lang === "ar" ? "تم إدراج سؤال تفاعلي" : "Sample Quiz Card inserted!");
+      };
+
+      $("btnBrowseThumbBg").onclick = async () => {
+        const r = await api("/api/browse", { method: "POST", body: JSON.stringify({ kind: "image" }) });
+        if (r.ok && r.path) $("thumbBgPath").value = r.path;
+      };
+
+      $("btnGenThumb").onclick = async () => {
+        const btn = $("btnGenThumb");
+        btn.disabled = true;
+        btn.textContent = "⏳ Rendering 1280×720 Thumbnail...";
+        try {
+          const st = collectStateFromUI();
+          const charSel = $("thumbChar").value === "guest" ? (st.episode_guest || "dr_nova") : "doc";
+          const r = await api("/api/youtube/thumbnail", {
+            method: "POST",
+            body: JSON.stringify({
+              project_name: st.project_name || "astro_demo",
+              hook_text: $("thumbHook").value.trim() || "TIME STOPS?",
+              subtitle: $("thumbSub").value.trim(),
+              badge: $("thumbBadge").value.trim() || "ASTROLAB",
+              character: charSel,
+              guest_id: st.episode_guest || "dr_nova",
+              emotion: $("thumbEmotion").value || "shocked",
+              bg_image_path: $("thumbBgPath").value.trim(),
+              char_fx: st.char_fx || {},
+            }),
+          });
+          if (r.ok && r.url) {
+            const img = $("thumbPreviewImg");
+            img.src = r.url;
+            img.style.display = "block";
+            $("thumbPreviewHint").style.display = "none";
+            showToast(lang === "ar" ? "تم توليد الصورة المصغرة وحفظها!" : "High-CTR Thumbnail generated & saved!");
+          } else {
+            alert(r.error || "Thumbnail generation failed");
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "✨ Generate High-CTR Thumbnail";
+        }
+      };
+
+      $("btnGenSeo").onclick = async () => {
+        const btn = $("btnGenSeo");
+        btn.disabled = true;
+        btn.textContent = "⏳ Generating...";
+        try {
+          const st = collectStateFromUI();
+          const r = await api("/api/youtube/seo", {
+            method: "POST",
+            body: JSON.stringify({
+              episode_title: st.episode_title || "Exploring the Cosmos",
+              episode_guest: st.episode_guest || "dr_nova",
+              script_text: st.script_text || "",
+              clips: st.clips || [],
+            }),
+          });
+          if (r.ok && r.seo) {
+            const seo = r.seo;
+            const box = $("seoTitlesBox");
+            box.innerHTML = "";
+            (seo.titles || []).forEach((t, i) => {
+              const row = document.createElement("div");
+              row.style.cssText = "padding:8px 12px; border-radius:8px; background:rgba(255,255,255,0.05); border:1px solid var(--border); cursor:pointer; color:var(--text); font-weight:600;";
+              row.textContent = `${i + 1}. ${t}`;
+              row.title = "Click to copy title";
+              row.onclick = () => {
+                navigator.clipboard.writeText(t);
+                showToast("Title copied!");
+              };
+              box.appendChild(row);
+            });
+            $("seoDesc").value = seo.description || "";
+            $("seoTags").value = seo.tags || "";
+            $("seoComment").value = seo.pinned_comment || "";
+            if (seo.next_video_hook && !$("endScreenHook").value.trim()) {
+              $("endScreenHook").value = seo.next_video_hook;
+            }
+            showToast(lang === "ar" ? "تم توليد حزمة SEO لليوتيوب!" : "YouTube SEO Pack ready!");
+          } else {
+            alert(r.error || "SEO generation failed");
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "⚡ Generate SEO Pack";
+        }
+      };
+
+      $("btnCopySeoDesc").onclick = () => { navigator.clipboard.writeText($("seoDesc").value || ""); showToast("Description copied!"); };
+      $("btnCopySeoTags").onclick = () => { navigator.clipboard.writeText($("seoTags").value || ""); showToast("Tags copied!"); };
+      $("btnCopySeoComment").onclick = () => { navigator.clipboard.writeText($("seoComment").value || ""); showToast("Pinned comment copied!"); };
 
       pollTelemetry();
       setInterval(pollTelemetry, 2000);

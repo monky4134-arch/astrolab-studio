@@ -266,6 +266,7 @@ def _normalize_clips(
                 "citation": _coerce_str(c.get("citation"), "").strip(),
                 "chart_data": _coerce_str(c.get("chart_data"), "").strip(),
                 "board_sim": sim_raw,
+                "quiz_card": _coerce_str(c.get("quiz_card"), "").strip(),
                 "show_nameplate": bool(False if c.get("show_nameplate") is None else c.get("show_nameplate")),
                 "text": clean_text,
                 "doc_emotion": _coerce_str(c.get("doc_emotion"), "neutral").strip() or "neutral",

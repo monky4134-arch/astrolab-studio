@@ -12,6 +12,7 @@ AstroLab Observatory Lab Tools (engine/lab_tools.py):
 from __future__ import annotations
 
 import ctypes
+import json
 import re
 import socket
 import subprocess
@@ -19,8 +20,11 @@ import tempfile
 from pathlib import Path
 
 import imageio_ffmpeg
+import requests
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
+from engine.gemini_keys import get_key_pool
 from engine.proc_utils import silent_popen_kwargs
 from engine.svg_puppet import HOST_PROFILE, build_stage_html, get_guest_info, normalize_guest_id
 
@@ -190,6 +194,7 @@ def render_single_preview_frame(
         "doc_dx": 0.0,
         "friend_dx": 0.0,
         "char_fx": char_fx if isinstance(char_fx, dict) else {},
+        "quiz_card": (clip_cfg.get("quiz_card") or "").strip(),
         "title_badge": "CHAPTER",
         "title_text": (clip_cfg.get("chapter") or clean_text).upper()[:40],
         "title_subtitle": wb_text.replace("\n", " • ")[:60],
@@ -313,34 +318,219 @@ def export_youtube_pack(
     )
     chap_path.write_text(desc_text, encoding="utf-8")
 
-    # 2. Render crisp 1280x720 YouTube Thumbnail from Title Card stage
+    # 2. Render crisp 1280x720 High-CTR YouTube Thumbnail
+    short_hook = " ".join((episode_title or "EXPLORING THE COSMOS").split()[:3]).upper()
+    if not short_hook.endswith(("?", "!")):
+        short_hook += "?"
+    render_ctr_thumbnail(
+        out_png=thumb_path,
+        hook_text=short_hook,
+        subtitle=f"{episode_title} • with Astro & {guest_info['name']}"[:56],
+        badge="ASTROLAB",
+        character="doc",
+        guest_id=default_guest,
+        emotion="shocked",
+    )
+
+    # 3. Auto-save YouTube SEO Pack (3 High-CTR titles, description, tags, pinned comment)
+    seo_path = out_root / "youtube_seo.txt"
+    seo = generate_youtube_seo_pack(episode_title, clips, default_guest=default_guest, chapters_lines=chapters_out)
+    seo_txt = (
+        "=== 3 HIGH-CTR YOUTUBE TITLES ===\n"
+        + "\n".join(f"{i+1}. {t}" for i, t in enumerate(seo["titles"]))
+        + "\n\n=== YOUTUBE DESCRIPTION ===\n"
+        + seo["description"]
+        + "\n\n=== YOUTUBE TAGS (COPY & PASTE) ===\n"
+        + seo["tags"]
+        + "\n\n=== PINNED COMMENT (ENGAGEMENT BOOST) ===\n"
+        + seo["pinned_comment"]
+        + "\n\n=== END SCREEN NEXT-VIDEO HOOK ===\n"
+        + seo["next_video_hook"]
+        + "\n"
+    )
+    seo_path.write_text(seo_txt, encoding="utf-8")
+
+    return {"srt": srt_path, "chapters": chap_path, "thumbnail": thumb_path, "seo": seo_path}
+
+
+def render_ctr_thumbnail(
+    out_png: Path,
+    hook_text: str = "TIME STOPS?",
+    subtitle: str = "The Physics Nobody Explains",
+    badge: str = "ASTROLAB",
+    character: str = "doc",
+    guest_id: str = "dr_nova",
+    emotion: str = "shocked",
+    bg_image_path: str = "",
+    char_fx: dict | None = None,
+) -> Path:
+    """Render a crisp 1280x720 High-CTR YouTube Thumbnail with dramatic text + expressive character."""
+    out_png.parent.mkdir(parents=True, exist_ok=True)
     stage_html = build_stage_html()
     with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tf:
         tf.write(stage_html)
         stage_path = Path(tf.name)
+
+    bg_uri = ""
+    if bg_image_path and Path(bg_image_path).exists():
+        bg_uri = Path(bg_image_path).resolve().as_uri()
+
+    speaker = "doc" if character == "doc" else "friend"
+    active_guest = normalize_guest_id(guest_id if character == "doc" else character, fallback="dr_nova")
+    emo = (emotion or "shocked").strip().lower()
+
+    payload = {
+        "t": 1.2,
+        "duration": 3.0,
+        "mode": "ctr_thumbnail",
+        "background": "deep_space_stage",
+        "speaker": speaker,
+        "guest_id": active_guest,
+        "thumb_hook": (hook_text or "TIME STOPS?").strip(),
+        "thumb_sub": (subtitle or "").strip(),
+        "thumb_badge": (badge or "ASTROLAB").strip(),
+        "thumb_bg_uri": bg_uri,
+        "show_captions": False,
+        "show_nameplate": False,
+        "show_chapter_bar": False,
+        "line_boil": False,
+        "cam_zoom": 1.0,
+        "cam_ox": 960.0,
+        "cam_oy": 540.0,
+        "cam_shake_x": 0.0,
+        "cam_shake_y": 0.0,
+        "doc_dx": 0.0,
+        "friend_dx": 0.0,
+        "char_fx": char_fx if isinstance(char_fx, dict) else {"rim_lighting": True, "held_props": False, "podcast_mics": False},
+        "doc": {
+            "headAngle": -6.0, "breathScale": 1.0, "emotion": emo, "mouth": "open", "blinking": False,
+            "lArm": [415, 446, 330, 390, 345, 315], "rArm": [562, 446, 650, 390, 640, 315],
+            "lStyle": "open", "rStyle": "open", "frontArm": False, "legSwing": 0.0, "walkBob": 0.0,
+            "bodyY": 0.0, "scaleX": 1.0, "scaleY": 1.0, "bodyLean": -2.0, "gazeX": -4.0, "gazeY": 0.0,
+        },
+        "friend": {
+            "headAngle": -5.0, "breathScale": 1.0, "emotion": emo, "mouth": "open", "blinking": False,
+            "lArm": [1358, 446, 1280, 410, 1275, 325], "rArm": [1505, 446, 1585, 410, 1595, 325],
+            "lStyle": "open", "rStyle": "open", "frontArm": False, "legSwing": 0.0, "walkBob": 0.0,
+            "bodyY": 0.0, "scaleX": 1.0, "scaleY": 1.0, "bodyLean": -2.0, "gazeX": -4.0, "gazeY": 0.0,
+        },
+    }
+
+    tmp_hd = out_png.with_suffix(".hd.png")
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=["--disable-dev-shm-usage", "--no-sandbox"])
-            page = browser.new_page(viewport={"width": 1280, "height": 720})
+            browser = p.chromium.launch(
+                headless=True,
+                args=["--disable-gpu", "--disable-dev-shm-usage", "--no-sandbox", "--renderer-process-limit=1"],
+            )
+            page = browser.new_page(viewport={"width": 1920, "height": 1080})
             page.goto(stage_path.resolve().as_uri())
             page.wait_for_timeout(120)
-            page.evaluate(
-                "window.applyFrame",
-                {
-                    "t": 1.3,
-                    "duration": 2.6,
-                    "mode": "title_card",
-                    "title_badge": "ASTROLAB DOCUMENTARIES",
-                    "title_text": (episode_title or "EXPLORING THE COSMOS").upper(),
-                    "title_subtitle": f"with Astro & {guest_info['name']}",
-                },
-            )
-            page.screenshot(path=str(thumb_path), type="png", timeout=30000)
+            page.evaluate("window.applyFrame", payload)
+            page.screenshot(path=str(tmp_hd), type="png", timeout=30000)
             browser.close()
+        im = Image.open(tmp_hd).resize((1280, 720), Image.Resampling.LANCZOS)
+        im.save(out_png, "PNG")
     finally:
         stage_path.unlink(missing_ok=True)
+        tmp_hd.unlink(missing_ok=True)
+    return out_png
 
-    return {"srt": srt_path, "chapters": chap_path, "thumbnail": thumb_path}
+
+def generate_youtube_seo_pack(
+    episode_title: str,
+    clips: list[dict] | None = None,
+    default_guest: str = "dr_nova",
+    raw_script: str = "",
+    chapters_lines: list[str] | None = None,
+) -> dict:
+    """Generate 3 High-CTR YouTube titles, description, tags, pinned comment, and next-video hook."""
+    title = (episode_title or "Exploring the Cosmos").strip()
+    guest_info = get_guest_info(default_guest)
+    clips = clips or []
+    chap_block = "\n".join(chapters_lines) if chapters_lines else "00:00 Intro\n00:45 The Core Physics\n02:30 Mind-Blowing Reality"
+
+    # Build a crisp script snippet for Gemini context
+    snippet = raw_script.strip()[:1600] if raw_script else "\n".join(
+        _strip_stage_directions(c.get("text") or "") for c in clips[:12]
+    )[:1600]
+
+    # Try Gemini API for tailored viral YouTube SEO first
+    try:
+        pool = get_key_pool()
+        api_key = pool.get_next_key() if pool and pool.has_keys() else ""
+        if api_key:
+            prompt = (
+                "You are a top YouTube growth strategist for an astrophysics & astronomy edutainment channel (AstroLab).\n"
+                f"Episode topic/title: {title}\n"
+                f"Guest character: {guest_info['name']} ({guest_info['role']})\n"
+                f"Script excerpt:\n{snippet}\n\n"
+                "Return ONLY valid JSON with these exact keys:\n"
+                '{"titles": ["title 1 (curiosity gap)", "title 2 (paradox/shock)", "title 3 (university doc)"], '
+                '"hook_paragraph": "2-sentence intriguing description opening", '
+                '"tags": "15 comma-separated SEO tags", '
+                '"pinned_comment": "1 engaging question to spark comments", '
+                '"next_video_hook": "short 6-10 word teaser for the End Screen"}'
+            )
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+            resp = requests.post(
+                url,
+                json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json"}},
+                timeout=22,
+            )
+            if resp.status_code == 200:
+                txt = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                data = json.loads(txt)
+                titles = [str(t).strip() for t in (data.get("titles") or []) if str(t).strip()][:3]
+                if len(titles) >= 3:
+                    desc = (
+                        f"{data.get('hook_paragraph', '')}\n\n"
+                        f"Host: Astro  |  Guest: {guest_info['name']} ({guest_info['role']})\n\n"
+                        f"CHAPTERS:\n{chap_block}\n\n"
+                        f"#Astrophysics #SpaceDocumentary #Astronomy #Physics #AstroLab"
+                    )
+                    return {
+                        "titles": titles,
+                        "description": desc,
+                        "tags": str(data.get("tags") or ""),
+                        "pinned_comment": str(data.get("pinned_comment") or ""),
+                        "next_video_hook": str(data.get("next_video_hook") or f"WAIT... WHAT HAPPENS NEXT WITH {title.upper()}?"),
+                    }
+    except Exception:
+        pass
+
+    # High-craft offline fallback (always succeeds instantly)
+    clean_t = title.rstrip("?!.")
+    titles = [
+        f"Why {clean_t} Breaks Everything We Know About Physics",
+        f"What ACTUALLY Happens With {clean_t}? (Physics Explained)",
+        f"{clean_t}: The University-Level Astrophysics Documentary",
+    ]
+    description = (
+        f"Think you understand {clean_t}? In this AstroLab documentary, Astro sits down with "
+        f"{guest_info['name']} ({guest_info['role']}) to unpack the real equations, paradoxes, "
+        f"and mind-bending cosmic physics behind {clean_t}.\n\n"
+        f"CHAPTERS:\n{chap_block}\n\n"
+        f"Subscribe to AstroLab for weekly astrophysics & space documentaries!\n"
+        f"#Astrophysics #SpaceDocumentary #Astronomy #Physics #Science #AstroLab"
+    )
+    tags = (
+        f"{clean_t.lower()}, astrophysics, astronomy, space documentary, physics explained, "
+        f"general relativity, quantum physics, nasa, james webb, cosmos, black holes, "
+        f"university physics, science animation, astrolab, space facts"
+    )
+    pinned_comment = (
+        f"Quick question for you: Which part of {clean_t} blew your mind the most? "
+        f"Drop your answer below — and tell us what cosmic mystery Astro & {guest_info['name']} should tackle next!"
+    )
+    next_video_hook = f"WAIT... WHAT HAPPENS BEYOND {clean_t.upper()[:28]}?"
+    return {
+        "titles": titles,
+        "description": description,
+        "tags": tags,
+        "pinned_comment": pinned_comment,
+        "next_video_hook": next_video_hook,
+    }
 
 
 def convert_to_shorts_9x16(full_video_mp4: Path, out_shorts_mp4: Path) -> Path:

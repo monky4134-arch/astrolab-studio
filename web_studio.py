@@ -33,7 +33,9 @@ from engine.lab_tools import (
     ASTRO_FORMULAS,
     estimate_video_duration_sec,
     format_mmss,
+    generate_youtube_seo_pack,
     get_system_telemetry,
+    render_ctr_thumbnail,
     render_single_preview_frame,
 )
 from engine.renderer import merge_project_clips, render_project_clips
@@ -113,6 +115,8 @@ def _default_session() -> dict:
         "show_chapter_bar": True,
         "include_title_card": True,
         "include_summary_card": True,
+        "include_end_screen": True,
+        "end_screen_hook": "",
         "bg_music_enabled": True,
         "smooth_transitions": True,
         "lively_mode": True,
@@ -334,6 +338,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/preview_image":
             return self._send_file(BASE_DIR / "cache" / "live_preview.png", "image/png")
 
+        if path == "/api/thumb_image":
+            return self._send_file(BASE_DIR / "cache" / "ctr_thumbnail.png", "image/png")
+
         if path == "/api/audio/voice_preview":
             f = (qs.get("file") or [""])[0]
             target = BASE_DIR / "cache" / "voice" / Path(f).name
@@ -395,6 +402,44 @@ class StudioHandler(BaseHTTPRequestHandler):
                     char_fx=body.get("char_fx") or {},
                 )
                 return self._send_json({"ok": True, "url": f"/api/preview_image?t={int(time.time()*1000)}"})
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
+
+        if path == "/api/youtube/thumbnail":
+            try:
+                out_png = BASE_DIR / "cache" / "ctr_thumbnail.png"
+                project = (body.get("project_name") or "astro_demo").strip() or "astro_demo"
+                render_ctr_thumbnail(
+                    out_png=out_png,
+                    hook_text=body.get("hook_text") or "TIME STOPS?",
+                    subtitle=body.get("subtitle") or "",
+                    badge=body.get("badge") or "ASTROLAB",
+                    character=body.get("character") or "doc",
+                    guest_id=body.get("guest_id") or "dr_nova",
+                    emotion=body.get("emotion") or "shocked",
+                    bg_image_path=body.get("bg_image_path") or "",
+                    char_fx=body.get("char_fx") or {},
+                )
+                proj_thumb = BASE_DIR / "output" / project / "thumbnail.png"
+                proj_thumb.parent.mkdir(parents=True, exist_ok=True)
+                proj_thumb.write_bytes(out_png.read_bytes())
+                return self._send_json({
+                    "ok": True,
+                    "url": f"/api/thumb_image?t={int(time.time()*1000)}",
+                    "saved_path": str(proj_thumb),
+                })
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
+
+        if path == "/api/youtube/seo":
+            try:
+                seo = generate_youtube_seo_pack(
+                    episode_title=body.get("episode_title") or "Exploring the Cosmos",
+                    clips=body.get("clips") or [],
+                    default_guest=body.get("episode_guest") or "dr_nova",
+                    raw_script=body.get("script_text") or "",
+                )
+                return self._send_json({"ok": True, "seo": seo})
             except Exception as exc:
                 return self._send_json({"ok": False, "error": str(exc)}, status=500)
 
@@ -633,6 +678,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                         show_chapter_bar=bool(state.get("show_chapter_bar", True)),
                         include_title_card=bool(state.get("include_title_card", True)) and not selected_only,
                         include_summary_card=bool(state.get("include_summary_card", True)) and not selected_only,
+                        include_end_screen=bool(state.get("include_end_screen", True)) and not selected_only,
+                        end_screen_hook=(state.get("end_screen_hook") or "").strip(),
                         episode_title=(state.get("episode_title") or project.replace("_", " ")).strip(),
                         bg_music_enabled=bool(state.get("bg_music_enabled", True)),
                         bg_music_path=custom_m,

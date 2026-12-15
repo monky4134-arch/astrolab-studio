@@ -1281,6 +1281,116 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     position: absolute; inset: 0; width: 1920px; height: 1080px;
     pointer-events: none; display: none;
   }}
+  /* Interactive Myth vs. Reality / Quick Quiz Retention Pop-up Card */
+  #quiz_card_overlay {{
+    position: absolute; top: 26px; left: 50%; transform: translateX(-50%);
+    width: 1060px; padding: 18px 28px; border-radius: 22px;
+    background: linear-gradient(135deg, rgba(11, 18, 36, 0.94), rgba(22, 32, 62, 0.92));
+    border: 3px solid rgba(56, 189, 248, 0.72);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 36px rgba(56, 189, 248, 0.25);
+    display: none; flex-direction: column; gap: 16px;
+    z-index: 36; font-family: "Segoe UI", Arial, sans-serif; color: #F8FAFC;
+  }}
+  .quiz-head {{ display: flex; align-items: center; justify-content: space-between; gap: 14px; }}
+  .quiz-badge {{
+    padding: 6px 16px; border-radius: 999px; font-size: 18px; font-weight: 900;
+    letter-spacing: 2px; text-transform: uppercase;
+    background: linear-gradient(90deg, #F59E0B, #FBBF24); color: #0B1120;
+  }}
+  .quiz-timer-txt {{ font-size: 20px; font-weight: 800; color: #38BDF8; letter-spacing: 1px; }}
+  .quiz-q {{ font-size: 34px; font-weight: 800; line-height: 1.25; color: #FFFFFF; }}
+  .quiz-opts {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }}
+  .quiz-opt {{
+    padding: 16px 22px; border-radius: 14px; font-size: 26px; font-weight: 700;
+    background: rgba(255, 255, 255, 0.07); border: 2.5px solid rgba(148, 163, 184, 0.4);
+    display: flex; align-items: center; gap: 14px; color: #F1F5F9;
+  }}
+  .quiz-opt-key {{
+    width: 40px; height: 40px; border-radius: 10px; background: rgba(56, 189, 248, 0.22);
+    border: 2px solid #38BDF8; display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 22px; color: #38BDF8; flex-shrink: 0;
+  }}
+  .quiz-opt.correct {{
+    background: rgba(16, 185, 129, 0.28); border-color: #34D399;
+    box-shadow: 0 0 26px rgba(52, 211, 153, 0.45); color: #ECFDF5;
+  }}
+  .quiz-opt.correct .quiz-opt-key {{ background: #10B981; border-color: #34D399; color: #052E16; }}
+  .quiz-opt.dim {{ opacity: 0.42; }}
+  .quiz-bar-wrap {{ height: 10px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }}
+  .quiz-bar-fill {{ height: 100%; background: linear-gradient(90deg, #38BDF8, #FBBF24); border-radius: 999px; }}
+
+  /* YouTube End Screen Outro Layer (16:9 YouTube Studio End Screen Grid) */
+  #end_screen_layer {{
+    position: absolute; inset: 0; width: 1920px; height: 1080px;
+    display: none; flex-direction: column; align-items: center; justify-content: flex-start;
+    background: radial-gradient(circle at 50% 25%, #1A2852 0%, #0B1228 58%, #040712 100%);
+    z-index: 44; font-family: "Segoe UI", Arial, sans-serif; color: #FAF7F2;
+    padding: 58px 80px;
+  }}
+  .es-badge {{
+    font-size: 22px; font-weight: 900; letter-spacing: 4px; color: #38BDF8;
+    text-transform: uppercase; margin-bottom: 10px;
+  }}
+  .es-hook {{
+    font-size: 56px; font-weight: 900; text-align: center; max-width: 1500px;
+    color: #FBBF24; text-shadow: 0 6px 24px rgba(0,0,0,0.6); margin-bottom: 44px;
+  }}
+  .es-grid {{
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+    gap: 44px; margin-top: 10px;
+  }}
+  .es-card {{
+    width: 560px; height: 315px; border-radius: 22px;
+    border: 4px dashed rgba(56, 189, 248, 0.72);
+    background: rgba(15, 23, 42, 0.55);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.45);
+  }}
+  .es-card-lbl {{ font-size: 26px; font-weight: 900; letter-spacing: 2px; color: #E2E8F0; text-transform: uppercase; }}
+  .es-card-sub {{ font-size: 18px; color: #94A3B8; font-weight: 600; }}
+  .es-sub-ring {{
+    width: 240px; height: 240px; border-radius: 50%;
+    border: 5px solid #FBBF24; background: rgba(251, 191, 36, 0.12);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    box-shadow: 0 0 40px rgba(251, 191, 36, 0.25);
+  }}
+  .es-sub-txt {{ font-size: 26px; font-weight: 900; letter-spacing: 2px; color: #FBBF24; }}
+  .es-footer {{
+    margin-top: auto; font-size: 24px; font-weight: 700; color: #CBD5E1; letter-spacing: 1px;
+  }}
+
+  /* High-CTR YouTube Thumbnail Overlay */
+  #ctr_thumb_bg {{
+    position: absolute; inset: 0; width: 1920px; height: 1080px;
+    display: none; z-index: 1; background-size: cover; background-position: center;
+  }}
+  #ctr_thumb_hud {{
+    position: absolute; inset: 0; width: 1920px; height: 1080px;
+    display: none; z-index: 38; pointer-events: none;
+    font-family: "Impact", "Arial Black", "Segoe UI", sans-serif;
+  }}
+  .ctr-pill {{
+    position: absolute; top: 64px; left: 74px;
+    padding: 12px 28px; border-radius: 14px;
+    background: linear-gradient(90deg, #EF4444, #DC2626);
+    color: #FFFFFF; font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 32px; font-weight: 900; letter-spacing: 3px; text-transform: uppercase;
+    box-shadow: 0 10px 30px rgba(239, 68, 68, 0.5);
+  }}
+  .ctr-headline {{
+    position: absolute; left: 74px; top: 190px; width: 1040px;
+    font-size: 162px; font-weight: 900; line-height: 0.96; text-transform: uppercase;
+    color: #FFE600; letter-spacing: 2px;
+    -webkit-text-stroke: 8px #050816;
+    text-shadow: 0 14px 0 #050816, 0 22px 45px rgba(0, 0, 0, 0.85);
+  }}
+  .ctr-sub {{
+    position: absolute; left: 78px; bottom: 86px;
+    padding: 14px 30px; border-radius: 16px;
+    background: rgba(5, 8, 22, 0.82); border: 3px solid rgba(56, 189, 248, 0.8);
+    color: #F8FAFC; font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 38px; font-weight: 800; letter-spacing: 1px;
+  }}
 </style>
 </head>
 <body>
@@ -1713,10 +1823,21 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
 
     <!-- Optional Pop-up Doodle Accent -->
     <div id="prop_popup"></div>
+    <!-- High-CTR Thumbnail Background Layer (behind puppets) -->
+    <div id="ctr_thumb_bg"></div>
   </div>
 
   <!-- Fixed Screen-Space HUD Layer (stays 100% inside frame even during camera zooms!) -->
   <div id="hud_layer">
+    <!-- Interactive Myth vs. Reality / Quick Quiz Retention Card -->
+    <div id="quiz_card_overlay"></div>
+
+    <!-- High-CTR YouTube Thumbnail Typography Layer -->
+    <div id="ctr_thumb_hud">
+      <div id="ctr_pill" class="ctr-pill">ASTROLAB</div>
+      <div id="ctr_headline" class="ctr-headline">TIME STOPS?</div>
+      <div id="ctr_sub" class="ctr-sub">The Physics Nobody Explains</div>
+    </div>
     <!-- Top University Chapter Progress Bar -->
     <div id="chapter_bar"></div>
 
@@ -1764,6 +1885,27 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
       <div id="sum_badge">KEY CONCEPTS &amp; EQUATIONS RECAP</div>
       <div id="sum_title">EPISODE SUMMARY</div>
       <div id="sum_items"></div>
+    </div>
+
+    <!-- YouTube End Screen Outro Layer -->
+    <div id="end_screen_layer">
+      <div class="es-badge">NEXT ON ASTROLAB</div>
+      <div id="es_hook" class="es-hook">WAIT... WHAT HAPPENS WHEN TWO BLACK HOLES COLLIDE?</div>
+      <div class="es-grid">
+        <div class="es-card">
+          <div class="es-card-lbl">WATCH NEXT</div>
+          <div class="es-card-sub">Place YouTube Video Element Here</div>
+        </div>
+        <div class="es-sub-ring">
+          <div style="font-size:48px">🚀</div>
+          <div class="es-sub-txt">SUBSCRIBE</div>
+        </div>
+        <div class="es-card">
+          <div class="es-card-lbl">BEST FOR YOU</div>
+          <div class="es-card-sub">Place YouTube Playlist / Video Here</div>
+        </div>
+      </div>
+      <div class="es-footer">AstroLab Studio • Astrophysics &amp; Space Documentaries</div>
     </div>
   </div>
 <script>
@@ -2015,9 +2157,63 @@ window.applyFrame = function(frame) {{
       }}).join("");
     }}
     return;
+  }} else if (mode === "end_screen") {{
+    if (tcLayer) tcLayer.style.display = "none";
+    if (sumLayer) sumLayer.style.display = "none";
+    if (chapBar) chapBar.style.display = "none";
+    if (citBadge) citBadge.style.display = "none";
+    if (capBarEarly) capBarEarly.style.display = "none";
+    if (npEarly) npEarly.style.display = "none";
+    const quizEarly = document.getElementById("quiz_card_overlay");
+    if (quizEarly) quizEarly.style.display = "none";
+    const ctrBg = document.getElementById("ctr_thumb_bg");
+    const ctrHud = document.getElementById("ctr_thumb_hud");
+    if (ctrBg) ctrBg.style.display = "none";
+    if (ctrHud) ctrHud.style.display = "none";
+    const esLayer = document.getElementById("end_screen_layer");
+    if (esLayer) {{
+      esLayer.style.display = "flex";
+      const fadeIn = Math.max(0, Math.min(1, tNow / 0.45));
+      esLayer.style.opacity = fadeIn.toFixed(3);
+      const hookEl = document.getElementById("es_hook");
+      if (hookEl) hookEl.textContent = (frame.end_screen_hook || "WAIT... WHAT HAPPENS NEXT IN THE COSMOS?").toUpperCase();
+    }}
+    return;
   }} else {{
     if (tcLayer) tcLayer.style.display = "none";
     if (sumLayer) sumLayer.style.display = "none";
+    const esLayer = document.getElementById("end_screen_layer");
+    if (esLayer) esLayer.style.display = "none";
+  }}
+  const isCtrThumb = (mode === "ctr_thumbnail");
+  const ctrBgEl = document.getElementById("ctr_thumb_bg");
+  const ctrHudEl = document.getElementById("ctr_thumb_hud");
+  if (ctrBgEl && ctrHudEl) {{
+    if (isCtrThumb) {{
+      ctrBgEl.style.display = "block";
+      ctrHudEl.style.display = "block";
+      const bgImg = frame.thumb_bg_uri || "";
+      ctrBgEl.style.backgroundImage = bgImg
+        ? `linear-gradient(90deg, rgba(4,7,18,0.92) 0%, rgba(4,7,18,0.68) 54%, rgba(4,7,18,0.28) 100%), url("${{bgImg}}")`
+        : `radial-gradient(circle at 72% 45%, #3B1D60 0%, #0E1A3D 48%, #040712 100%)`;
+      const pill = document.getElementById("ctr_pill");
+      const head = document.getElementById("ctr_headline");
+      const sub = document.getElementById("ctr_sub");
+      if (pill) pill.textContent = (frame.thumb_badge || "ASTROLAB").toUpperCase();
+      if (head) {{
+        const words = (frame.thumb_hook || "TIME STOPS?").toUpperCase();
+        head.textContent = words;
+        head.style.fontSize = words.length > 18 ? "124px" : (words.length > 12 ? "144px" : "166px");
+      }}
+      if (sub) {{
+        const sTxt = (frame.thumb_sub || "").trim();
+        sub.textContent = sTxt;
+        sub.style.display = sTxt ? "block" : "none";
+      }}
+    }} else {{
+      ctrBgEl.style.display = "none";
+      ctrHudEl.style.display = "none";
+    }}
   }}
   const bgAliases = {{
     "vanilla_tea_room": "observatory_lounge",
@@ -2415,6 +2611,76 @@ window.applyFrame = function(frame) {{
       const curFill = el.getAttribute("fill") || "";
       if (curFill && curFill !== "none" && !curFill.includes("rgba")) el.setAttribute("fill", fx.guest_hair);
     }});
+  }}
+
+  // 6. Interactive Myth vs. Reality / Quick Quiz Retention Pop-up Card
+  const quizEl = document.getElementById("quiz_card_overlay");
+  if (quizEl) {{
+    let qObj = null;
+    const rawQ = frame.quiz_card;
+    if (rawQ && typeof rawQ === "string" && rawQ.trim()) {{
+      const parts = rawQ.split("|").map(s => s.trim());
+      if (parts.length >= 3) {{
+        qObj = {{
+          question: parts[0],
+          option_a: parts[1],
+          option_b: parts[2],
+          answer: (parts[3] || "A").toUpperCase().startsWith("B") ? "B" : "A",
+        }};
+      }}
+    }} else if (rawQ && typeof rawQ === "object" && rawQ.question) {{
+      qObj = rawQ;
+    }}
+    if (!isOverlay && !isCtrThumb && qObj) {{
+      quizEl.style.display = "flex";
+      const dur = Math.max(2.0, frame.duration || 4.0);
+      const prog = Math.max(0, Math.min(1, tNow / (dur * 0.62)));
+      const revealed = tNow >= dur * 0.62;
+      const ans = (qObj.answer || "A").toUpperCase();
+      const clsA = revealed ? (ans === "A" ? "correct" : "dim") : "";
+      const clsB = revealed ? (ans === "B" ? "correct" : "dim") : "";
+      const timerTxt = revealed ? "✓ ANSWER REVEALED!" : `THINK FAST • ${{Math.max(1, Math.ceil(dur * 0.62 - tNow))}}s`;
+      quizEl.innerHTML = `
+        <div class="quiz-head">
+          <div class="quiz-badge">⚡ MYTH vs. REALITY • QUICK QUIZ</div>
+          <div class="quiz-timer-txt">${{timerTxt}}</div>
+        </div>
+        <div class="quiz-q">${{qObj.question}}</div>
+        <div class="quiz-opts">
+          <div class="quiz-opt ${{clsA}}"><span class="quiz-opt-key">A</span><span>${{qObj.option_a}}</span></div>
+          <div class="quiz-opt ${{clsB}}"><span class="quiz-opt-key">B</span><span>${{qObj.option_b}}</span></div>
+        </div>
+        <div class="quiz-bar-wrap"><div class="quiz-bar-fill" style="width:${{(prog * 100).toFixed(1)}}%"></div></div>
+      `;
+    }} else {{
+      quizEl.style.display = "none";
+    }}
+  }}
+
+  // 7. High-CTR YouTube Thumbnail Framing Override
+  if (isCtrThumb) {{
+    for (const id of ["bg_observatory_lounge", "bg_astro_whiteboard", "bg_star_map_board", "bg_physics_chalkboard", "bg_deep_space_stage"]) {{
+      const el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    }}
+    const tableEl = document.getElementById("fg_tea_table");
+    if (tableEl) tableEl.style.display = "none";
+    const capEl = document.getElementById("caption_bar");
+    if (capEl) capEl.style.display = "none";
+    if (chapBar) chapBar.style.display = "none";
+    if (citBadge) citBadge.style.display = "none";
+    if (micLayer) micLayer.style.display = "none";
+    if (propsLayer) propsLayer.style.display = "none";
+    const showHost = (frame.speaker || "doc") === "doc";
+    docEl.style.display = showHost ? "block" : "none";
+    friendEl.style.display = showHost ? "none" : "block";
+    const activeChar = showHost ? docEl : friendEl;
+    activeChar.style.zIndex = "20";
+    activeChar.style.left = "1080px";
+    activeChar.style.top = "185px";
+    activeChar.style.width = "820px";
+    activeChar.style.height = "820px";
+    activeChar.style.filter = "drop-shadow(0 18px 40px rgba(0,0,0,0.85))";
   }}
 
   const sx = frame.cam_shake_x || 0;

@@ -692,6 +692,81 @@ def _render_summary_card_clip(
     return out_file
 
 
+def _render_end_screen_clip(
+    page,
+    ffmpeg_exe: str,
+    sfx_dir: Path,
+    temp_dir: Path,
+    out_file: Path,
+    hook_text: str,
+    duration: float = 6.5,
+) -> Path:
+    """Render a YouTube End Screen Outro (clip_99b_end_screen.mp4) with 16:9 next-video slots."""
+    n_samples = int(44100 * duration)
+    wav_sil = temp_dir / "end_screen_audio.wav"
+    import wave as _wave
+    with _wave.open(str(wav_sil), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(44100)
+        wf.writeframes((np.zeros(n_samples, dtype=np.int16)).tobytes())
+
+    layers = [AudioFileClip(str(wav_sil))]
+    open_clips = list(layers)
+    whoosh = _find_audio(sfx_dir, "whoosh")
+    if whoosh:
+        wc = AudioFileClip(str(whoosh)).volumex(0.55)
+        open_clips.append(wc)
+        layers.append(wc.set_start(0.1))
+
+    wav_mix = temp_dir / "clip_99b_end_screen_mix.wav"
+    CompositeAudioClip(layers).set_duration(duration).write_audiofile(str(wav_mix), fps=44100, logger=None)
+    for oc in open_clips:
+        oc.close()
+
+    total_frames = int(math.ceil(duration * FPS))
+    ffmpeg_cmd = [
+        ffmpeg_exe, "-y",
+        "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(FPS), "-i", "-",
+        "-i", str(wav_mix),
+        "-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", "-shortest", str(out_file),
+    ]
+    err_log_path = temp_dir / "ffmpeg_end_screen_err.log"
+    with open(err_log_path, "wb") as err_f:
+        proc = subprocess.Popen(
+            ffmpeg_cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=err_f,
+            **silent_popen_kwargs(),
+        )
+        for f_idx in range(total_frames):
+            t = f_idx / FPS
+            payload = {
+                "t": t,
+                "duration": duration,
+                "mode": "end_screen",
+                "end_screen_hook": hook_text or "WAIT... WHAT HAPPENS NEXT IN THE COSMOS?",
+            }
+            page.evaluate("window.applyFrame", payload)
+            try:
+                proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+            except BrokenPipeError:
+                break
+        if proc.stdin:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+        proc.wait()
+    if proc.returncode != 0:
+        err_tail = err_log_path.read_text(encoding="utf-8", errors="replace").strip()[-300:]
+        raise RuntimeError(f"ffmpeg failed on end screen clip: {err_tail}")
+    return out_file
+
+
 def _render_title_card_clip(
     page,
     ffmpeg_exe: str,
@@ -796,6 +871,8 @@ def render_project_clips(
     show_chapter_bar: bool = True,
     include_title_card: bool = False,
     include_summary_card: bool = False,
+    include_end_screen: bool = False,
+    end_screen_hook: str = "",
     episode_title: str = "",
     episode_subtitle: str = "University Astrophysics Documentary",
     bg_music_enabled: bool = True,
@@ -971,7 +1048,7 @@ def render_project_clips(
         })
 
     # Step 2: Render frames (whiteboard_sketch runs natively; other modes via Headless Chromium -> ffmpeg)
-    needs_browser = include_title_card or include_summary_card or any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
+    needs_browser = include_title_card or include_summary_card or include_end_screen or any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
     chromium_args = [
         "--disable-gpu",
         "--disable-dev-shm-usage",
@@ -1268,6 +1345,7 @@ def render_project_clips(
 
                     payload = {
                         "t": t,
+                        "duration": duration,
                         "mode": mode,
                         "background": bg,
                         "overlay_format": overlay_fmt,
@@ -1301,6 +1379,7 @@ def render_project_clips(
                         "doc_dx": doc_dx,
                         "friend_dx": fr_dx,
                         "char_fx": fx_cfg,
+                        "quiz_card": (clip_cfg.get("quiz_card") or "").strip(),
                         "doc": doc_track.sample(t, speaking_now and speaker == "doc", doc_em, doc_arm, mouth_shape, t, duration, doc_leg, doc_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
                         "friend": friend_track.sample(t, speaking_now and speaker == "friend", fr_em, fr_arm, mouth_shape, t, duration, fr_leg, fr_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
                     }
@@ -1362,6 +1441,24 @@ def render_project_clips(
                     )
                     rendered_paths.append(sum_out)
                     print(f"[Studio] Rendered summary recap card {sum_out}")
+
+            # Optional YouTube End Screen Outro (clip_99b_end_screen.mp4)
+            if include_end_screen and is_full_render and page is not None:
+                es_out = clips_dir / "clip_99b_end_screen.mp4"
+                tc_title = (episode_title or project_name.replace("_", " ")).strip() or "THE COSMOS"
+                es_hook = (end_screen_hook or "").strip() or f"WAIT... WHAT HAPPENS BEYOND {tc_title.upper()}?"
+                if progress_cb:
+                    progress_cb(0.98, "Rendering YouTube End Screen Outro...")
+                _render_end_screen_clip(
+                    page=page,
+                    ffmpeg_exe=ffmpeg_exe,
+                    sfx_dir=sfx_dir,
+                    temp_dir=temp_dir,
+                    out_file=es_out,
+                    hook_text=es_hook,
+                )
+                rendered_paths.append(es_out)
+                print(f"[Studio] Rendered YouTube End Screen {es_out}")
 
             if browser is not None:
                 browser.close()
