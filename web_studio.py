@@ -525,7 +525,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 f"  Astro: <spoken dialogue>\n"
                 f"  {guest_name}: <spoken dialogue>\n"
                 f"- Include a strong hook in line 1, clear chapter-like progression, and a memorable closing takeaway.\n"
-                f"- Do NOT include markdown bold/asterisks, stage directions in brackets, or scene headings—ONLY clean 'Speaker: dialogue' lines.\n"
+                f"- Do NOT include markdown bold/asterisks, stage directions in brackets, slashes (/), backslashes (\\), LaTeX symbols, or scene headings—ONLY clean, natural spoken English 'Speaker: dialogue' lines (write 'kilometers per second' instead of 'km/s', and spell out equations in spoken words).\n"
                 f"- On the VERY FIRST line, output: TITLE: <Short Catchy English Episode Title>\n"
                 f"- Then a blank line, then the dialogue lines."
             )

@@ -219,6 +219,13 @@ DOC_SVG_INNER = r"""
         <path d="M 558 714 C 562 770 558 820 556 866" fill="none"/>
         <ellipse cx="574" cy="870" rx="24" ry="10" transform="rotate(5 574 870)"/>
       </g>
+      <!-- Seated bent legs (shown when sitting on Observatory chairs) -->
+      <g id="doc_legs_seated" style="display:none">
+        <path d="M 452 708 L 542 718 Q 562 722 560 744 L 552 868" fill="none"/>
+        <ellipse cx="572" cy="874" rx="24" ry="11" transform="rotate(4 572 874)"/>
+        <path d="M 526 706 L 606 718 Q 624 722 622 744 L 616 862" fill="none"/>
+        <ellipse cx="636" cy="868" rx="24" ry="11" transform="rotate(4 636 868)"/>
+      </g>
     </g>
 
     <g id="doc_arm_left_g" stroke="#1E1E24" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
@@ -327,6 +334,13 @@ FRIEND_SVG_INNER = r"""
       <g id="friend_leg_r" transform="rotate(0 568 724)">
         <path d="M 568 724 C 574 785 582 845 588 906" fill="none"/>
         <ellipse cx="576" cy="914" rx="24" ry="11" transform="rotate(-24 576 914)"/>
+      </g>
+      <!-- Seated bent legs (shown when sitting on Observatory chairs) -->
+      <g id="friend_legs_seated" style="display:none">
+        <path d="M 548 708 L 458 718 Q 438 722 440 744 L 448 868" fill="none"/>
+        <ellipse cx="428" cy="874" rx="24" ry="11" transform="rotate(-4 428 874)"/>
+        <path d="M 474 706 L 394 718 Q 376 722 378 744 L 384 862" fill="none"/>
+        <ellipse cx="364" cy="868" rx="24" ry="11" transform="rotate(-4 364 868)"/>
       </g>
     </g>
 
@@ -1515,35 +1529,43 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
         </g>
       </g>
 
-      <!-- TWO COZY SPACE LOUNGE CHAIRS (placed right behind Host & Guest!) -->
-      <!-- Left Chair (behind Astro at x≈738) -->
+      <!-- TWO COZY SPACE LOUNGE CHAIRS (aligned directly underneath Host & Guest hips!) -->
+      <!-- Left Chair (directly under Astro at x≈738, hips y≈748) -->
       <g id="chair_left" stroke="#1E1E24" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-        <!-- Chair back legs & front legs planted on planet surface -->
-        <line x1="628" y1="736" x2="606" y2="892"/>
-        <line x1="774" y1="736" x2="788" y2="884"/>
-        <line x1="654" y1="736" x2="646" y2="868"/>
-        <!-- Padded curved backrest -->
-        <rect x="606" y="538" width="168" height="176" rx="28" transform="rotate(-6 690 626)" fill="#2E3F66"/>
-        <rect x="622" y="556" width="136" height="140" rx="20" transform="rotate(-6 690 626)" fill="#3B5284" stroke-width="4.5"/>
-        <!-- Cushioned seat -->
-        <rect x="614" y="706" width="184" height="36" rx="14" fill="#E9C46A"/>
-        <!-- Left armrest -->
-        <path d="M 604 654 L 664 654 L 664 710" fill="none" stroke="#1E1E24" stroke-width="10"/>
+        <!-- Ground shadow beneath chair -->
+        <ellipse cx="734" cy="902" rx="108" ry="16" fill="rgba(5,8,22,0.45)" stroke="none"/>
+        <!-- Chair legs planted firmly on planet surface -->
+        <line x1="658" y1="766" x2="636" y2="900"/>
+        <line x1="808" y1="766" x2="824" y2="896"/>
+        <line x1="684" y1="766" x2="676" y2="880"/>
+        <line x1="782" y1="766" x2="790" y2="880"/>
+        <!-- Padded curved backrest directly behind Astro's back -->
+        <rect x="632" y="544" width="166" height="196" rx="28" transform="rotate(-5 715 642)" fill="#2E3F66"/>
+        <rect x="648" y="562" width="134" height="158" rx="20" transform="rotate(-5 715 642)" fill="#3B5284" stroke-width="4.5"/>
+        <!-- Thick cushioned seat directly under Astro's hips -->
+        <rect x="644" y="732" width="194" height="38" rx="15" fill="#E9C46A"/>
+        <line x1="664" y1="744" x2="818" y2="744" stroke="#F6DF9C" stroke-width="4" opacity="0.7"/>
+        <!-- Outer left armrest -->
+        <path d="M 632 674 L 692 674 L 692 736" fill="none" stroke="#1E1E24" stroke-width="10"/>
       </g>
 
-      <!-- Right Chair (behind Guest at x≈1171) -->
+      <!-- Right Chair (directly under Guest at x≈1169, hips y≈748) -->
       <g id="chair_right" stroke="#1E1E24" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-        <!-- Chair legs planted on planet surface -->
-        <line x1="1136" y1="736" x2="1122" y2="884"/>
-        <line x1="1282" y1="736" x2="1304" y2="892"/>
-        <line x1="1256" y1="736" x2="1264" y2="868"/>
-        <!-- Padded curved backrest -->
-        <rect x="1136" y="538" width="168" height="176" rx="28" transform="rotate(6 1220 626)" fill="#2E3F66"/>
-        <rect x="1152" y="556" width="136" height="140" rx="20" transform="rotate(6 1220 626)" fill="#3B5284" stroke-width="4.5"/>
-        <!-- Cushioned seat -->
-        <rect x="1112" y="706" width="184" height="36" rx="14" fill="#E9C46A"/>
-        <!-- Right armrest -->
-        <path d="M 1306 654 L 1246 654 L 1246 710" fill="none" stroke="#1E1E24" stroke-width="10"/>
+        <!-- Ground shadow beneath chair -->
+        <ellipse cx="1174" cy="902" rx="108" ry="16" fill="rgba(5,8,22,0.45)" stroke="none"/>
+        <!-- Chair legs planted firmly on planet surface -->
+        <line x1="1100" y1="766" x2="1084" y2="896"/>
+        <line x1="1250" y1="766" x2="1272" y2="900"/>
+        <line x1="1126" y1="766" x2="1118" y2="880"/>
+        <line x1="1224" y1="766" x2="1232" y2="880"/>
+        <!-- Padded curved backrest directly behind Guest's back -->
+        <rect x="1110" y="544" width="166" height="196" rx="28" transform="rotate(5 1193 642)" fill="#2E3F66"/>
+        <rect x="1126" y="562" width="134" height="158" rx="20" transform="rotate(5 1193 642)" fill="#3B5284" stroke-width="4.5"/>
+        <!-- Thick cushioned seat directly under Guest's hips -->
+        <rect x="1070" y="732" width="194" height="38" rx="15" fill="#E9C46A"/>
+        <line x1="1090" y1="744" x2="1244" y2="744" stroke="#F6DF9C" stroke-width="4" opacity="0.7"/>
+        <!-- Outer right armrest -->
+        <path d="M 1276 674 L 1216 674 L 1216 736" fill="none" stroke="#1E1E24" stroke-width="10"/>
       </g>
     </svg>
 
@@ -2239,6 +2261,15 @@ window.applyFrame = function(frame) {{
     document.getElementById(id).style.display = (!isOverlay && id === "bg_" + bg) ? "block" : "none";
   }}
   document.getElementById("fg_tea_table").style.display = isTea ? "block" : "none";
+  // Switch between seated bent legs (on Observatory chairs) and standing legs
+  ["doc_leg_l", "doc_leg_r", "friend_leg_l", "friend_leg_r", "doc_shadow", "friend_shadow"].forEach((id) => {{
+    const el = document.getElementById(id);
+    if (el) el.style.display = isTea ? "none" : "inline";
+  }});
+  ["doc_legs_seated", "friend_legs_seated"].forEach((id) => {{
+    const el = document.getElementById(id);
+    if (el) el.style.display = isTea ? "inline" : "none";
+  }});
 
   if (isTea) {{
     const s = Math.sin((frame.t || 0) * 3.0) * 6;
@@ -2532,41 +2563,25 @@ window.applyFrame = function(frame) {{
   const fhBack = document.getElementById("friend_hair_back");
   if (fhBack) fhBack.setAttribute("transform", `rotate(${{(-swayB * 0.7).toFixed(2)}} 492 220)`);
 
-  // 3. Interactive Held Props & Laser Pointer
+  // 3. Interactive Floating Hologram Prop (laser beam removed per user request)
   const propsLayer = document.getElementById("char_props_layer");
   if (propsLayer) {{
-    if (!isOverlay && fx.held_props !== false && mode !== "chapter_card") {{
+    if (!isOverlay && !isWB && fx.held_props !== false && mode === "two_shot") {{
       propsLayer.style.display = "block";
       const spkDoc = frame.speaker === "doc";
-      if (isWB) {{
-        // Sleek Laser Pointer shooting glowing beam directly onto the Observatory Board!
-        const hx = spkDoc ? 415 + docDx : 1505 + frDx;
-        const hy = 678;
-        const tx = 860 + Math.sin(tNow * 1.4) * 165;
-        const ty = 345 + Math.cos(tNow * 1.1) * 58;
-        const col = spkDoc ? "#38BDF8" : "#FBBF24";
-        const pulseR = 9 + Math.sin(tNow * 8.0) * 3;
-        propsLayer.innerHTML = `
-          <line x1="${{hx.toFixed(1)}}" y1="${{hy}}" x2="${{tx.toFixed(1)}}" y2="${{ty.toFixed(1)}}" stroke="${{col}}" stroke-width="5" stroke-linecap="round" opacity="0.28"/>
-          <line x1="${{hx.toFixed(1)}}" y1="${{hy}}" x2="${{tx.toFixed(1)}}" y2="${{ty.toFixed(1)}}" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.82"/>
-          <circle cx="${{tx.toFixed(1)}}" cy="${{ty.toFixed(1)}}" r="${{(pulseR + 5).toFixed(1)}}" fill="${{col}}" opacity="0.32"/>
-          <circle cx="${{tx.toFixed(1)}}" cy="${{ty.toFixed(1)}}" r="${{(pulseR * 0.55).toFixed(1)}}" fill="#FFFFFF"/>
-        `;
-      }} else {{
-        // Floating Mini Holographic Ringed Planet hovering cleanly in center-space above desk!
-        const px = 960;
-        const py = 515 + Math.sin(tNow * 3.1) * 9;
-        const ringRot = -18 + Math.sin(tNow * 1.6) * 8;
-        const col = spkDoc ? "#38BDF8" : "#FBBF24";
-        propsLayer.innerHTML = `
-          <g transform="translate(${{px.toFixed(1)}}, ${{py.toFixed(1)}})">
-            <circle cx="0" cy="0" r="38" fill="${{col}}" opacity="0.14"/>
-            <ellipse cx="0" cy="0" rx="46" ry="13" transform="rotate(${{ringRot.toFixed(1)}})" fill="none" stroke="${{col}}" stroke-width="3.5" opacity="0.75"/>
-            <circle cx="0" cy="0" r="20" fill="${{spkDoc ? '#2563EB' : '#D97706'}}" stroke="#FAF7F2" stroke-width="2.5" opacity="0.9"/>
-            <path d="M -42 12 A 46 13 ${{ringRot.toFixed(1)}} 0 0 0 42 -12" fill="none" stroke="#FEF08A" stroke-width="3.5" stroke-linecap="round"/>
-          </g>
-        `;
-      }}
+      // Floating Mini Holographic Ringed Planet hovering cleanly in center-space above desk
+      const px = 960;
+      const py = 515 + Math.sin(tNow * 3.1) * 9;
+      const ringRot = -18 + Math.sin(tNow * 1.6) * 8;
+      const col = spkDoc ? "#38BDF8" : "#FBBF24";
+      propsLayer.innerHTML = `
+        <g transform="translate(${{px.toFixed(1)}}, ${{py.toFixed(1)}})">
+          <circle cx="0" cy="0" r="38" fill="${{col}}" opacity="0.14"/>
+          <ellipse cx="0" cy="0" rx="46" ry="13" transform="rotate(${{ringRot.toFixed(1)}})" fill="none" stroke="${{col}}" stroke-width="3.5" opacity="0.75"/>
+          <circle cx="0" cy="0" r="20" fill="${{spkDoc ? '#2563EB' : '#D97706'}}" stroke="#FAF7F2" stroke-width="2.5" opacity="0.9"/>
+          <path d="M -42 12 A 46 13 ${{ringRot.toFixed(1)}} 0 0 0 42 -12" fill="none" stroke="#FEF08A" stroke-width="3.5" stroke-linecap="round"/>
+        </g>
+      `;
     }} else {{
       propsLayer.style.display = "none";
     }}

@@ -117,8 +117,30 @@ def parse_kokoro_voice_id(label_or_id: str, fallback: str = "bm_george") -> str:
 
 
 def strip_stage_directions(text: str) -> str:
-    cleaned = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]\s*", " ", text)
-    return re.sub(r"\s{2,}", " ", cleaned).strip()
+    """Sanitize dialogue text for natural TTS speech (no slashes, backslashes, markdown, or stage cues)."""
+    s = (text or "").strip()
+    # Keep inner text of [[highlighted]] spans before stripping single [stage directions]
+    s = re.sub(r"\[\[([^\]]+)\]\]", r"\1", s)
+    # Strip parenthetical & bracketed stage directions
+    s = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]\s*", " ", s)
+    # Strip accidental speaker tags at the start of a line
+    s = re.sub(r"^(?:astro|host|doc|doctor|dr\.?\s*\w+|prof\.?\s*\w+|eng\.?\s*\w+|cmdr\.?\s*\w+|commander|guest|friend|sam|aria|a\.r\.i\.a\.|pulse|leo|max|quanta)\s*:\s*", "", s, flags=re.IGNORECASE)
+    # Convert common LaTeX/math symbols so TTS never says "backslash"
+    s = s.replace("\\pi", " pi ").replace("\\Delta", " delta ").replace("\\approx", " approximately ")
+    s = s.replace("\\times", " times ").replace("\\cdot", " times ").replace("\\infty", " infinity ")
+    s = re.sub(r"\\[A-Za-z]+", " ", s)
+    s = s.replace("\\", " ")
+    # Convert common physics slash units into natural spoken English
+    s = re.sub(r"\bkm\s*/\s*s\b", "kilometers per second", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bm\s*/\s*s\b", "meters per second", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bkm\s*/\s*h\b", "kilometers per hour", s, flags=re.IGNORECASE)
+    s = re.sub(r"\band\s*/\s*or\b", "and or", s, flags=re.IGNORECASE)
+    # Replace any remaining forward slashes so TTS never reads "slash"
+    s = re.sub(r"\s*/+\s*", " ", s)
+    # Remove markdown & raw math punctuation (*, **, `, #, $, {, }, |, _, ~)
+    s = re.sub(r"[\*`#\$\{\}\|_~]+", " ", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return s
 
 
 def master_audio_ffmpeg(input_path: Path, output_wav: Path) -> Path:

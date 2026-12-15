@@ -298,30 +298,8 @@ class LivePuppetTrack:
         # 2. Gentle continuous chest breathing
         breath_scale = 1.0 + 0.011 * math.sin(t * 2.2 + self.breath_phase)
 
-        # 3. Head motion (active speaker nods + expressive emotion rhythms + reactive listener nods)
-        if active_emotion == "facepalm" and desired_pose == "facepalm":
-            head_angle = -6.5 if self.role == "doc" else 6.5
-        elif active_emotion == "angry":
-            head_angle = math.sin(t * 15.0) * 2.2
-        elif active_emotion == "laughing":
-            head_angle = math.sin(t * 9.5) * 4.2
-        elif active_emotion == "excited":
-            head_angle = math.sin(t * 5.2) * 3.8
-        elif active_emotion == "amazed":
-            head_angle = (-2.5 if self.role == "doc" else 2.5) + math.sin(t * 2.4) * 1.6
-        elif is_speaking:
-            desired = (4.2 if int(scene_t / 1.35) % 2 == 0 else -3.2) * (1.0 if self.role == "doc" else -1.0)
-            self._set_target_head(t, desired)
-            p_h = _ease_in_out_cubic((t - self.head_start_t) / self.head_dur)
-            head_angle = self.head_start + (self.head_target - self.head_start) * p_h
-        else:
-            sway = math.sin(t * 1.25 + self.sway_phase) * 2.0
-            nod = 0.0
-            for nt in self.listener_nods:
-                if nt <= t < nt + 0.45:
-                    nod = math.sin(((t - nt) / 0.45) * math.pi) * (4.0 if self.role == "doc" else -4.0)
-                    break
-            head_angle = sway + nod
+        # 3. Head motion (steady grounded head — zero distracting head bobbing/shaking)
+        head_angle = 0.0
 
         # 4. Silky-Smooth Grounded Fluid Motion (ZERO jumping/hopping — smooth continuous sway & lean!)
         body_y = 0.0
