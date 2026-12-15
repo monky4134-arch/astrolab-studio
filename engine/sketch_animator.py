@@ -1411,8 +1411,8 @@ def render_sketch_video(
         fg_a = alpha_u8[:, :, None]
         np.multiply(bg_u8, inv_a, out=buf_u16, casting="unsafe")
         np.multiply(fg_u8, fg_a, out=tmp_u16, casting="unsafe")
-        buf_u16 += tmp_u16
-        buf_u16 >>= 8
+        np.add(buf_u16, tmp_u16, out=buf_u16)
+        np.right_shift(buf_u16, 8, out=buf_u16)
         np.copyto(out_u8, buf_u16, casting="unsafe")
 
     smooth_hx = float(ox + nw // 2)
