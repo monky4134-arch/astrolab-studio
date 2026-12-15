@@ -557,7 +557,7 @@
         </div>
 
         <div class="card">
-          <div class="grid-2">
+          <div style="display:grid; grid-template-columns:1fr 1fr 1.15fr; gap:14px;">
             <div class="field" style="margin-bottom:0">
               <label data-i18n="project_name">اسم المشروع</label>
               <input type="text" id="projectName" placeholder="astro_demo" />
@@ -565,6 +565,10 @@
             <div class="field" style="margin-bottom:0">
               <label data-i18n="episode_title">عنوان الحلقة</label>
               <input type="text" id="episodeTitle" placeholder="Event Horizons & Relativity" />
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label data-i18n="ep_guest">ضيف الحلقة (Episode Guest)</label>
+              <select id="episodeGuestTop"></select>
             </div>
           </div>
         </div>
@@ -1269,6 +1273,7 @@
       $("directorBackend").value = st.backend || "gemini";
       if (st.gemini_model) $("geminiModel").value = st.gemini_model;
       $("episodeGuest").value = st.episode_guest || "dr_nova";
+      if ($("episodeGuestTop")) $("episodeGuestTop").value = st.episode_guest || "dr_nova";
       $("chkLockGuest").checked = st.lock_guest !== false;
       $("voiceEngine").value = st.voice_engine || "kokoro";
       if (st.host_voice) $("hostVoice").value = st.host_voice;
@@ -1497,6 +1502,14 @@
       meta = data;
       fillSelect($("projectsSelect"), data.projects || ["astro_demo"]);
       fillSelect($("episodeGuest"), data.guests || [], g => g.id, g => g.label);
+      fillSelect($("episodeGuestTop"), data.guests || [], g => g.id, g => g.label);
+      $("episodeGuestTop").addEventListener("change", () => {
+        $("episodeGuest").value = $("episodeGuestTop").value;
+        $("episodeGuest").dispatchEvent(new Event("change"));
+      });
+      $("episodeGuest").addEventListener("change", () => {
+        if ($("episodeGuestTop")) $("episodeGuestTop").value = $("episodeGuest").value;
+      });
       fillSelect($("hostVoice"), data.kokoro_voices || []);
       fillSelect($("guestVoice"), data.kokoro_voices || []);
       fillSelect($("geminiModel"), data.gemini_models || ["Auto (Latest Flash)"]);
