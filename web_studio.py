@@ -496,12 +496,55 @@ class StudioHandler(BaseHTTPRequestHandler):
                         time.sleep(0.8)
                 if not raw_code:
                     raise last_err or RuntimeError("All Gemini models busy; try again shortly.")
-                # Strip markdown fences if model included them
-                code = re.sub(r"^```[a-zA-Z]*\s*", "", raw_code.strip())
-                code = re.sub(r"\s*```$", "", code).strip()
-                if "<svg" not in code or "return" not in code:
-                    raise RuntimeError("AI did not return a valid animated SVG simulation.")
-                _append_log(f"[Live Sim AI] Generated custom 30fps simulation for '{topic}'")
+                # Strip markdown fences & accidental function wrapper
+                def _clean_sim_code(raw: str) -> str:
+                    c = re.sub(r"^```[a-zA-Z]*\s*", "", (raw or "").strip())
+                    c = re.sub(r"\s*```$", "", c).strip()
+                    m_fn = re.match(r"^(?:function\s*\w*\s*\([^)]*\)|(?:\([^)]*\)|t)\s*=>)\s*\{([\s\S]*)\}\s*;?$", c)
+                    if m_fn:
+                        c = m_fn.group(1).strip()
+                    return c
+
+                def _validate_sim_code(c: str) -> str | None:
+                    if "<svg" not in c or "</svg>" not in c:
+                        return "Missing <svg>...</svg> tag in returned template literal."
+                    if "return" not in c:
+                        return "Missing `return` statement."
+                    if c.count("`") % 2 != 0:
+                        return "Unbalanced template-literal backticks (`)."
+                    if c.count("{") != c.count("}") or c.count("(") != c.count(")"):
+                        return "Unbalanced braces or parentheses."
+                    return None
+
+                code = _clean_sim_code(raw_code)
+                err_msg = _validate_sim_code(code)
+                # Manim-Generator style Self-Healing Reviewer Pass (auto-fixes broken AI code once!)
+                if err_msg:
+                    _append_log(f"[Live Sim AI] Reviewer caught issue ({err_msg}); auto-fixing...")
+                    fix_prompt = (
+                        f"Fix this JavaScript SVG simulation function body for '{topic}'.\n"
+                        f"Error found: {err_msg}\n\nBroken code:\n{code}\n\n"
+                        "Return ONLY the fixed inner JS function body (no markdown fences, no function wrapper) "
+                        "that takes `t` and ends with `return `<svg width=\"640\" height=\"250\" viewBox=\"0 0 640 250\">...</svg>`;`."
+                    )
+                    fix_payload = {"contents": [{"parts": [{"text": fix_prompt}]}], "generationConfig": {"temperature": 0.2}}
+                    try:
+                        fix_url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidates[0]}:generateContent"
+
+                        def _call_fix(api_key: str) -> str:
+                            r2 = requests.post(fix_url, params={"key": api_key}, json=fix_payload, timeout=60)
+                            if not r2.ok:
+                                raise RuntimeError(f"Fix error {r2.status_code}")
+                            parts2 = (r2.json().get("candidates", [{}])[0].get("content") or {}).get("parts") or []
+                            return "\n".join(p.get("text", "") for p in parts2 if p.get("text")).strip()
+
+                        code = _clean_sim_code(pool.execute_with_failover(_call_fix))
+                        err_msg = _validate_sim_code(code)
+                    except Exception:
+                        pass
+                if err_msg:
+                    raise RuntimeError(f"AI simulation validation failed: {err_msg}")
+                _append_log(f"[Live Sim AI] Verified & ready: custom 30fps simulation for '{topic}'")
                 return self._send_json({"ok": True, "code": code, "topic": topic})
             except Exception as exc:
                 _append_log(f"[Live Sim AI Error] {exc}")

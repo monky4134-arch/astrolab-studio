@@ -351,7 +351,36 @@ def export_youtube_pack(
     )
     seo_path.write_text(seo_txt, encoding="utf-8")
 
-    return {"srt": srt_path, "chapters": chap_path, "thumbnail": thumb_path, "seo": seo_path}
+    # 4. Auto-export Pro CMX 3600 Timeline EDL (Premiere Pro / DaVinci Resolve / Final Cut)
+    edl_path = out_root / "timeline.edl"
+
+    def _tc(sec: float, fps: int = 30) -> str:
+        total_f = max(0, int(round(sec * fps)))
+        h = total_f // (3600 * fps)
+        rem = total_f % (3600 * fps)
+        m = rem // (60 * fps)
+        rem %= (60 * fps)
+        s = rem // fps
+        f = rem % fps
+        return f"{h:02d}:{m:02d}:{s:02d}:{f:02d}"
+
+    edl_lines = [f"TITLE: {(episode_title or 'ASTROLAB').upper()}", "FCM: NON-DROP FRAME", ""]
+    rec_t = float(title_card_dur)
+    ev = 1
+    for idx, dur in clip_durations:
+        if idx < 0 or idx >= len(clips):
+            rec_t += dur
+            continue
+        mode = clips[idx].get("mode") or "two_shot"
+        clip_name = f"clip_{idx + 1:02d}_{mode}.mp4"
+        edl_lines.append(f"{ev:03d}  AX       AA/V  C        {_tc(0.0)} {_tc(dur)} {_tc(rec_t)} {_tc(rec_t + dur)}")
+        edl_lines.append(f"* FROM CLIP NAME: {clip_name}")
+        edl_lines.append("")
+        rec_t += dur
+        ev += 1
+    edl_path.write_text("\n".join(edl_lines), encoding="utf-8")
+
+    return {"srt": srt_path, "chapters": chap_path, "thumbnail": thumb_path, "seo": seo_path, "edl": edl_path}
 
 
 def render_ctr_thumbnail(

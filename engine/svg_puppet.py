@@ -1196,6 +1196,27 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     transform: scale(1.12);
     text-shadow: 0 5px 20px rgba(255, 212, 59, 0.55), 0 4px 12px rgba(0, 0, 0, 0.8);
   }}
+  /* Caption Style Variants (MoneyPrinterTurbo / CapCut Inspired) */
+  #caption_bar.cap-capcut .cap-word.active {{
+    color: #0B1120; -webkit-text-stroke: 0px transparent; text-shadow: none;
+    background: linear-gradient(90deg, #FBBF24, #F59E0B);
+    padding: 2px 16px; border-radius: 14px; transform: scale(1.14);
+    box-shadow: 0 6px 22px rgba(251, 191, 36, 0.55);
+  }}
+  #caption_bar.cap-neon {{
+    background: rgba(5, 10, 24, 0.62); border: 2px solid rgba(56, 189, 248, 0.45);
+    border-radius: 18px; padding: 10px 26px;
+  }}
+  #caption_bar.cap-neon .cap-word.active {{
+    color: #38BDF8; -webkit-text-stroke: 6px #071226;
+    text-shadow: 0 0 22px rgba(56, 189, 248, 0.85);
+  }}
+  #caption_bar.cap-minimal {{
+    background: rgba(8, 12, 22, 0.72); border-radius: 12px; padding: 8px 24px;
+    font-weight: 700;
+  }}
+  #caption_bar.cap-minimal .cap-word {{ -webkit-text-stroke: 0px transparent; text-shadow: none; color: #E2E8F0; }}
+  #caption_bar.cap-minimal .cap-word.active {{ color: #FFFFFF; transform: scale(1.06); -webkit-text-stroke: 0px transparent; text-shadow: 0 0 12px rgba(255,255,255,0.45); }}
   /* Optional Transparent Doodle Accent (off by default, no clunky white circle) */
   #prop_popup {{
     position: absolute; width: 120px; height: 120px;
@@ -2740,13 +2761,22 @@ window.applyFrame = function(frame) {{
     }}
   }}
 
-  // Animated Broadcast Captions (word-by-word highlight)
+  // Animated Broadcast Captions (word-by-word highlight + MoneyPrinterTurbo/CapCut Style Presets)
   const capBar = document.getElementById("caption_bar");
   if (capBar) {{
     const capWords = frame.caption_words || [];
     const capIdx = frame.caption_active_idx ?? -1;
     if (!isOverlay && frame.show_captions && capWords.length > 0) {{
       capBar.style.display = "block";
+      const cfx = frame.char_fx || {{}};
+      const cStyle = cfx.caption_style || "cosmic_gold";
+      const cPos = cfx.caption_pos || "bottom";
+      const cSize = cfx.caption_size || "medium";
+      capBar.className = cStyle === "capcut_pop" ? "cap-capcut" : (cStyle === "neon_cyan" ? "cap-neon" : (cStyle === "minimal_clean" ? "cap-minimal" : ""));
+      capBar.style.fontSize = cSize === "large" ? "60px" : (cSize === "small" ? "38px" : "48px");
+      capBar.style.top = cPos === "top" ? "96px" : (cPos === "center" ? "50%" : "auto");
+      capBar.style.bottom = cPos === "bottom" ? "54px" : "auto";
+      capBar.style.transform = cPos === "center" ? "translate(-50%, -50%)" : "translateX(-50%)";
       capBar.innerHTML = capWords.map((w, i) =>
         `<span class="cap-word${{i === capIdx ? " active" : ""}}">${{w}}</span>`
       ).join(" ");

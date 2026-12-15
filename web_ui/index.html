@@ -611,7 +611,10 @@
           <div class="card" style="padding:14px;">
             <div class="card-title">
               <span data-i18n="scenes_lbl">مشاهد الحلقة</span>
-              <button class="btn btn-sm btn-primary" id="btnAddScene" data-i18n="add_scene">+ مشهد</button>
+              <div class="row" style="gap:6px;">
+                <button class="btn btn-sm" id="btnAutoSims" title="Auto-assign the best matching physics simulation to all board scenes">⚡ Auto Sims</button>
+                <button class="btn btn-sm btn-primary" id="btnAddScene" data-i18n="add_scene">+ مشهد</button>
+              </div>
             </div>
             <div class="scene-list" id="sceneList"></div>
           </div>
@@ -910,6 +913,33 @@
               <label class="toggle-item"><span data-i18n="lively_mode">حيوية عالية</span><div class="switch"><input type="checkbox" id="chkLively" checked /><span class="slider"></span></div></label>
               <label class="toggle-item"><span data-i18n="recap_card">ملخص النهاية</span><div class="switch"><input type="checkbox" id="chkSummaryCard" checked /><span class="slider"></span></div></label>
               <label class="toggle-item"><span data-i18n="nameplates">شريط الاسم</span><div class="switch"><input type="checkbox" id="chkNameplates" /><span class="slider"></span></div></label>
+            </div>
+            <div style="display:grid; grid-template-columns:1.2fr 1fr 0.9fr; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+              <div class="field" style="margin-bottom:0;">
+                <label>Caption Style</label>
+                <select id="capStyle">
+                  <option value="cosmic_gold">Cosmic Gold</option>
+                  <option value="capcut_pop">CapCut Pop Box</option>
+                  <option value="neon_cyan">Neon Cyan</option>
+                  <option value="minimal_clean">Minimal Clean</option>
+                </select>
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label>Position</label>
+                <select id="capPos">
+                  <option value="bottom">Bottom</option>
+                  <option value="center">Center (Shorts)</option>
+                  <option value="top">Top</option>
+                </select>
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label>Size</label>
+                <select id="capSize">
+                  <option value="small">Small</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="large">Large</option>
+                </select>
+              </div>
             </div>
           </div>
         </div>
@@ -1266,6 +1296,9 @@
         host_glasses: $("chkHostGlasses").checked,
         guest_outfit: $("colGuestOutfit").value,
         guest_hair: $("colGuestHair").value,
+        caption_style: $("capStyle").value || "cosmic_gold",
+        caption_pos: $("capPos").value || "bottom",
+        caption_size: $("capSize").value || "medium",
       };
       return appState;
     }
@@ -1315,6 +1348,9 @@
       $("chkHostGlasses").checked = !!fx.host_glasses;
       $("colGuestOutfit").value = fx.guest_outfit || "#4A3F6B";
       $("colGuestHair").value = fx.guest_hair || "#3A2A24";
+      $("capStyle").value = fx.caption_style || "cosmic_gold";
+      $("capPos").value = fx.caption_pos || "bottom";
+      $("capSize").value = fx.caption_size || "medium";
       selectedIdx = 0;
       renderSceneList();
       if ((appState.clips || []).length) loadClipToInspector(0);
@@ -1917,6 +1953,48 @@
         const el = $(id);
         if (el) el.addEventListener("change", () => { applyCurrentClipEdits(false); renderSceneList(); saveSession(false); });
       });
+
+      // --- 1-Click Auto-Match Best Physics Simulations to All Board Scenes ---
+      $("btnAutoSims").onclick = () => {
+        const clips = appState.clips || [];
+        if (!clips.length) return;
+        const rules = [
+          [/wormhole|bridge|tunnel|shortcut/i, "wormhole_bridge"],
+          [/gravitational wave|ligo|ripple|merger|collide/i, "gravitational_waves"],
+          [/time dilation|clock|slower|time travel|freeze|stop/i, "time_dilation_clocks"],
+          [/entangle|spooky|spin|quantum/i, "quantum_entanglement"],
+          [/double slit|interference|wave.?particle|slit/i, "double_slit"],
+          [/pulsar|neutron star|lighthouse|jet/i, "pulsar_beam"],
+          [/supernova|explode|explosion|collapse/i, "supernova_collapse"],
+          [/big bang|inflation|expand|hubble/i, "big_bang_inflation"],
+          [/dark matter|halo|rotation curve|galaxy/i, "dark_matter_halo"],
+          [/hawking|evaporat|virtual particle/i, "hawking_radiation"],
+          [/doppler|redshift|blueshift|wavelength|spectrum/i, "doppler_wave"],
+          [/orbit|kepler|ellipse|planet|solar system/i, "kepler_orbit"],
+          [/black hole|event horizon|schwarzschild|singularity/i, "black_hole_sim"],
+          [/gravity|relativity|spacetime|curvature|einstein|mass/i, "spacetime_well"],
+        ];
+        let matched = 0;
+        clips.forEach((c) => {
+          if (c.mode !== "whiteboard_ref") return;
+          const hay = `${c.text || ""} ${c.whiteboard_text || ""} ${c.chapter || ""}`;
+          for (const [rx, sim] of rules) {
+            if (rx.test(hay)) {
+              c.board_sim = sim;
+              matched++;
+              return;
+            }
+          }
+          c.board_sim = "cosmic_scale";
+          matched++;
+        });
+        loadClipToInspector(selectedIdx);
+        renderSceneList();
+        saveSession(false);
+        showToast(lang === "ar"
+          ? `تم اختيار أفضل محاكاة تلقائياً لـ ${matched} مشهد!`
+          : `Auto-matched physics simulations for ${matched} board scenes!`);
+      };
 
       // --- AI Custom Live Board Simulation Generator ---
       $("btnGenSim").onclick = async () => {
