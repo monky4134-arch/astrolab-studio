@@ -130,6 +130,15 @@ def analyze_phonemes(
     if rhubarb_exe is None:
         return _fallback_cues_from_rms(fallback_rms if fallback_rms is not None else np.zeros(1), fps)
 
+    cache_json = audio_path.with_suffix(".rhubarb.json")
+    if cache_json.exists() and cache_json.stat().st_size > 20:
+        try:
+            cached = json.loads(cache_json.read_text(encoding="utf-8"))
+            if isinstance(cached, list) and cached:
+                return cached
+        except Exception:
+            pass
+
     wav_path = audio_path.with_suffix(".rhubarb16k.wav")
     convert_to_wav(audio_path, wav_path)
 
@@ -137,26 +146,31 @@ def analyze_phonemes(
         tf.write(dialogue_text)
         dialog_path = Path(tf.name)
 
-    try:
+    def _run_rhubarb(recognizer: str, timeout_sec: int) -> list[dict]:
         cmd = [
             str(rhubarb_exe),
             "-f",
             "json",
-            "-d",
-            str(dialog_path),
-            str(wav_path),
+            "--threads",
+            "2",
+            "-r",
+            recognizer,
         ]
+        if recognizer == "pocketSphinx":
+            cmd.extend(["-d", str(dialog_path)])
+        cmd.append(str(wav_path))
         result = subprocess.run(
             cmd,
             check=True,
             capture_output=True,
             text=True,
             encoding="utf-8",
+            timeout=timeout_sec,
             **silent_popen_kwargs(),
         )
         data = json.loads(result.stdout)
         raw_cues = data.get("mouthCues", [])
-        cues = [
+        return [
             {
                 "start": float(c["start"]),
                 "end": float(c["end"]),
@@ -165,6 +179,18 @@ def analyze_phonemes(
             }
             for c in raw_cues
         ]
+
+    try:
+        try:
+            cues = _run_rhubarb("pocketSphinx", timeout_sec=25)
+        except subprocess.TimeoutExpired:
+            print(f"[LipSync] PocketSphinx timed out on {audio_path.name}; retrying fast phonetic mode...")
+            cues = _run_rhubarb("phonetic", timeout_sec=20)
+        if cues:
+            try:
+                cache_json.write_text(json.dumps(cues), encoding="utf-8")
+            except Exception:
+                pass
         return cues
     except Exception as exc:
         print(f"[LipSync] Rhubarb failed on {audio_path.name} ({exc}); using RMS fallback.")
