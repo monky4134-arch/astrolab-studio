@@ -443,6 +443,70 @@ class StudioHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 return self._send_json({"ok": False, "error": str(exc)}, status=500)
 
+        if path == "/api/generate_sim":
+            topic = (body.get("topic") or "").strip()
+            if not topic:
+                return self._send_json({"ok": False, "error": "Enter a physics/astronomy topic first!"}, status=400)
+            prompt = (
+                f"Create a clean, visually stunning, animated 2D SVG physics/astronomy simulation for: {topic}\n"
+                "(Even if the topic is in Arabic, all labels inside the SVG MUST be in crisp English.)\n\n"
+                "OUTPUT RULES (STRICT):\n"
+                "- Output ONLY the body of a JavaScript function that takes parameter `t` (time in seconds, float >= 0) "
+                "and returns a template literal string containing `<svg width=\"640\" height=\"250\" viewBox=\"0 0 640 250\">...</svg>`.\n"
+                "- Do NOT wrap in markdown ``` fences, do NOT include `function(...) {` or `}` wrapper — ONLY the inner JS statements ending with `return `<svg ...>...</svg>`;`.\n"
+                "- Use smooth animations driven by `t` (e.g. `Math.sin(t * ...)`, `(t * 60) % 360`, pulsing glow, orbiting bodies, flowing waves/particles).\n"
+                "- Design for a dark cosmic observatory chalkboard (#0C162C): use bright cyan (#38BDF8 / #4CC9F0), gold (#FFE66D / #E9C46A), coral (#F4A261), emerald (#34D399), purple (#A78BFA), and crisp white (#FAF7F2) labels.\n"
+                "- Include 2-4 clear short English scientific labels inside the 640x250 canvas (keep all text inside x=30..610, y=28..238).\n"
+                "- Keep it self-contained, fast, and 100% syntax-error free (no external URLs, no DOM access, only pure JS + Math + SVG string)."
+            )
+            try:
+                pool = get_key_pool(BASE_DIR)
+                if pool.count == 0:
+                    raise RuntimeError("No Gemini API keys configured in .env")
+                avail = get_available_gemini_models(BASE_DIR) or []
+                candidates: list[str] = []
+                for m in avail + ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.0-flash-lite"]:
+                    if m and m not in candidates:
+                        candidates.append(m)
+                payload = {
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.55},
+                }
+                raw_code = ""
+                last_err: Exception | None = None
+                for model_id in candidates[:6]:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
+
+                    def _call_sim(api_key: str, _u: str = url) -> str:
+                        resp = requests.post(_u, params={"key": api_key}, json=payload, timeout=75)
+                        if not resp.ok:
+                            raise RuntimeError(f"Gemini error ({resp.status_code}) on {model_id}")
+                        cands = resp.json().get("candidates") or []
+                        if not cands:
+                            raise RuntimeError("Empty Gemini response")
+                        parts = (cands[0].get("content") or {}).get("parts") or []
+                        return "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+
+                    try:
+                        raw_code = pool.execute_with_failover(_call_sim)
+                        if raw_code:
+                            break
+                    except Exception as err:
+                        last_err = err
+                        time.sleep(0.8)
+                if not raw_code:
+                    raise last_err or RuntimeError("All Gemini models busy; try again shortly.")
+                # Strip markdown fences if model included them
+                code = re.sub(r"^```[a-zA-Z]*\s*", "", raw_code.strip())
+                code = re.sub(r"\s*```$", "", code).strip()
+                if "<svg" not in code or "return" not in code:
+                    raise RuntimeError("AI did not return a valid animated SVG simulation.")
+                _append_log(f"[Live Sim AI] Generated custom 30fps simulation for '{topic}'")
+                return self._send_json({"ok": True, "code": code, "topic": topic})
+            except Exception as exc:
+                _append_log(f"[Live Sim AI Error] {exc}")
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
+
         if path == "/api/nasa/download":
             url = (body.get("url") or "").strip()
             nasa_id = re.sub(r"[^A-Za-z0-9_-]", "_", (body.get("nasa_id") or "nasa_img").strip()) or "nasa_img"

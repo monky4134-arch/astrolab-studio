@@ -242,7 +242,12 @@ def _normalize_clips(
         if prop_raw not in valid_props:
             prop_raw = ""
         sim_raw = _coerce_str(c.get("board_sim"), "").strip().lower()
-        valid_sims = {"", "black_hole_sim", "spacetime_well", "kepler_orbit", "doppler_wave", "cosmic_scale"}
+        valid_sims = {
+            "", "black_hole_sim", "spacetime_well", "kepler_orbit", "doppler_wave", "cosmic_scale",
+            "wormhole_bridge", "gravitational_waves", "time_dilation_clocks", "quantum_entanglement",
+            "double_slit", "pulsar_beam", "supernova_collapse", "big_bang_inflation",
+            "dark_matter_halo", "hawking_radiation", "custom_ai",
+        }
         if sim_raw not in valid_sims:
             sim_raw = ""
         clean_text = strip_stage_directions(_coerce_str(c.get("text"), ""))
@@ -266,6 +271,7 @@ def _normalize_clips(
                 "citation": _coerce_str(c.get("citation"), "").strip(),
                 "chart_data": _coerce_str(c.get("chart_data"), "").strip(),
                 "board_sim": sim_raw,
+                "custom_sim_code": _coerce_str(c.get("custom_sim_code"), "").strip(),
                 "quiz_card": _coerce_str(c.get("quiz_card"), "").strip(),
                 "show_nameplate": bool(False if c.get("show_nameplate") is None else c.get("show_nameplate")),
                 "text": clean_text,

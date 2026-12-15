@@ -180,6 +180,7 @@ def render_single_preview_frame(
         "citation": (clip_cfg.get("citation") or "").strip(),
         "chart_items": chart_items,
         "board_sim": (clip_cfg.get("board_sim") or "").strip(),
+        "custom_sim_code": (clip_cfg.get("custom_sim_code") or "").strip(),
         "whiteboard_text": wb_text,
         "whiteboard_media_uri": media_uri,
         "board_revealed": True,

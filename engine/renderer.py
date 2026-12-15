@@ -1343,6 +1343,7 @@ def render_project_clips(
                         "citation": citation_txt,
                         "chart_items": chart_items,
                         "board_sim": board_sim,
+                        "custom_sim_code": (clip_cfg.get("custom_sim_code") or "").strip(),
                         "whiteboard_text": wb_text,
                         "whiteboard_media_uri": wb_media_uri,
                         "board_revealed": board_revealed,

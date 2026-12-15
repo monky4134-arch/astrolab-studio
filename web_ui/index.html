@@ -717,8 +717,15 @@
               </div>
               <div class="grid-2">
                 <div class="field">
-                  <label data-i18n="f_sim">محاكاة السبورة الحية</label>
+                  <label data-i18n="f_sim">محاكاة السبورة الحية (15 Built-in + AI)</label>
                   <select id="clipSim"></select>
+                </div>
+                <div class="field">
+                  <label>✨ AI Live Sim (Generate for ANY Topic)</label>
+                  <div class="row">
+                    <input type="text" id="customSimPrompt" dir="ltr" placeholder="e.g., Dyson Sphere, Warp Drive, Solar Flare..." />
+                    <button class="btn btn-sm btn-primary" id="btnGenSim">✨ Generate</button>
+                  </div>
                 </div>
                 <div class="field">
                   <label data-i18n="chart_lbl">رسم بياني مقارن</label>
@@ -1910,6 +1917,42 @@
         const el = $(id);
         if (el) el.addEventListener("change", () => { applyCurrentClipEdits(false); renderSceneList(); saveSession(false); });
       });
+
+      // --- AI Custom Live Board Simulation Generator ---
+      $("btnGenSim").onclick = async () => {
+        const c = (appState.clips || [])[selectedIdx];
+        if (!c) return showToast("Select a scene first");
+        const topic = ($("customSimPrompt").value || "").trim() || ($("episodeTitle").value || "").trim() || (c.text || "").slice(0, 60);
+        if (!topic) return showToast("Enter a topic for the Live Simulation!");
+        const btn = $("btnGenSim");
+        btn.disabled = true;
+        btn.textContent = "⏳...";
+        try {
+          const r = await api("/api/generate_sim", { method: "POST", body: JSON.stringify({ topic }) });
+          if (r.ok && r.code) {
+            c.custom_sim_code = r.code;
+            c.board_sim = "custom_ai";
+            $("clipSim").value = "custom_ai";
+            if (c.mode !== "whiteboard_ref") {
+              c.mode = "whiteboard_ref";
+              $("clipMode").value = "whiteboard_ref";
+            }
+            if (!["astro_whiteboard", "physics_chalkboard", "star_map_board"].includes(c.background)) {
+              c.background = "astro_whiteboard";
+              $("clipBg").value = "astro_whiteboard";
+            }
+            renderSceneList();
+            await saveSession(false);
+            showToast(lang === "ar" ? `تم توليد محاكاة حية لـ "${topic}"!` : `Live 30fps Simulation ready for "${topic}"!`);
+            $("btnLivePreview").click();
+          } else {
+            alert(r.error || "Could not generate simulation");
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "✨ Generate";
+        }
+      };
 
       pollTelemetry();
       setInterval(pollTelemetry, 2000);

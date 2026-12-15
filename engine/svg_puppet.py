@@ -141,7 +141,25 @@ GUEST_IDS = list(GUEST_CAST.keys())
 GUEST_LABELS = [GUEST_CAST[gid]["label"] for gid in GUEST_IDS]
 GUEST_LABEL_TO_ID = {GUEST_CAST[gid]["label"]: gid for gid in GUEST_IDS}
 PROP_ICONS = ["", "idea", "alert", "black_hole", "rocket", "clock", "atom", "mind_blown"]
-BOARD_SIMS = ["", "black_hole_sim", "spacetime_well", "kepler_orbit", "doppler_wave", "cosmic_scale"]
+BOARD_SIMS = [
+    "",
+    "black_hole_sim",
+    "spacetime_well",
+    "kepler_orbit",
+    "doppler_wave",
+    "cosmic_scale",
+    "wormhole_bridge",
+    "gravitational_waves",
+    "time_dilation_clocks",
+    "quantum_entanglement",
+    "double_slit",
+    "pulsar_beam",
+    "supernova_collapse",
+    "big_bang_inflation",
+    "dark_matter_halo",
+    "hawking_radiation",
+    "custom_ai",
+]
 
 
 def normalize_guest_id(raw: str | None, fallback: str = "dr_nova") -> str:
@@ -2080,6 +2098,181 @@ function renderBoardSimSVG(kind, t) {{
       <text x="565" y="196" text-anchor="middle" fill="#F4A261" font-family="Segoe UI, Arial" font-size="17" font-weight="700">Black Hole</text>
     </svg>`;
   }}
+  if (kind === "wormhole_bridge") {{
+    const pulseX = 110 + ((t * 145) % 420);
+    const rot = (t * 60) % 360;
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <g stroke="#4CC9F0" stroke-width="2.4" fill="none" opacity="0.78">
+        <path d="M 70 50 Q 220 55 270 105 L 370 105 Q 420 55 570 50"/>
+        <path d="M 70 200 Q 220 195 270 145 L 370 145 Q 420 195 570 200"/>
+        <ellipse cx="110" cy="125" rx="28" ry="74"/>
+        <ellipse cx="530" cy="125" rx="28" ry="74"/>
+        <ellipse cx="265" cy="125" rx="14" ry="24" stroke="#E9C46A" stroke-dasharray="6 4" stroke-dashoffset="${{(-rot).toFixed(1)}}"/>
+        <ellipse cx="375" cy="125" rx="14" ry="24" stroke="#E9C46A" stroke-dasharray="6 4" stroke-dashoffset="${{(rot).toFixed(1)}}"/>
+      </g>
+      <line x1="110" y1="125" x2="530" y2="125" stroke="rgba(233,196,106,0.35)" stroke-width="4" stroke-dasharray="8 6"/>
+      <circle cx="${{pulseX.toFixed(1)}}" cy="125" r="9" fill="#FFE66D" stroke="#FFFFFF" stroke-width="3"/>
+      <text x="320" y="34" text-anchor="middle" fill="#E9C46A" font-family="Segoe UI, Arial" font-size="18" font-weight="800">Einstein-Rosen Bridge (Wormhole Throat)</text>
+      <text x="110" y="230" text-anchor="middle" fill="#60A5FA" font-family="Segoe UI, Arial" font-size="16" font-weight="700">Region A</text>
+      <text x="530" y="230" text-anchor="middle" fill="#60A5FA" font-family="Segoe UI, Arial" font-size="16" font-weight="700">Region B (Light-Years Away)</text>
+    </svg>`;
+  }}
+  if (kind === "gravitational_waves") {{
+    const ang = t * 3.4;
+    const x1 = 320 + Math.cos(ang) * 38, y1 = 122 + Math.sin(ang) * 20;
+    const x2 = 320 - Math.cos(ang) * 38, y2 = 122 - Math.sin(ang) * 20;
+    const ph = (t * 1.4) % 1.0;
+    let waves = "";
+    for (let i = 0; i < 5; i++) {{
+      const a = (i + ph) / 5;
+      waves += `<ellipse cx="320" cy="122" rx="${{(58 + a * 225).toFixed(1)}}" ry="${{(28 + a * 92).toFixed(1)}}" fill="none" stroke="#38BDF8" stroke-width="3" opacity="${{(1 - a * 0.82).toFixed(2)}}"/>`;
+    }}
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      ${{waves}}
+      <circle cx="${{x1.toFixed(1)}}" cy="${{y1.toFixed(1)}}" r="16" fill="#05070D" stroke="#F4A261" stroke-width="3.5"/>
+      <circle cx="${{x2.toFixed(1)}}" cy="${{y2.toFixed(1)}}" r="14" fill="#05070D" stroke="#FFE66D" stroke-width="3.5"/>
+      <text x="320" y="234" text-anchor="middle" fill="#38BDF8" font-family="Segoe UI, Arial" font-size="18" font-weight="800">Binary Black Hole Merger • LIGO Spacetime Ripples</text>
+    </svg>`;
+  }}
+  if (kind === "time_dilation_clocks") {{
+    const fastA = (t * 180) % 360;
+    const slowA = (t * 28) % 360;
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <g transform="translate(175, 112)">
+        <circle cx="0" cy="0" r="66" fill="#0F172A" stroke="#38BDF8" stroke-width="5"/>
+        <line x1="0" y1="0" x2="0" y2="-46" stroke="#FAF7F2" stroke-width="5" stroke-linecap="round" transform="rotate(${{fastA.toFixed(1)}})"/>
+        <circle cx="0" cy="0" r="6" fill="#38BDF8"/>
+        <text x="0" y="96" text-anchor="middle" fill="#38BDF8" font-family="Segoe UI, Arial" font-size="17" font-weight="800">EARTH CLOCK (Fast: 1.00s)</text>
+      </g>
+      <text x="320" y="120" text-anchor="middle" fill="#E9C46A" font-family="Segoe UI, Arial" font-size="28" font-weight="900">vs.</text>
+      <g transform="translate(465, 112)">
+        <circle cx="0" cy="0" r="66" fill="#0F172A" stroke="#F4A261" stroke-width="5"/>
+        <line x1="0" y1="0" x2="0" y2="-46" stroke="#FFE66D" stroke-width="5" stroke-linecap="round" transform="rotate(${{slowA.toFixed(1)}})"/>
+        <circle cx="0" cy="0" r="6" fill="#F4A261"/>
+        <text x="0" y="96" text-anchor="middle" fill="#F4A261" font-family="Segoe UI, Arial" font-size="17" font-weight="800">NEAR BLACK HOLE (Slow: 0.15s)</text>
+      </g>
+    </svg>`;
+  }}
+  if (kind === "quantum_entanglement") {{
+    const spin = Math.sin(t * 3.0) >= 0 ? 1 : -1;
+    const waveOffset = (t * 110) % 40;
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <path d="M 150 118 Q 235 76 320 118 T 490 118" fill="none" stroke="#A78BFA" stroke-width="4" stroke-dasharray="12 8" stroke-dashoffset="${{(-waveOffset).toFixed(1)}}"/>
+      <circle cx="150" cy="118" r="40" fill="rgba(56,189,248,0.2)" stroke="#38BDF8" stroke-width="4"/>
+      <line x1="150" y1="${{spin > 0 ? 142 : 94}}" x2="150" y2="${{spin > 0 ? 94 : 142}}" stroke="#FFE66D" stroke-width="6" stroke-linecap="round"/>
+      <polygon points="150,${{spin > 0 ? 84 : 152}} 140,${{spin > 0 ? 102 : 134}} 160,${{spin > 0 ? 102 : 134}}" fill="#FFE66D"/>
+      <circle cx="490" cy="118" r="40" fill="rgba(244,114,182,0.2)" stroke="#F472B6" stroke-width="4"/>
+      <line x1="490" y1="${{spin > 0 ? 94 : 142}}" x2="490" y2="${{spin > 0 ? 142 : 94}}" stroke="#34D399" stroke-width="6" stroke-linecap="round"/>
+      <polygon points="490,${{spin > 0 ? 152 : 84}} 480,${{spin > 0 ? 134 : 102}} 500,${{spin > 0 ? 134 : 102}}" fill="#34D399"/>
+      <text x="320" y="42" text-anchor="middle" fill="#C4B5FD" font-family="Segoe UI, Arial" font-size="18" font-weight="800">Quantum Entanglement (Instant Spin Correlation)</text>
+      <text x="150" y="192" text-anchor="middle" fill="#38BDF8" font-family="Segoe UI, Arial" font-size="16" font-weight="700">Particle A (${{spin > 0 ? "SPIN UP ↑" : "SPIN DOWN ↓"}})</text>
+      <text x="490" y="192" text-anchor="middle" fill="#F472B6" font-family="Segoe UI, Arial" font-size="16" font-weight="700">Particle B (${{spin > 0 ? "SPIN DOWN ↓" : "SPIN UP ↑"}})</text>
+    </svg>`;
+  }}
+  if (kind === "double_slit") {{
+    const ph = (t * 1.8) % 1.0;
+    let arcs = "";
+    for (let i = 0; i < 5; i++) {{
+      const r = 18 + ((i + ph) / 5) * 195;
+      const op = (1 - r / 230).toFixed(2);
+      arcs += `<circle cx="240" cy="92" r="${{r.toFixed(1)}}" fill="none" stroke="#38BDF8" stroke-width="2.5" opacity="${{op}}"/>`;
+      arcs += `<circle cx="240" cy="158" r="${{r.toFixed(1)}}" fill="none" stroke="#38BDF8" stroke-width="2.5" opacity="${{op}}"/>`;
+    }}
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <line x1="70" y1="125" x2="225" y2="125" stroke="#FFE66D" stroke-width="4" stroke-dasharray="10 6"/>
+      <rect x="234" y="25" width="12" height="52" fill="#94A3B8"/>
+      <rect x="234" y="106" width="12" height="38" fill="#94A3B8"/>
+      <rect x="234" y="172" width="12" height="52" fill="#94A3B8"/>
+      <g clip-path="inset(0 0 0 244px)">${{arcs}}</g>
+      <rect x="520" y="25" width="14" height="200" rx="4" fill="#1E293B" stroke="#4CC9F0" stroke-width="2.5"/>
+      <rect x="522" y="54" width="10" height="18" fill="#FFE66D" opacity="0.65"/>
+      <rect x="522" y="92" width="10" height="22" fill="#FFE66D" opacity="0.9"/>
+      <rect x="522" y="116" width="10" height="26" fill="#FFE66D"/>
+      <rect x="522" y="148" width="10" height="22" fill="#FFE66D" opacity="0.9"/>
+      <rect x="522" y="184" width="10" height="18" fill="#FFE66D" opacity="0.65"/>
+      <text x="320" y="242" text-anchor="middle" fill="#FAF7F2" font-family="Segoe UI, Arial" font-size="16" font-weight="700">Double-Slit Wave Interference Pattern</text>
+    </svg>`;
+  }}
+  if (kind === "pulsar_beam") {{
+    const rot = (t * 95) % 360;
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <g transform="translate(320, 122) rotate(${{rot.toFixed(1)}})">
+        <polygon points="0,-16 -26,-165 26,-165" fill="rgba(56,189,248,0.45)"/>
+        <polygon points="0,16 -26,165 26,165" fill="rgba(56,189,248,0.45)"/>
+        <ellipse cx="-52" cy="0" rx="48" ry="68" fill="none" stroke="#A78BFA" stroke-width="2.5" stroke-dasharray="6 5"/>
+        <ellipse cx="52" cy="0" rx="48" ry="68" fill="none" stroke="#A78BFA" stroke-width="2.5" stroke-dasharray="6 5"/>
+        <circle cx="0" cy="0" r="22" fill="#E0F2FE" stroke="#38BDF8" stroke-width="5"/>
+      </g>
+      <text x="320" y="236" text-anchor="middle" fill="#38BDF8" font-family="Segoe UI, Arial" font-size="18" font-weight="800">Spinning Neutron Star Pulsar (Relativistic Jets)</text>
+    </svg>`;
+  }}
+  if (kind === "supernova_collapse") {{
+    const cyc = (t * 0.55) % 1.0;
+    const r = cyc < 0.3 ? (62 - cyc * 140) : (20 + (cyc - 0.3) * 260);
+    const op = cyc < 0.3 ? 0.95 : Math.max(0.15, 1.0 - (cyc - 0.3) * 1.1);
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <circle cx="320" cy="120" r="${{r.toFixed(1)}}" fill="rgba(244,162,97,0.28)" stroke="#F97316" stroke-width="6" opacity="${{op.toFixed(2)}}"/>
+      <circle cx="320" cy="120" r="${{(r * 0.62).toFixed(1)}}" fill="none" stroke="#FFE66D" stroke-width="3.5" opacity="${{op.toFixed(2)}}"/>
+      <circle cx="320" cy="120" r="14" fill="#FFFFFF" stroke="#38BDF8" stroke-width="4"/>
+      <text x="320" y="234" text-anchor="middle" fill="#FBBF24" font-family="Segoe UI, Arial" font-size="18" font-weight="800">Core-Collapse Supernova Shockwave</text>
+    </svg>`;
+  }}
+  if (kind === "big_bang_inflation") {{
+    const sc = 0.25 + ((t * 0.45) % 1.0) * 1.45;
+    const pts = [[-110,-48],[-40,56],[52,-60],[120,38],[-140,22],[95,-14],[14,72],[-75,-64]];
+    const gals = pts.map(([x,y]) => `<circle cx="${{(320+x*sc).toFixed(1)}}" cy="${{(118+y*sc).toFixed(1)}}" r="6" fill="#FFE66D" stroke="#38BDF8" stroke-width="2"/>`).join("");
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <circle cx="320" cy="118" r="${{(22 * sc).toFixed(1)}}" fill="rgba(255,230,109,0.22)" stroke="#F4A261" stroke-width="2"/>
+      ${{gals}}
+      <text x="320" y="234" text-anchor="middle" fill="#FFE66D" font-family="Segoe UI, Arial" font-size="18" font-weight="800">Cosmic Inflation &amp; Expanding Space</text>
+    </svg>`;
+  }}
+  if (kind === "dark_matter_halo") {{
+    const rot = (t * 36) % 360;
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <circle cx="230" cy="122" r="98" fill="rgba(167,139,250,0.18)" stroke="#A78BFA" stroke-width="3" stroke-dasharray="10 6"/>
+      <g transform="translate(230, 122) rotate(${{rot.toFixed(1)}})">
+        <ellipse cx="0" cy="0" rx="70" ry="22" fill="none" stroke="#38BDF8" stroke-width="5"/>
+        <ellipse cx="0" cy="0" rx="52" ry="16" transform="rotate(60)" fill="none" stroke="#FFE66D" stroke-width="4"/>
+        <circle cx="0" cy="0" r="14" fill="#FFFFFF"/>
+      </g>
+      <path d="M 380 184 L 380 62 L 600 62" fill="none" stroke="#94A3B8" stroke-width="2.5" transform="scale(1,1)"/>
+      <line x1="380" y1="184" x2="600" y2="184" stroke="#94A3B8" stroke-width="2.5"/>
+      <path d="M 380 184 Q 425 88 595 92" fill="none" stroke="#A78BFA" stroke-width="4.5"/>
+      <path d="M 380 184 Q 425 96 595 162" fill="none" stroke="#F87171" stroke-width="3" stroke-dasharray="7 5"/>
+      <text x="490" y="82" text-anchor="middle" fill="#A78BFA" font-family="Segoe UI, Arial" font-size="14" font-weight="800">Observed (Dark Matter)</text>
+      <text x="515" y="152" text-anchor="middle" fill="#F87171" font-family="Segoe UI, Arial" font-size="14" font-weight="700">Expected</text>
+      <text x="230" y="236" text-anchor="middle" fill="#C4B5FD" font-family="Segoe UI, Arial" font-size="16" font-weight="800">Dark Matter Halo</text>
+    </svg>`;
+  }}
+  if (kind === "hawking_radiation") {{
+    const p = (t * 0.75) % 1.0;
+    const escX = 372 + p * 185, escY = 122 - p * 54;
+    const fallX = 362 - p * 48, fallY = 122 + p * 12;
+    return `<svg width="640" height="250" viewBox="0 0 640 250">
+      <circle cx="290" cy="122" r="82" fill="none" stroke="#4CC9F0" stroke-width="3" stroke-dasharray="8 6"/>
+      <circle cx="290" cy="122" r="64" fill="#05070D" stroke="#F4A261" stroke-width="4.5"/>
+      <circle cx="${{escX.toFixed(1)}}" cy="${{escY.toFixed(1)}}" r="9" fill="#34D399" stroke="#FFFFFF" stroke-width="2.5"/>
+      <circle cx="${{fallX.toFixed(1)}}" cy="${{fallY.toFixed(1)}}" r="8" fill="#F87171" opacity="${{(1 - p * 0.8).toFixed(2)}}"/>
+      <text x="485" y="54" text-anchor="middle" fill="#34D399" font-family="Segoe UI, Arial" font-size="16" font-weight="800">Escaping Photon (+E)</text>
+      <text x="290" y="230" text-anchor="middle" fill="#F4A261" font-family="Segoe UI, Arial" font-size="17" font-weight="800">Hawking Radiation at the Event Horizon</text>
+    </svg>`;
+  }}
+  return "";
+}}
+
+let _customSimCacheSrc = "";
+let _customSimCacheFn = null;
+function renderCustomBoardSim(code, t) {{
+  if (!code || !code.trim()) return "";
+  try {{
+    if (code !== _customSimCacheSrc) {{
+      _customSimCacheSrc = code;
+      _customSimCacheFn = new Function("t", code);
+    }}
+    const out = _customSimCacheFn ? _customSimCacheFn(t) : "";
+    if (typeof out === "string" && out.includes("<svg")) return out;
+  }} catch (e) {{}}
   return "";
 }}
 
@@ -2412,6 +2605,8 @@ window.applyFrame = function(frame) {{
 
   const chartItems = frame.chart_items || [];
   const simKind = (frame.board_sim || "").trim();
+  const customSimCode = (frame.custom_sim_code || "").trim();
+  const hasSim = !!(simKind || customSimCode);
   if (isWB && !isOverlay && frame.board_revealed) {{
     callout.style.display = "none";
     wbBox.style.display = "flex";
@@ -2421,7 +2616,7 @@ window.applyFrame = function(frame) {{
       wbText.style.display = "none";
       if (wbSim) wbSim.style.display = "none";
       if (wbChart) wbChart.style.display = "none";
-    }} else if (frame.whiteboard_text || chartItems.length > 0 || simKind) {{
+    }} else if (frame.whiteboard_text || chartItems.length > 0 || hasSim) {{
       wbImg.style.display = "none";
       const prog = frame.reveal_progress ?? 1.0;
       if (frame.whiteboard_text) {{
@@ -2438,9 +2633,11 @@ window.applyFrame = function(frame) {{
       }} else {{
         wbText.style.display = "none";
       }}
-      if (wbSim && simKind) {{
+      if (wbSim && hasSim) {{
         wbSim.style.display = "flex";
-        wbSim.innerHTML = renderBoardSimSVG(simKind, tNow);
+        wbSim.innerHTML = (simKind === "custom_ai" || (!simKind && customSimCode))
+          ? renderCustomBoardSim(customSimCode, tNow)
+          : renderBoardSimSVG(simKind, tNow);
       }} else if (wbSim) {{
         wbSim.style.display = "none";
       }}
