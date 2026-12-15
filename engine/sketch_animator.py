@@ -1398,9 +1398,22 @@ def render_sketch_video(
 
     hand_assets = _preprocess_hand_assets() if show_hand else None
     reveal_mask = np.zeros((nh, nw), dtype=np.uint8)
-    board_roi_f = np.broadcast_to(board_bgr.astype(np.float32)[None, None, :], (nh, nw, 3)).copy()
-    line_roi_f = line_roi.astype(np.float32)
-    final_roi_f = final_roi.astype(np.float32)
+    # Pre-allocate reusable low-RAM uint8/uint16 buffers (eliminates per-frame float32 OOM on 8 GB RAM)
+    board_roi_u8 = np.broadcast_to(board_bgr.astype(np.uint8)[None, None, :], (nh, nw, 3)).copy()
+    ink_alpha_u8 = np.clip(ink_alpha * 255.0, 0, 255).astype(np.uint8)
+    buf_u16 = np.empty((nh, nw, 3), dtype=np.uint16)
+    tmp_u16 = np.empty((nh, nw, 3), dtype=np.uint16)
+    drawn_roi = np.empty((nh, nw, 3), dtype=np.uint8)
+    frame = bg_bgr.copy()
+
+    def _blend_u8_inplace(bg_u8: np.ndarray, fg_u8: np.ndarray, alpha_u8: np.ndarray, out_u8: np.ndarray) -> None:
+        inv_a = (255 - alpha_u8)[:, :, None]
+        fg_a = alpha_u8[:, :, None]
+        np.multiply(bg_u8, inv_a, out=buf_u16, casting="unsafe")
+        np.multiply(fg_u8, fg_a, out=tmp_u16, casting="unsafe")
+        buf_u16 += tmp_u16
+        buf_u16 >>= 8
+        np.copyto(out_u8, buf_u16, casting="unsafe")
 
     smooth_hx = float(ox + nw // 2)
     smooth_hy = float(oy + nh // 2)
@@ -1449,7 +1462,11 @@ def render_sketch_video(
     ]
     if audio_wav_path is not None and Path(audio_wav_path).exists():
         ffmpeg_cmd.extend(["-i", str(audio_wav_path), "-c:a", "aac", "-b:a", "192k", "-shortest"])
-    ffmpeg_cmd.extend(["-c:v", "libx264", "-pix_fmt", "yuv420p", str(out_path)])
+    ffmpeg_cmd.extend([
+        "-c:v", "libx264", "-preset", "superfast", "-threads", "2",
+        "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
+        "-pix_fmt", "yuv420p", str(out_path),
+    ])
 
     proc = subprocess.Popen(
         ffmpeg_cmd,
@@ -1461,6 +1478,7 @@ def render_sketch_video(
 
     shade_start_frame = int(round(draw_end_frame * 0.72))
     shade_end_frame = min(total_frames - 1, draw_end_frame + max(1, int(round(fps * 0.35))))
+    wash_roi = np.empty((nh, nw, 3), dtype=np.uint8)
 
     try:
         for f_idx in range(total_frames):
@@ -1484,20 +1502,16 @@ def render_sketch_video(
                     prog = (f_idx - p2_end + 1) / max(1, draw_end_frame - p2_end)
                     tip_roi = _advance_phase(2, p3, p3_cum, p3_tot, prog)
 
-                # Crisp full-contrast reveal (no blur softening that dulls letter strokes!)
-                rev_f = reveal_mask.astype(np.float32) / 255.0
-                eff_ink = (rev_f * ink_alpha)[:, :, None]
-                drawn_f = board_roi_f * (1.0 - eff_ink) + line_roi_f * eff_ink
+                # Zero-allocation crisp uint8 reveal
+                eff_u8 = ((reveal_mask.astype(np.uint16) * ink_alpha_u8) >> 8).astype(np.uint8)
+                _blend_u8_inplace(board_roi_u8, line_roi, eff_u8, drawn_roi)
 
                 # Gently wash in subtle interior shading/fills near the end of drawing
                 if not using_fallback_card and f_idx >= shade_start_frame:
                     wash_p = min(1.0, (f_idx - shade_start_frame) / max(1.0, float(shade_end_frame - shade_start_frame)))
-                    wash_p = wash_p * wash_p * (3.0 - 2.0 * wash_p)
-                    drawn_f = drawn_f * (1.0 - wash_p * 0.75) + (
-                        board_roi_f * (1.0 - rev_f[:, :, None]) + final_roi_f * rev_f[:, :, None]
-                    ) * (wash_p * 0.75)
-
-                drawn_roi = np.clip(drawn_f, 0, 255).astype(np.uint8)
+                    wash_p = wash_p * wash_p * (3.0 - 2.0 * wash_p) * 0.75
+                    _blend_u8_inplace(board_roi_u8, final_roi, reveal_mask, wash_roi)
+                    cv2.addWeighted(drawn_roi, 1.0 - wash_p, wash_roi, wash_p, 0.0, dst=drawn_roi)
             else:
                 if p1 and p_done[0] < len(p1):
                     _advance_phase(0, p1, p1_cum, p1_tot, 1.0)
@@ -1511,13 +1525,12 @@ def render_sketch_video(
                     (f_idx - draw_end_frame + 1) / max(1.0, float(shade_end_frame - draw_end_frame + 1)),
                 )
                 if settle >= 1.0 or using_fallback_card:
-                    drawn_roi = final_roi
+                    np.copyto(drawn_roi, final_roi)
                 else:
-                    rev_f = reveal_mask.astype(np.float32) / 255.0
-                    eff_m = np.clip(rev_f + (1.0 - rev_f) * settle, 0.0, 1.0)[:, :, None]
-                    drawn_roi = np.clip(board_roi_f * (1.0 - eff_m) + final_roi_f * eff_m, 0, 255).astype(np.uint8)
+                    eff_u8 = np.clip(reveal_mask.astype(np.uint16) + int(round((255 - 0) * settle)), 0, 255).astype(np.uint8)
+                    _blend_u8_inplace(board_roi_u8, final_roi, eff_u8, drawn_roi)
 
-            frame = bg_bgr.copy()
+            np.copyto(frame, bg_bgr)
             frame[oy : oy + nh, ox : ox + nw] = drawn_roi
 
             if show_hand and hand_assets is not None:
