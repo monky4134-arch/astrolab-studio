@@ -159,7 +159,7 @@ def render_single_preview_frame(
                     vals.append((lbl.strip(), rhs.strip(), float(m.group(0))))
         if vals:
             max_v = max(v[2] for v in vals) or 1.0
-            chart_items = [{"label": l, "display": d, "pct": max(6.0, min(100.0, (v / max_v) * 100.0))} for l, d, v in vals[:5]]
+            chart_items = [{"label": l, "display": d, "value": v, "pct": max(6.0, min(100.0, (v / max_v) * 100.0))} for l, d, v in vals[:5]]
 
     payload = {
         "t": 1.6,
@@ -488,7 +488,7 @@ def generate_youtube_seo_pack(
     # Try Gemini API for tailored viral YouTube SEO first
     try:
         pool = get_key_pool()
-        api_key = pool.get_next_key() if pool and pool.has_keys() else ""
+        api_key = pool.get_key()[1] if pool and pool.has_keys() else ""
         if api_key:
             prompt = (
                 "You are a top YouTube growth strategist for an astrophysics & astronomy edutainment channel (AstroLab).\n"
@@ -502,9 +502,10 @@ def generate_youtube_seo_pack(
                 '"pinned_comment": "1 engaging question to spark comments", '
                 '"next_video_hook": "short 6-10 word teaser for the End Screen"}'
             )
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+            url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
             resp = requests.post(
                 url,
+                headers={"x-goog-api-key": api_key},
                 json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json"}},
                 timeout=22,
             )

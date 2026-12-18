@@ -9,6 +9,7 @@ Standalone AI Director (director.py) for AstroLab Studio (v7).
 - Strips all parenthetical/bracketed stage directions from spoken text
 """
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -117,9 +118,40 @@ def _coerce_float(val: object, default: float = 0.0) -> float:
     if val is None or val == "":
         return default
     try:
-        return float(val)  # type: ignore[arg-type]
+        num = float(val)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return default
+    return num if math.isfinite(num) else default
+
+
+def _coerce_bool(val: object, default: bool = False) -> bool:
+    """Explicit bool coercion: accepts bools, numbers and 'true'/'false' strings."""
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val) and math.isfinite(float(val))
+    if isinstance(val, str):
+        low = val.strip().lower()
+        if low in ("true", "yes", "1", "on"):
+            return True
+        if low in ("false", "no", "0", "off", ""):
+            return False
+    return default
+
+
+def _coerce_choice(val: object, valid: set, default: str) -> str:
+    """Return the lowercased value if whitelisted, else the default."""
+    choice = _coerce_str(val, default).strip().lower()
+    return choice if choice in valid else default
+
+
+def _strip_json_fences(text: str) -> str:
+    """Strip a surrounding markdown code fence (```json ... ```) if present."""
+    cleaned = (text or "").strip()
+    m = re.match(r"^```(?:json)?\s*(.*?)\s*```$", cleaned, re.DOTALL | re.IGNORECASE)
+    return m.group(1).strip() if m else cleaned
 
 
 def strip_stage_directions(text: str | None) -> str:
@@ -251,6 +283,27 @@ def _normalize_clips(
         if sim_raw not in valid_sims:
             sim_raw = ""
         clean_text = strip_stage_directions(_coerce_str(c.get("text"), ""))
+        if not clean_text:
+            continue
+        valid_emotions = {
+            "neutral", "playful", "excited", "amazed", "sarcastic", "angry",
+            "shocked", "laughing", "facepalm", "skeptical", "confused",
+        }
+        valid_arms = {
+            "rest", "explain_open", "both_hands_open", "point_up", "point_friend",
+            "hip", "shrug", "fist", "wave", "hands_on_head", "facepalm", "scratch_head",
+        }
+        valid_sfx = {
+            "", "pop", "whoosh", "ding", "cosmic_boom", "sparkle", "sci_fi_blip",
+            "chalk", "boing", "wow_shimmer", "gasp_whoosh", "comic_pop",
+        }
+        valid_cameras = {
+            "auto_speaker_focus", "dramatic_punch_in", "none",
+            "slow_zoom_in", "focus_speaker", "zoom_to_board",
+        }
+        valid_moves = {"none", "walk_to_board", "step_forward", "step_back"}
+        valid_overlay_formats = {"green_screen", "transparent"}
+        valid_sketch_styles = {"diagram", "photo"}
         wb_text = _coerce_str(c.get("whiteboard_text"), "").strip()
         if mode in ("whiteboard_ref", "whiteboard_sketch") and not wb_text:
             wb_text = _extract_highlight_board_text(clean_text)
@@ -271,27 +324,27 @@ def _normalize_clips(
                 "citation": _coerce_str(c.get("citation"), "").strip(),
                 "chart_data": _coerce_str(c.get("chart_data"), "").strip(),
                 "board_sim": sim_raw,
-                "custom_sim_code": _coerce_str(c.get("custom_sim_code"), "").strip(),
+                "custom_sim_code": "",  # never pass model-supplied code through
                 "quiz_card": _coerce_str(c.get("quiz_card"), "").strip(),
-                "show_nameplate": bool(False if c.get("show_nameplate") is None else c.get("show_nameplate")),
+                "show_nameplate": _coerce_bool(c.get("show_nameplate"), False),
                 "text": clean_text,
-                "doc_emotion": _coerce_str(c.get("doc_emotion"), "neutral").strip() or "neutral",
-                "friend_emotion": _coerce_str(c.get("friend_emotion"), "neutral").strip() or "neutral",
-                "doc_arm": _coerce_str(c.get("doc_arm"), "explain_open").strip() or "explain_open",
-                "friend_arm": _coerce_str(c.get("friend_arm"), "hip").strip() or "hip",
+                "doc_emotion": _coerce_choice(c.get("doc_emotion"), valid_emotions, "neutral"),
+                "friend_emotion": _coerce_choice(c.get("friend_emotion"), valid_emotions, "neutral"),
+                "doc_arm": _coerce_choice(c.get("doc_arm"), valid_arms, "explain_open"),
+                "friend_arm": _coerce_choice(c.get("friend_arm"), valid_arms, "hip"),
                 "whiteboard_text": wb_text,
-                "whiteboard_image": _coerce_str(c.get("whiteboard_image"), "").strip(),
-                "sketch_video": _coerce_str(c.get("sketch_video"), "").strip(),
+                "whiteboard_image": "",  # never pass model-supplied media paths through
+                "sketch_video": "",  # never pass model-supplied media paths through
                 "sketch_prompt": sketch_prompt,
-                "board_reveal_delay": _coerce_float(c.get("board_reveal_delay"), 0.0),
-                "sfx": _coerce_str(c.get("sfx"), "").strip(),
+                "board_reveal_delay": min(30.0, max(0.0, _coerce_float(c.get("board_reveal_delay"), 0.0))),
+                "sfx": _coerce_choice(c.get("sfx"), valid_sfx, ""),
                 "prop_icon": prop_raw,
-                "camera": _coerce_str(c.get("camera"), "auto_speaker_focus").strip() or "auto_speaker_focus",
-                "move_action": _coerce_str(c.get("move_action"), "none").strip() or "none",
-                "sketch_style": _coerce_str(c.get("sketch_style"), "diagram").strip() or "diagram",
-                "show_hand": bool(True if c.get("show_hand") is None else c.get("show_hand")),
-                "reveal_color": bool(True if c.get("reveal_color") is None else c.get("reveal_color")),
-                "overlay_format": _coerce_str(c.get("overlay_format"), "green_screen").strip() or "green_screen",
+                "camera": _coerce_choice(c.get("camera"), valid_cameras, "auto_speaker_focus"),
+                "move_action": _coerce_choice(c.get("move_action"), valid_moves, "none"),
+                "sketch_style": _coerce_choice(c.get("sketch_style"), valid_sketch_styles, "diagram"),
+                "show_hand": _coerce_bool(c.get("show_hand"), True),
+                "reveal_color": _coerce_bool(c.get("reveal_color"), True),
+                "overlay_format": _coerce_choice(c.get("overlay_format"), valid_overlay_formats, "green_screen"),
             }
         )
     return normalized
@@ -334,7 +387,7 @@ def get_available_gemini_models(base_dir: Path | None = None) -> list[str]:
     url = "https://generativelanguage.googleapis.com/v1beta/models"
     try:
         def _list(api_key: str) -> list[dict]:
-            resp = requests.get(url, params={"key": api_key, "pageSize": 100}, timeout=MODELS_LIST_TIMEOUT)
+            resp = requests.get(url, params={"pageSize": 100}, headers={"x-goog-api-key": api_key}, timeout=MODELS_LIST_TIMEOUT)
             if not resp.ok:
                 raise RuntimeError(f"models.list failed ({resp.status_code})")
             return resp.json().get("models", [])
@@ -366,6 +419,10 @@ class _EmptyResponseError(RuntimeError):
     """Raised when Gemini returns an empty response (e.g., safety/token stop or missing text)."""
 
 
+class _InvalidResponseError(RuntimeError):
+    """Raised when Gemini returns unparseable JSON; retryable with another model/key."""
+
+
 def _call_gemini(prompt: str, api_key: str, model: str) -> list[dict]:
     """Call Gemini REST API with 75s timeout, JSON mode, and thinkingBudget=0 for fast output."""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -373,14 +430,15 @@ def _call_gemini(prompt: str, api_key: str, model: str) -> list[dict]:
         "contents": [{"parts": [{"text": f"{SYSTEM_PROMPT}\n\n{prompt}"}]}],
         "generationConfig": {
             "temperature": 0.35,
+            "maxOutputTokens": 32768,
             "responseMimeType": "application/json",
             "thinkingConfig": {"thinkingBudget": 0},
         },
     }
-    resp = requests.post(url, params={"key": api_key}, json=payload, timeout=HTTP_TIMEOUT_SECONDS)
+    resp = requests.post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=HTTP_TIMEOUT_SECONDS)
     if resp.status_code == 400 and "thinking" in (getattr(resp, "text", None) or "").lower():
         payload["generationConfig"].pop("thinkingConfig", None)
-        resp = requests.post(url, params={"key": api_key}, json=payload, timeout=HTTP_TIMEOUT_SECONDS)
+        resp = requests.post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=HTTP_TIMEOUT_SECONDS)
     if not resp.ok:
         try:
             err_msg = _coerce_str(resp.json().get("error", {}).get("message"), (getattr(resp, "text", None) or "")[:300])
@@ -407,7 +465,12 @@ def _call_gemini(prompt: str, api_key: str, model: str) -> list[dict]:
             f"Gemini model '{model}' returned empty text (finish_reason={finish_reason})."
         )
 
-    parsed = json.loads(raw_text)
+    try:
+        parsed = json.loads(_strip_json_fences(raw_text))
+    except json.JSONDecodeError as exc:
+        raise _InvalidResponseError(
+            f"Gemini model '{model}' returned invalid JSON ({exc}); retrying with another model/key."
+        ) from exc
     if not isinstance(parsed, list) or len(parsed) == 0:
         raise _EmptyResponseError(
             f"Gemini model '{model}' returned an empty or non-array JSON response (finish_reason={finish_reason})."
@@ -425,7 +488,7 @@ def _call_ollama(prompt: str, model: str = "llama3.2") -> list[dict]:
     }
     resp = requests.post(url, json=payload, timeout=90)
     resp.raise_for_status()
-    raw = _coerce_str(resp.json().get("response"), "").strip()
+    raw = _strip_json_fences(_coerce_str(resp.json().get("response"), "").strip())
     start, end = raw.find("["), raw.rfind("]")
     if start == -1 or end == -1:
         raise RuntimeError("Ollama did not return a JSON array.")
@@ -761,7 +824,7 @@ def generate_clips(
             log(f"[Director] Used Gemini model: {model_name}")
             _log_mode_summary_and_sketch_prompts(clips, log)
             return clips, f"AI Director ({model_name}): generated {len(clips)} clips."
-        except _EmptyResponseError as empty_err:
+        except (_EmptyResponseError, _InvalidResponseError) as empty_err:
             last_err = empty_err
             log(f"[Director] Warning: {empty_err}")
             if idx < len(candidates) - 1:
@@ -784,7 +847,7 @@ def generate_clips(
             log(f"[Director] Warning: Gemini failed ({str(err)[:160]}); falling back to local rule-based splitter.")
             break
 
-    log("[Director] Running local rule-based script splitter fallback.")
+    log("[Director] All Gemini attempts failed; falling back to OFFLINE rule-based script splitter.")
     clips = _offline_parse(safe_script, safe_instructions, lock_episode_guest=lock_episode_guest, academic_level=academic_level)
     _log_mode_summary_and_sketch_prompts(clips, log)
     reason = str(last_err) if last_err else "Gemini unavailable"

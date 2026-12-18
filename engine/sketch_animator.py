@@ -118,7 +118,7 @@ def _discover_image_models(base_dir: Path | None = None) -> list[str]:
     def _fetch(api_key: str) -> list[str]:
         resp = requests.get(
             "https://generativelanguage.googleapis.com/v1beta/models",
-            params={"key": api_key, "pageSize": 200},
+            params={"pageSize": 200}, headers={"x-goog-api-key": api_key},
             timeout=15,
         )
         if resp.status_code != 200:
@@ -229,7 +229,7 @@ def _call_gemini_image_model(api_key: str, model_name: str, prompt: str) -> byte
             "instances": [{"prompt": prompt}],
             "parameters": {"sampleCount": 1, "aspectRatio": "16:9"},
         }
-        resp = requests.post(url, params={"key": api_key}, json=payload, timeout=IMAGE_HTTP_TIMEOUT)
+        resp = requests.post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=IMAGE_HTTP_TIMEOUT)
         if resp.status_code != 200:
             raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:220]}")
         preds = resp.json().get("predictions") or []
@@ -245,7 +245,7 @@ def _call_gemini_image_model(api_key: str, model_name: str, prompt: str) -> byte
             "imageConfig": {"aspectRatio": "16:9"},
         },
     }
-    resp = requests.post(url, params={"key": api_key}, json=payload, timeout=IMAGE_HTTP_TIMEOUT)
+    resp = requests.post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=IMAGE_HTTP_TIMEOUT)
     if resp.status_code != 200:
         raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:220]}")
 

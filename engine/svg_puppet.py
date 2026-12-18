@@ -14,6 +14,8 @@ Version 8 (AstroLab Studio — Documentary Cast Edition):
     observatory_lounge, astro_whiteboard, star_map_board, physics_chalkboard, deep_space_stage
 """
 
+import os
+
 HOST_PROFILE = {
     "id": "astro",
     "name": "ASTRO",
@@ -1079,6 +1081,9 @@ function setCharacterState(role, state) {
 
 def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     """Build the 1920x1080 AstroLab Studio HTML5 SVG stage with 5 astrophysics/astronomy backgrounds."""
+    # custom_sim_code is arbitrary JS from the storyboard: only execute it when
+    # the operator explicitly opts in via ASTROLAB_ALLOW_CUSTOM_SIM=1.
+    allow_custom_sim_js = "true" if os.environ.get("ASTROLAB_ALLOW_CUSTOM_SIM") == "1" else "false"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -2005,6 +2010,11 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
 <script>
 {PUPPET_JS_ENGINE}
 
+const ASTROLAB_ALLOW_CUSTOM_SIM = {allow_custom_sim_js};
+function escapeHtml(value) {{
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({{"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}}[ch]));
+}}
+
 function renderLatexExpr(expr) {{
   let s = expr.trim();
   const sym = [
@@ -2018,7 +2028,7 @@ function renderLatexExpr(expr) {{
   for (const [k, v] of sym) {{
     s = s.split(k).join(v);
   }}
-  // Nested/simple \frac{{a}}{{b}} and \sqrt{{x}}
+  // Nested/simple \\frac{{a}}{{b}} and \\sqrt{{x}}
   for (let pass = 0; pass < 3; pass++) {{
     s = s.replace(/\\\\frac\\{{([^{{}}]+)\\}}\\{{([^{{}}]+)\\}}/g, '<span class="math-frac"><span class="math-num">$1</span><span class="math-den">$2</span></span>');
     s = s.replace(/\\\\sqrt\\{{([^{{}}]+)\\}}/g, '<span class="math-sqrt"><span class="math-sqrt-rad">√</span><span class="math-sqrt-body">$1</span></span>');
@@ -2029,7 +2039,7 @@ function renderLatexExpr(expr) {{
 }}
 
 function formatHighlights(text) {{
-  let out = text.replace(/\\$\\$([^$]+)\\$\\$/g, (_, eq) => `<div class="math-block">${{renderLatexExpr(eq)}}</div>`);
+  let out = escapeHtml(text).replace(/\\$\\$([^$]+)\\$\\$/g, (_, eq) => `<div class="math-block">${{renderLatexExpr(eq)}}</div>`);
   out = out.replace(/\\$([^$]+)\\$/g, (_, eq) => `<span class="math-inline">${{renderLatexExpr(eq)}}</span>`);
   out = out.replace(/\\[\\[([^\\]]+)\\]\\]/g, '<span class="wb-hl">$1</span>');
   return out;
@@ -2295,8 +2305,16 @@ function renderBoardSimSVG(kind, t) {{
 
 let _customSimCacheSrc = "";
 let _customSimCacheFn = null;
+let _customSimWarned = false;
 function renderCustomBoardSim(code, t) {{
   if (!code || !code.trim()) return "";
+  if (!ASTROLAB_ALLOW_CUSTOM_SIM) {{
+    if (!_customSimWarned) {{
+      _customSimWarned = true;
+      console.warn("[AstroLab] custom_sim_code ignored: set ASTROLAB_ALLOW_CUSTOM_SIM=1 to allow executing storyboard JavaScript.");
+    }}
+    return "";
+  }}
   try {{
     if (code !== _customSimCacheSrc) {{
       _customSimCacheSrc = code;
@@ -2604,7 +2622,7 @@ window.applyFrame = function(frame) {{
       chapBar.style.display = "flex";
       chapBar.innerHTML = chapters.map((ch, idx) => {{
         const cls = ch === activeChap ? "chap-pill active" : "chap-pill";
-        return (idx > 0 ? '<span class="chap-sep">•</span>' : "") + `<span class="${{cls}}">${{ch}}</span>`;
+        return (idx > 0 ? '<span class="chap-sep">•</span>' : "") + `<span class="${{cls}}">${{escapeHtml(ch)}}</span>`;
       }}).join("");
     }} else {{
       chapBar.style.display = "none";
@@ -2658,7 +2676,7 @@ window.applyFrame = function(frame) {{
           const thresh = idx === 0 ? 0.0 : (0.14 + idx * 0.18);
           const alpha = Math.max(0, Math.min(1, (prog - thresh) / 0.16));
           const hasRich = ln.includes("[[") || ln.includes("$");
-          const formatted = hasRich ? formatHighlights(ln) : (idx === 0 ? `<span class="wb-hl">${{ln}}</span>` : ln);
+          const formatted = hasRich ? formatHighlights(ln) : (idx === 0 ? `<span class="wb-hl">${{escapeHtml(ln)}}</span>` : escapeHtml(ln));
           const cls = idx === 0 ? "wb-title" : "wb-bullet";
           return `<div class="${{cls}}" style="opacity:${{alpha.toFixed(2)}}">${{formatted}}</div>`;
         }}).join("");
@@ -2675,12 +2693,13 @@ window.applyFrame = function(frame) {{
       }}
       if (wbChart && chartItems.length > 0) {{
         wbChart.style.display = "flex";
-        const maxVal = Math.max(...chartItems.map(x => x.value || 1), 1);
+        const maxVal = Math.max(...chartItems.map(x => x.value ?? x.pct ?? 1), 1);
         const barProg = Math.max(0.05, Math.min(1.0, (prog - 0.10) / 0.55));
         wbChart.innerHTML = chartItems.map((it) => {{
-          const pct = Math.max(6, Math.min(100, ((it.value || 0) / maxVal) * 100 * barProg));
+          const rawPct = it.value != null ? (it.value / maxVal) * 100 : (it.pct || 0);
+          const pct = Math.max(6, Math.min(100, rawPct * barProg));
           return `<div class="chart-row">
-            <div class="chart-head"><span>${{it.label}}</span><span>${{it.display}}</span></div>
+            <div class="chart-head"><span>${{escapeHtml(it.label)}}</span><span>${{escapeHtml(it.display)}}</span></div>
             <div class="chart-track"><div class="chart-fill" style="width:${{pct.toFixed(1)}}%"></div></div>
           </div>`;
         }}).join("");
@@ -2697,7 +2716,7 @@ window.applyFrame = function(frame) {{
     // Floating Key Fact Callout on non-board scenes if text provided
     if (!isOverlay && frame.whiteboard_text && frame.board_revealed) {{
       callout.style.display = "block";
-      callout.innerHTML = formatHighlights(frame.whiteboard_text.replace(/\\n/g, "<br/>"));
+      callout.innerHTML = formatHighlights(frame.whiteboard_text).replace(/\\n/g, "<br/>");
     }} else {{
       callout.style.display = "none";
     }}
@@ -2789,7 +2808,7 @@ window.applyFrame = function(frame) {{
       capBar.style.bottom = cPos === "bottom" ? "54px" : "auto";
       capBar.style.transform = cPos === "center" ? "translate(-50%, -50%)" : "translateX(-50%)";
       capBar.innerHTML = capWords.map((w, i) =>
-        `<span class="cap-word${{i === capIdx ? " active" : ""}}">${{w}}</span>`
+        `<span class="cap-word${{i === capIdx ? " active" : ""}}">${{escapeHtml(w)}}</span>`
       ).join(" ");
     }} else {{
       capBar.style.display = "none";
@@ -2925,10 +2944,10 @@ window.applyFrame = function(frame) {{
           <div class="quiz-badge">⚡ MYTH vs. REALITY • QUICK QUIZ</div>
           <div class="quiz-timer-txt">${{timerTxt}}</div>
         </div>
-        <div class="quiz-q">${{qObj.question}}</div>
+        <div class="quiz-q">${{escapeHtml(qObj.question)}}</div>
         <div class="quiz-opts">
-          <div class="quiz-opt ${{clsA}}"><span class="quiz-opt-key">A</span><span>${{qObj.option_a}}</span></div>
-          <div class="quiz-opt ${{clsB}}"><span class="quiz-opt-key">B</span><span>${{qObj.option_b}}</span></div>
+          <div class="quiz-opt ${{clsA}}"><span class="quiz-opt-key">A</span><span>${{escapeHtml(qObj.option_a)}}</span></div>
+          <div class="quiz-opt ${{clsB}}"><span class="quiz-opt-key">B</span><span>${{escapeHtml(qObj.option_b)}}</span></div>
         </div>
         <div class="quiz-bar-wrap"><div class="quiz-bar-fill" style="width:${{(prog * 100).toFixed(1)}}%"></div></div>
       `;

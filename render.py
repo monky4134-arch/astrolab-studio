@@ -1,5 +1,5 @@
 """
-CLI entry point for MedCase Studio v7.
+CLI entry point for AstroLab Studio.
 Reads storyboard.json (handling both legacy V5 and V7 schemas safely),
 renders all clips into output/cli_render/clips/, and merges full_video.mp4.
 """

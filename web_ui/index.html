@@ -1246,12 +1246,23 @@
       });
     }
 
+    function escHtml(v) {
+      return String(v ?? "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[ch]));
+    }
+
     async function api(url, opts = {}) {
       const res = await fetch(url, {
         headers: { "Content-Type": "application/json" },
         ...opts,
       });
-      return res.json();
+      let data = null;
+      try { data = await res.json(); } catch (_) { /* non-JSON response */ }
+      if (!res.ok) {
+        throw new Error((data && data.error) || `Request failed (${res.status})`);
+      }
+      return data;
     }
 
     function collectStateFromUI() {
@@ -1367,9 +1378,9 @@
         div.innerHTML = `
           <div class="scene-meta">
             <span>#${String(i + 1).padStart(2, "0")} • ${spk}</span>
-            <span class="scene-badge">${c.mode || "two_shot"}</span>
+            <span class="scene-badge">${escHtml(c.mode || "two_shot")}</span>
           </div>
-          <div class="scene-text" dir="ltr">${(c.text || "").slice(0, 60)}</div>
+          <div class="scene-text" dir="ltr">${escHtml((c.text || "").slice(0, 60))}</div>
         `;
         div.onclick = () => {
           applyCurrentClipEdits(false);
@@ -1717,7 +1728,7 @@
           const tile = document.createElement("div");
           tile.style.cssText = "cursor:pointer;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:#05080f;transition:transform 0.15s;";
           tile.title = item.title;
-          tile.innerHTML = `<img src="${item.thumb}" style="width:100%;height:74px;object-fit:cover;display:block;" /><div style="padding:4px 6px;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.title}</div>`;
+          tile.innerHTML = `<img src="${escHtml(item.thumb)}" style="width:100%;height:74px;object-fit:cover;display:block;" /><div style="padding:4px 6px;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(item.title)}</div>`;
           tile.onmouseenter = () => tile.style.borderColor = "var(--accent)";
           tile.onmouseleave = () => tile.style.borderColor = "var(--border)";
           tile.onclick = async () => {

@@ -406,19 +406,50 @@ def _get_caption_at(chunks: list[dict], t: float) -> tuple[list[str], int]:
     return [], -1
 
 
+def _safe_project_root(base_dir: Path, project_name: str) -> Path:
+    """Resolve output/<project_name>, rejecting path traversal outside output/."""
+    name = (project_name or "").strip()
+    if not name or name in {".", ".."} or "/" in name or "\\" in name or Path(name).name != name:
+        raise ValueError(f"Invalid project_name: {project_name!r}")
+    output_root = (base_dir / "output").resolve()
+    out_root = (output_root / name).resolve()
+    if out_root.parent != output_root:
+        raise ValueError(f"Invalid project_name: {project_name!r}")
+    return out_root
+
+
+def _clip_sort_key(path: Path) -> tuple[list[int], str]:
+    """Numeric clip order (clip_2 before clip_10), name as tie-breaker."""
+    return ([int(n) for n in re.findall(r"\d+", path.stem)], path.name)
+
+
 def _probe_duration(ffmpeg_exe: str, media_path: Path) -> float:
-    """Get exact media duration in seconds using ffmpeg stderr parsing (no external ffprobe needed)."""
-    proc = subprocess.run(
-        [ffmpeg_exe, "-i", str(media_path)],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        **silent_popen_kwargs(),
-    )
+    """Get exact media duration in seconds using ffmpeg stderr parsing (no external ffprobe needed).
+
+    Returns 0.0 (with a printed warning) when the duration cannot be read,
+    e.g. a truncated/corrupt clip, instead of silently inventing a duration.
+    """
+    try:
+        proc = subprocess.run(
+            [ffmpeg_exe, "-i", str(media_path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            **silent_popen_kwargs(),
+        )
+    except OSError as exc:
+        print(f"[Studio] WARNING: could not probe duration of {media_path} ({exc}); treating as 0s")
+        return 0.0
     m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr or "")
     if not m:
-        return 3.0
+        print(f"[Studio] WARNING: could not probe duration of {media_path}; treating as 0s")
+        return 0.0
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+
+
+def _is_resumable_clip(path: Path, ffmpeg_exe: str) -> bool:
+    """A clip is resumable only if it is non-trivial in size AND probeable."""
+    return path.exists() and path.stat().st_size > 50_000 and _probe_duration(ffmpeg_exe, path) > 0.5
 
 
 def merge_project_clips(
@@ -436,12 +467,12 @@ def merge_project_clips(
     (sorted #00 title card, #01, #02, ...) into output/<project_name>/full_video.mp4
     with optional smooth crossfade transitions + auto-ducked Ambient Space Documentary music bed.
     """
-    out_root = base_dir / "output" / project_name
+    out_root = _safe_project_root(base_dir, project_name)
     clips_dir = out_root / "clips"
     temp_dir = out_root / "temp"
     temp_dir.mkdir(parents=True, exist_ok=True)
 
-    mp4s = sorted(clips_dir.glob("clip_*.mp4"))
+    mp4s = sorted(clips_dir.glob("clip_*.mp4"), key=_clip_sort_key)
     if not include_overlays:
         mp4s = [p for p in mp4s if "floating_overlay" not in p.name]
     if not mp4s:
@@ -491,7 +522,10 @@ def merge_project_clips(
     if not used_xfade:
         concat_txt = temp_dir / "concat_list.txt"
         concat_txt.write_text(
-            "\n".join(f"file '{p.resolve().as_posix()}'" for p in mp4s),
+            "\n".join(
+                "file '" + p.resolve().as_posix().replace("'", "'\\''") + "'"
+                for p in mp4s
+            ),
             encoding="utf-8",
         )
         subprocess.run(
@@ -644,26 +678,34 @@ def _render_summary_card_clip(
             stderr=err_f,
             **silent_popen_kwargs(),
         )
-        for f_idx in range(total_frames):
-            t = f_idx / FPS
-            payload = {
-                "t": t,
-                "duration": duration,
-                "mode": "summary_card",
-                "title_text": title_text.upper(),
-                "summary_items": summary_items,
-            }
-            page.evaluate("window.applyFrame", payload)
-            try:
-                proc.stdin.write(page.screenshot(type="jpeg", quality=94))
-            except BrokenPipeError:
-                break
-        if proc.stdin:
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
-        proc.wait()
+        _ffmpeg_done = False
+        try:
+            for f_idx in range(total_frames):
+                t = f_idx / FPS
+                payload = {
+                    "t": t,
+                    "duration": duration,
+                    "mode": "summary_card",
+                    "title_text": title_text.upper(),
+                    "summary_items": summary_items,
+                }
+                page.evaluate("window.applyFrame", payload)
+                try:
+                    proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+                except BrokenPipeError:
+                    break
+            _ffmpeg_done = True
+        finally:
+            if proc.stdin:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            if _ffmpeg_done:
+                proc.wait()
+            elif proc.poll() is None:
+                proc.kill()
+                proc.wait()
     if proc.returncode != 0:
         err_tail = err_log_path.read_text(encoding="utf-8", errors="replace").strip()[-300:]
         raise RuntimeError(f"ffmpeg failed on summary card clip: {err_tail}")
@@ -720,25 +762,33 @@ def _render_end_screen_clip(
             stderr=err_f,
             **silent_popen_kwargs(),
         )
-        for f_idx in range(total_frames):
-            t = f_idx / FPS
-            payload = {
-                "t": t,
-                "duration": duration,
-                "mode": "end_screen",
-                "end_screen_hook": hook_text or "WAIT... WHAT HAPPENS NEXT IN THE COSMOS?",
-            }
-            page.evaluate("window.applyFrame", payload)
-            try:
-                proc.stdin.write(page.screenshot(type="jpeg", quality=94))
-            except BrokenPipeError:
-                break
-        if proc.stdin:
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
-        proc.wait()
+        _ffmpeg_done = False
+        try:
+            for f_idx in range(total_frames):
+                t = f_idx / FPS
+                payload = {
+                    "t": t,
+                    "duration": duration,
+                    "mode": "end_screen",
+                    "end_screen_hook": hook_text or "WAIT... WHAT HAPPENS NEXT IN THE COSMOS?",
+                }
+                page.evaluate("window.applyFrame", payload)
+                try:
+                    proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+                except BrokenPipeError:
+                    break
+            _ffmpeg_done = True
+        finally:
+            if proc.stdin:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            if _ffmpeg_done:
+                proc.wait()
+            elif proc.poll() is None:
+                proc.kill()
+                proc.wait()
     if proc.returncode != 0:
         err_tail = err_log_path.read_text(encoding="utf-8", errors="replace").strip()[-300:]
         raise RuntimeError(f"ffmpeg failed on end screen clip: {err_tail}")
@@ -805,27 +855,35 @@ def _render_title_card_clip(
             stderr=err_f,
             **silent_popen_kwargs(),
         )
-        for f_idx in range(total_frames):
-            t = f_idx / FPS
-            payload = {
-                "t": t,
-                "duration": duration,
-                "mode": card_mode,
-                "title_badge": badge_text,
-                "title_text": title_text.upper(),
-                "title_subtitle": subtitle_text,
-            }
-            page.evaluate("window.applyFrame", payload)
-            try:
-                proc.stdin.write(page.screenshot(type="jpeg", quality=94))
-            except BrokenPipeError:
-                break
-        if proc.stdin:
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
-        proc.wait()
+        _ffmpeg_done = False
+        try:
+            for f_idx in range(total_frames):
+                t = f_idx / FPS
+                payload = {
+                    "t": t,
+                    "duration": duration,
+                    "mode": card_mode,
+                    "title_badge": badge_text,
+                    "title_text": title_text.upper(),
+                    "title_subtitle": subtitle_text,
+                }
+                page.evaluate("window.applyFrame", payload)
+                try:
+                    proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+                except BrokenPipeError:
+                    break
+            _ffmpeg_done = True
+        finally:
+            if proc.stdin:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            if _ffmpeg_done:
+                proc.wait()
+            elif proc.poll() is None:
+                proc.kill()
+                proc.wait()
     if proc.returncode != 0:
         err_tail = err_log_path.read_text(encoding="utf-8", errors="replace").strip()[-300:]
         raise RuntimeError(f"ffmpeg failed on {out_file.name}: {err_tail}")
@@ -869,7 +927,7 @@ def render_project_clips(
     sfx_dir = assets_dir / "sfx"
     generate_default_sfx(sfx_dir)
 
-    out_root = base_dir / "output" / project_name
+    out_root = _safe_project_root(base_dir, project_name)
     clips_dir = out_root / "clips"
     temp_dir = out_root / "temp"
     clips_dir.mkdir(parents=True, exist_ok=True)
@@ -920,8 +978,8 @@ def render_project_clips(
         # Enforce 1-Guest-Per-Video when lock_episode_guest is True
         clip_guest = ep_guest if lock_episode_guest else normalize_guest_id(clip_cfg.get("guest"), fallback=ep_guest)
 
-        # Resume mode: skip already-rendered valid clips (> 50 KB)
-        if resume_existing and out_file.exists() and out_file.stat().st_size > 50_000:
+        # Resume mode: skip already-rendered valid clips (> 50 KB and probeable duration)
+        if resume_existing and _is_resumable_clip(out_file, ffmpeg_exe):
             rendered_paths.append(out_file)
             if progress_cb:
                 progress_cb(0.05 * ((step_i + 1) / max(1, len(indices))), f"Clip {idx + 1}/{len(clips)}: Already rendered — skipping (Resume)")
@@ -1064,7 +1122,7 @@ def render_project_clips(
             if include_title_card and page is not None:
                 tc_title = (episode_title or project_name.replace("_", " ")).strip() or "EXPLORING THE COSMOS"
                 tc_out = clips_dir / "clip_00_title_card.mp4"
-                if resume_existing and tc_out.exists() and tc_out.stat().st_size > 50_000:
+                if resume_existing and _is_resumable_clip(tc_out, ffmpeg_exe):
                     rendered_paths.append(tc_out)
                 else:
                     if progress_cb:
@@ -1221,179 +1279,187 @@ def render_project_clips(
                 chart_items = _parse_chart_data(clip_cfg.get("chart_data"))
                 board_sim = (clip_cfg.get("board_sim") or "").strip()
 
-                for f_idx in range(total_frames):
-                    t = f_idx / FPS
-                    rel_t = max(0.0, t - 0.10)
-                    speaking_now = 0.10 <= t < (duration - 0.15)
-                    mouth_shape = get_mouth_shape_at(cues, rel_t) if speaking_now else "closed"
-                    cap_words, cap_active_idx = _get_caption_at(caption_chunks, t) if caption_chunks else ([], -1)
+                _ffmpeg_done = False
+                try:
+                    for f_idx in range(total_frames):
+                        t = f_idx / FPS
+                        rel_t = max(0.0, t - 0.10)
+                        speaking_now = 0.10 <= t < (duration - 0.15)
+                        mouth_shape = get_mouth_shape_at(cues, rel_t) if speaking_now else "closed"
+                        cap_words, cap_active_idx = _get_caption_at(caption_chunks, t) if caption_chunks else ([], -1)
 
-                    doc_em = clip_cfg.get("doc_emotion", "neutral")
-                    fr_em = clip_cfg.get("friend_emotion", "neutral")
-                    fx_cfg = char_fx if isinstance(char_fx, dict) else {}
-                    # Active Listener Reactions (when enabled, silent listener mirrors wonder/amusement smoothly!)
-                    if fx_cfg.get("listener_react", True) and t > 0.65:
-                        if speaker == "friend" and doc_em == "neutral":
-                            if fr_em in ("amazed", "shocked"):
-                                doc_em = "amazed"
-                            elif fr_em in ("laughing", "playful", "excited"):
-                                doc_em = "playful"
-                        elif speaker == "doc" and fr_em == "neutral":
-                            if doc_em in ("amazed", "shocked"):
-                                fr_em = "amazed"
-                            elif doc_em in ("laughing", "playful", "excited"):
-                                fr_em = "playful"
-                    doc_arm = clip_cfg.get("doc_arm") or clip_cfg.get("doc_gesture")
-                    fr_arm = clip_cfg.get("friend_arm") or clip_cfg.get("friend_gesture")
-                    wb_text = raw_wb_text
+                        doc_em = clip_cfg.get("doc_emotion", "neutral")
+                        fr_em = clip_cfg.get("friend_emotion", "neutral")
+                        fx_cfg = char_fx if isinstance(char_fx, dict) else {}
+                        # Active Listener Reactions (when enabled, silent listener mirrors wonder/amusement smoothly!)
+                        if fx_cfg.get("listener_react", True) and t > 0.65:
+                            if speaker == "friend" and doc_em == "neutral":
+                                if fr_em in ("amazed", "shocked"):
+                                    doc_em = "amazed"
+                                elif fr_em in ("laughing", "playful", "excited"):
+                                    doc_em = "playful"
+                            elif speaker == "doc" and fr_em == "neutral":
+                                if doc_em in ("amazed", "shocked"):
+                                    fr_em = "amazed"
+                                elif doc_em in ("laughing", "playful", "excited"):
+                                    fr_em = "playful"
+                        doc_arm = clip_cfg.get("doc_arm") or clip_cfg.get("doc_gesture")
+                        fr_arm = clip_cfg.get("friend_arm") or clip_cfg.get("friend_gesture")
+                        wb_text = raw_wb_text
 
-                    board_revealed = t >= reveal_delay
-                    reveal_progress = min(1.0, max(0.0, (t - reveal_delay) / max(0.6, duration - reveal_delay)))
-                    wb_media_uri = ""
-                    if board_revealed:
-                        if video_frames:
-                            vf_idx = min(len(video_frames) - 1, int((t - reveal_delay) * FPS))
-                            wb_media_uri = video_frames[vf_idx].resolve().as_uri()
-                        elif media_path and media_path.suffix.lower() not in VIDEO_EXTENSIONS:
-                            wb_media_uri = media_path.resolve().as_uri()
+                        board_revealed = t >= reveal_delay
+                        reveal_progress = min(1.0, max(0.0, (t - reveal_delay) / max(0.6, duration - reveal_delay)))
+                        wb_media_uri = ""
+                        if board_revealed:
+                            if video_frames:
+                                vf_idx = min(len(video_frames) - 1, int((t - reveal_delay) * FPS))
+                                wb_media_uri = video_frames[vf_idx].resolve().as_uri()
+                            elif media_path and media_path.suffix.lower() not in VIDEO_EXTENSIONS:
+                                wb_media_uri = media_path.resolve().as_uri()
 
-                    # Walking / stepping movement (move_action: none, walk_to_board, step_forward, step_back)
-                    move_action = clip_cfg.get("move_action", "none")
-                    doc_dx, fr_dx = 0.0, 0.0
-                    doc_leg, fr_leg = 0.0, 0.0
-                    doc_bob, fr_bob = 0.0, 0.0
-                    if move_action == "walk_to_board":
-                        walk_dur = 1.3
-                        wp = _ease_in_out_cubic(t / walk_dur)
-                        walking = t < walk_dur
-                        swing = math.sin(t * 11.5) * 17.0 if walking else 0.0
-                        bob = -abs(math.sin(t * 11.5)) * 7.0 if walking else 0.0
-                        if speaker == "doc":
-                            doc_dx, doc_leg, doc_bob = 155.0 * wp, swing, bob
-                            if not walking and not doc_arm:
-                                doc_arm = "point_friend"
-                        else:
-                            fr_dx, fr_leg, fr_bob = -155.0 * wp, swing, bob
-                            if not walking and not fr_arm:
-                                fr_arm = "point_friend"
-                    elif move_action in ("step_forward", "step_back"):
-                        step_dur = 0.7
-                        sp = _ease_in_out_cubic(t / step_dur)
-                        stepping = t < step_dur
-                        swing = math.sin(t * 10.0) * 14.0 if stepping else 0.0
-                        dist = 75.0 if move_action == "step_forward" else -75.0
-                        if speaker == "doc":
-                            doc_dx, doc_leg = dist * sp, swing
-                        else:
-                            fr_dx, fr_leg = -dist * sp, swing
+                        # Walking / stepping movement (move_action: none, walk_to_board, step_forward, step_back)
+                        move_action = clip_cfg.get("move_action", "none")
+                        doc_dx, fr_dx = 0.0, 0.0
+                        doc_leg, fr_leg = 0.0, 0.0
+                        doc_bob, fr_bob = 0.0, 0.0
+                        if move_action == "walk_to_board":
+                            walk_dur = 1.3
+                            wp = _ease_in_out_cubic(t / walk_dur)
+                            walking = t < walk_dur
+                            swing = math.sin(t * 11.5) * 17.0 if walking else 0.0
+                            bob = -abs(math.sin(t * 11.5)) * 7.0 if walking else 0.0
+                            if speaker == "doc":
+                                doc_dx, doc_leg, doc_bob = 155.0 * wp, swing, bob
+                                if not walking and not doc_arm:
+                                    doc_arm = "point_friend"
+                            else:
+                                fr_dx, fr_leg, fr_bob = -155.0 * wp, swing, bob
+                                if not walking and not fr_arm:
+                                    fr_arm = "point_friend"
+                        elif move_action in ("step_forward", "step_back"):
+                            step_dur = 0.7
+                            sp = _ease_in_out_cubic(t / step_dur)
+                            stepping = t < step_dur
+                            swing = math.sin(t * 10.0) * 14.0 if stepping else 0.0
+                            dist = 75.0 if move_action == "step_forward" else -75.0
+                            if speaker == "doc":
+                                doc_dx, doc_leg = dist * sp, swing
+                            else:
+                                fr_dx, fr_leg = -dist * sp, swing
 
-                    cam = clip_cfg.get("camera") or ("none" if (is_board_bg or mode == "whiteboard_ref") else ("auto_speaker_focus" if mode == "two_shot" else "none"))
-                    cam_zoom = 1.0
-                    cam_ox, cam_oy = WIDTH * 0.5, HEIGHT * 0.5
-                    cam_shake_x, cam_shake_y = 0.0, 0.0
-                    # Keep board scenes steady & crisp (NO zoom-in on the board!)
-                    if is_board_bg or mode == "whiteboard_ref":
+                        cam = clip_cfg.get("camera") or ("none" if (is_board_bg or mode == "whiteboard_ref") else ("auto_speaker_focus" if mode == "two_shot" else "none"))
                         cam_zoom = 1.0
-                    elif cam == "dramatic_punch_in" and mode != "floating_overlay":
-                        zp = _ease_in_out_cubic(t / 0.40)
-                        cam_zoom = 1.0 + 0.22 * zp
-                        if mode == "solo_focus":
-                            cam_ox, cam_oy = 960.0, 480.0
-                        elif bg == "observatory_lounge":
-                            cam_ox, cam_oy = (735.0 if speaker == "doc" else 1185.0), 495.0
-                        else:
-                            cam_ox, cam_oy = (580.0 if speaker == "doc" else 1340.0), 495.0
-                    elif cam == "slow_zoom_in" and mode != "floating_overlay":
-                        cam_zoom = 1.0 + 0.06 * _ease_in_out_cubic(t / max(0.1, duration))
-                    elif cam in ("auto_speaker_focus", "focus_speaker") and mode != "floating_overlay":
-                        cam_zoom = 1.0 + 0.14 * _ease_in_out_cubic(t / 0.65)
-                        if bg == "observatory_lounge":
-                            cam_ox = 660.0 if speaker == "doc" else 1260.0
-                        else:
-                            cam_ox = 600.0 if speaker == "doc" else 1320.0
-                        cam_oy = 510.0
+                        cam_ox, cam_oy = WIDTH * 0.5, HEIGHT * 0.5
+                        cam_shake_x, cam_shake_y = 0.0, 0.0
+                        # Keep board scenes steady & crisp (NO zoom-in on the board!)
+                        if is_board_bg or mode == "whiteboard_ref":
+                            cam_zoom = 1.0
+                        elif cam == "dramatic_punch_in" and mode != "floating_overlay":
+                            zp = _ease_in_out_cubic(t / 0.40)
+                            cam_zoom = 1.0 + 0.22 * zp
+                            if mode == "solo_focus":
+                                cam_ox, cam_oy = 960.0, 480.0
+                            elif bg == "observatory_lounge":
+                                cam_ox, cam_oy = (735.0 if speaker == "doc" else 1185.0), 495.0
+                            else:
+                                cam_ox, cam_oy = (580.0 if speaker == "doc" else 1340.0), 495.0
+                        elif cam == "slow_zoom_in" and mode != "floating_overlay":
+                            cam_zoom = 1.0 + 0.06 * _ease_in_out_cubic(t / max(0.1, duration))
+                        elif cam in ("auto_speaker_focus", "focus_speaker") and mode != "floating_overlay":
+                            cam_zoom = 1.0 + 0.14 * _ease_in_out_cubic(t / 0.65)
+                            if bg == "observatory_lounge":
+                                cam_ox = 660.0 if speaker == "doc" else 1260.0
+                            else:
+                                cam_ox = 600.0 if speaker == "doc" else 1320.0
+                            cam_oy = 510.0
 
-                    # Subtle smooth impact micro-shake only on non-board cosmic_boom reveals
-                    clip_sfx = (clip_cfg.get("sfx") or "").strip()
-                    if lively_mode and not is_board_bg and mode != "floating_overlay" and t < 0.28:
-                        if clip_sfx in ("cosmic_boom", "gasp_whoosh"):
-                            decay = (1.0 - t / 0.28) ** 2
-                            cam_shake_x = math.sin(t * 58.0) * 4.5 * decay
-                            cam_shake_y = math.cos(t * 52.0) * 3.0 * decay
+                        # Subtle smooth impact micro-shake only on non-board cosmic_boom reveals
+                        clip_sfx = (clip_cfg.get("sfx") or "").strip()
+                        if lively_mode and not is_board_bg and mode != "floating_overlay" and t < 0.28:
+                            if clip_sfx in ("cosmic_boom", "gasp_whoosh"):
+                                decay = (1.0 - t / 0.28) ** 2
+                                cam_shake_x = math.sin(t * 58.0) * 4.5 * decay
+                                cam_shake_y = math.cos(t * 52.0) * 3.0 * decay
 
-                    payload = {
-                        "t": t,
-                        "duration": duration,
-                        "mode": mode,
-                        "background": bg,
-                        "overlay_format": overlay_fmt,
-                        "speaker": speaker,
-                        "guest_id": guest_id,
-                        "show_nameplate": clip_show_np,
-                        "nameplate_name": np_profile["name"],
-                        "nameplate_role": np_profile["role"],
-                        "nameplate_accent": np_profile.get("accent", "#E9C46A"),
-                        "prop_icon": prop_icon,
-                        "show_captions": bool(show_captions),
-                        "caption_words": cap_words,
-                        "caption_active_idx": cap_active_idx,
-                        "show_chapter_bar": bool(show_chapter_bar and ordered_chapters),
-                        "chapters": ordered_chapters,
-                        "active_chapter": active_chapter,
-                        "citation": citation_txt,
-                        "chart_items": chart_items,
-                        "board_sim": board_sim,
-                        "custom_sim_code": (clip_cfg.get("custom_sim_code") or "").strip(),
-                        "whiteboard_text": wb_text,
-                        "whiteboard_media_uri": wb_media_uri,
-                        "board_revealed": board_revealed,
-                        "reveal_progress": reveal_progress,
-                        "line_boil": line_boil and not is_transparent,
-                        "boil_seed": (f_idx // 5) % 4 + 1,
-                        "cam_zoom": cam_zoom,
-                        "cam_ox": cam_ox,
-                        "cam_oy": cam_oy,
-                        "cam_shake_x": cam_shake_x,
-                        "cam_shake_y": cam_shake_y,
-                        "doc_dx": doc_dx,
-                        "friend_dx": fr_dx,
-                        "char_fx": fx_cfg,
-                        "quiz_card": (clip_cfg.get("quiz_card") or "").strip(),
-                        "doc": doc_track.sample(t, speaking_now and speaker == "doc", doc_em, doc_arm, mouth_shape, t, duration, doc_leg, doc_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
-                        "friend": friend_track.sample(t, speaking_now and speaker == "friend", fr_em, fr_arm, mouth_shape, t, duration, fr_leg, fr_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
-                    }
+                        payload = {
+                            "t": t,
+                            "duration": duration,
+                            "mode": mode,
+                            "background": bg,
+                            "overlay_format": overlay_fmt,
+                            "speaker": speaker,
+                            "guest_id": guest_id,
+                            "show_nameplate": clip_show_np,
+                            "nameplate_name": np_profile["name"],
+                            "nameplate_role": np_profile["role"],
+                            "nameplate_accent": np_profile.get("accent", "#E9C46A"),
+                            "prop_icon": prop_icon,
+                            "show_captions": bool(show_captions),
+                            "caption_words": cap_words,
+                            "caption_active_idx": cap_active_idx,
+                            "show_chapter_bar": bool(show_chapter_bar and ordered_chapters),
+                            "chapters": ordered_chapters,
+                            "active_chapter": active_chapter,
+                            "citation": citation_txt,
+                            "chart_items": chart_items,
+                            "board_sim": board_sim,
+                            "custom_sim_code": (clip_cfg.get("custom_sim_code") or "").strip(),
+                            "whiteboard_text": wb_text,
+                            "whiteboard_media_uri": wb_media_uri,
+                            "board_revealed": board_revealed,
+                            "reveal_progress": reveal_progress,
+                            "line_boil": line_boil and not is_transparent,
+                            "boil_seed": (f_idx // 5) % 4 + 1,
+                            "cam_zoom": cam_zoom,
+                            "cam_ox": cam_ox,
+                            "cam_oy": cam_oy,
+                            "cam_shake_x": cam_shake_x,
+                            "cam_shake_y": cam_shake_y,
+                            "doc_dx": doc_dx,
+                            "friend_dx": fr_dx,
+                            "char_fx": fx_cfg,
+                            "quiz_card": (clip_cfg.get("quiz_card") or "").strip(),
+                            "doc": doc_track.sample(t, speaking_now and speaker == "doc", doc_em, doc_arm, mouth_shape, t, duration, doc_leg, doc_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
+                            "friend": friend_track.sample(t, speaking_now and speaker == "friend", fr_em, fr_arm, mouth_shape, t, duration, fr_leg, fr_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
+                        }
 
-                    # Self-healing screenshot capture: if Chromium compositor glitches, auto-restart page & retry!
-                    frame_bytes = None
-                    for attempt in range(3):
+                        # Self-healing screenshot capture: if Chromium compositor glitches, auto-restart page & retry!
+                        frame_bytes = None
+                        for attempt in range(3):
+                            try:
+                                page.evaluate("window.applyFrame", payload)
+                                frame_bytes = (
+                                    page.screenshot(type="png", omit_background=True, timeout=60000)
+                                    if is_transparent
+                                    else page.screenshot(type="jpeg", quality=94, timeout=60000)
+                                )
+                                break
+                            except Exception:
+                                if attempt == 2:
+                                    raise
+                                _open_browser()
                         try:
-                            page.evaluate("window.applyFrame", payload)
-                            frame_bytes = (
-                                page.screenshot(type="png", omit_background=True, timeout=60000)
-                                if is_transparent
-                                else page.screenshot(type="jpeg", quality=94, timeout=60000)
-                            )
+                            proc.stdin.write(frame_bytes)
+                        except BrokenPipeError:
                             break
-                        except Exception:
-                            if attempt == 2:
-                                raise
-                            _open_browser()
-                    try:
-                        proc.stdin.write(frame_bytes)
-                    except BrokenPipeError:
-                        break
 
-                    if progress_cb and (f_idx % 15 == 0 or f_idx + 1 == total_frames):
-                        overall = (step_i + (f_idx + 1) / total_frames) / max(1, len(indices))
-                        progress_cb(overall, f"Rendering {out_file.name} ({f_idx + 1}/{total_frames})")
+                        if progress_cb and (f_idx % 15 == 0 or f_idx + 1 == total_frames):
+                            overall = (step_i + (f_idx + 1) / total_frames) / max(1, len(indices))
+                            progress_cb(overall, f"Rendering {out_file.name} ({f_idx + 1}/{total_frames})")
 
-                if proc.stdin:
-                    try:
-                        proc.stdin.close()
-                    except OSError:
-                        pass
-                proc.wait()
-                err_f.close()
+                    _ffmpeg_done = True
+                finally:
+                    if proc.stdin:
+                        try:
+                            proc.stdin.close()
+                        except OSError:
+                            pass
+                    if _ffmpeg_done:
+                        proc.wait()
+                    elif proc.poll() is None:
+                        proc.kill()
+                        proc.wait()
+                    err_f.close()
                 if proc.returncode != 0:
                     err_tail = err_log_path.read_text(encoding="utf-8", errors="replace").strip()[-300:]
                     raise RuntimeError(f"ffmpeg failed on {out_file.name}: {err_tail}")

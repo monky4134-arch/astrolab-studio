@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import subprocess
+import uuid
 import wave
 from pathlib import Path
 
@@ -143,18 +144,28 @@ def strip_stage_directions(text: str) -> str:
     return s
 
 
+def _tmp_sibling(path: Path) -> Path:
+    """Unique temp path next to `path` (same suffix) for atomic write-then-replace."""
+    return path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp{path.suffix}")
+
+
 def master_audio_ffmpeg(input_path: Path, output_wav: Path) -> Path:
-    """Apply studio podcast FFmpeg mastering chain and output clean 44.1kHz WAV."""
+    """Apply studio podcast FFmpeg mastering chain and output clean 44.1kHz WAV (atomic)."""
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    tmp_wav = _tmp_sibling(output_wav)
     cmd = [
         ffmpeg_exe, "-y",
         "-i", str(input_path),
         "-af", MASTERING_FILTER,
         "-ar", "44100",
         "-ac", "1",
-        str(output_wav),
+        str(tmp_wav),
     ]
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
+    try:
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
+        tmp_wav.replace(output_wav)
+    finally:
+        tmp_wav.unlink(missing_ok=True)
     return output_wav
 
 
@@ -230,7 +241,7 @@ def _synth_gemini_tts(
     }
 
     def _call(api_key: str) -> bytes:
-        resp = requests.post(url, params={"key": api_key}, json=payload, timeout=60)
+        resp = requests.post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=60)
         if not resp.ok:
             raise RuntimeError(f"Gemini TTS error ({resp.status_code}): {resp.text[:250]}")
         parts = resp.json()["candidates"][0]["content"]["parts"]
@@ -241,11 +252,16 @@ def _synth_gemini_tts(
 
     pool = get_key_pool(base_dir)
     pcm_bytes = pool.execute_with_failover(_call)
-    with wave.open(str(out_raw_wav), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(24000)
-        wf.writeframes(pcm_bytes)
+    tmp_wav = _tmp_sibling(out_raw_wav)
+    try:
+        with wave.open(str(tmp_wav), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(pcm_bytes)
+        tmp_wav.replace(out_raw_wav)
+    finally:
+        tmp_wav.unlink(missing_ok=True)
     return out_raw_wav
 
 
@@ -265,14 +281,24 @@ def _synth_kokoro(
     base_speed = 1.03 if speaker == "friend" else 1.00
     speed = EMOTION_KOKORO_SPEED.get(emotion, base_speed)
     samples, sample_rate = kokoro.create(text, voice=voice_name, speed=speed, lang=lang)
-    sf.write(str(out_raw_wav), samples, sample_rate)
+    tmp_wav = _tmp_sibling(out_raw_wav)
+    try:
+        sf.write(str(tmp_wav), samples, sample_rate)
+        tmp_wav.replace(out_raw_wav)
+    finally:
+        tmp_wav.unlink(missing_ok=True)
     return out_raw_wav
 
 
 async def _synth_edge_async(text: str, speaker: str, out_mp3: Path, edge_cfg: dict | None = None) -> Path:
     cfg = edge_cfg or EDGE_VOICES.get(speaker, EDGE_VOICES["doc"])
     comm = edge_tts.Communicate(text=text, voice=cfg["voice"], rate=cfg["rate"], pitch=cfg["pitch"])
-    await comm.save(str(out_mp3))
+    tmp_mp3 = _tmp_sibling(out_mp3)
+    try:
+        await comm.save(str(tmp_mp3))
+        tmp_mp3.replace(out_mp3)
+    finally:
+        tmp_mp3.unlink(missing_ok=True)
     return out_mp3
 
 
@@ -330,7 +356,12 @@ def _synth_voicestudio(
         raise RuntimeError(f"VoiceStudio TTS error ({resp.status_code}): {resp.text[:250]}")
     if len(resp.content) < 512:
         raise RuntimeError("VoiceStudio returned empty audio.")
-    out_raw_wav.write_bytes(resp.content)
+    tmp_wav = _tmp_sibling(out_raw_wav)
+    try:
+        tmp_wav.write_bytes(resp.content)
+        tmp_wav.replace(out_raw_wav)
+    finally:
+        tmp_wav.unlink(missing_ok=True)
     return out_raw_wav
 
 
@@ -411,7 +442,7 @@ def synthesize_voice(
         print(f"[Voice] Cache hit ({engine}/{speaker}/{voice_name}): {cached_wav.name}")
         return cached_wav
 
-    raw_tmp = cache_dir / f"raw_{cache_key}.wav"
+    raw_tmp = cache_dir / f"raw_{cache_key}_{uuid.uuid4().hex}.wav"
     try:
         if engine == "gemini_tts":
             _synth_gemini_tts(clean_text, speaker, emotion, raw_tmp, base_dir, voice_override=voice_name)
@@ -423,7 +454,7 @@ def synthesize_voice(
             _synth_voicestudio(clean_text, speaker, raw_tmp, voice_override=voice_name, emotion=emotion)
             print(f"[Voice] Generated via voicestudio ({voice_name}, emotion={emotion})")
         else:
-            raw_mp3 = cache_dir / f"raw_{cache_key}.mp3"
+            raw_mp3 = cache_dir / f"raw_{cache_key}_{uuid.uuid4().hex}.mp3"
             asyncio.run(_synth_edge_async(clean_text, speaker, raw_mp3, edge_cfg=edge_cfg))
             raw_tmp = raw_mp3
             print(f"[Voice] Generated via edge_tts ({voice_name})")

@@ -1,3 +1,4 @@
+import bisect
 import json
 import subprocess
 import tempfile
@@ -34,11 +35,17 @@ def find_rhubarb_exe(base_dir: Path) -> Path | None:
     return None
 
 
+_RHUBARB_DOWNLOAD_FAILED = False
+
+
 def ensure_rhubarb(base_dir: Path) -> Path | None:
     """Return path to rhubarb.exe, downloading the latest Windows release if missing."""
+    global _RHUBARB_DOWNLOAD_FAILED
     existing = find_rhubarb_exe(base_dir)
     if existing is not None:
         return existing
+    if _RHUBARB_DOWNLOAD_FAILED:
+        return None  # negative cache: don't retry a failed download every clip
 
     rhubarb_dir = base_dir / "tools" / "rhubarb"
     rhubarb_dir.mkdir(parents=True, exist_ok=True)
@@ -54,6 +61,7 @@ def ensure_rhubarb(base_dir: Path) -> Path | None:
         win_asset = next((a for a in assets if a["name"].endswith("Windows.zip")), None)
         if not win_asset:
             print("[LipSync] Could not find Windows release zip on GitHub.")
+            _RHUBARB_DOWNLOAD_FAILED = True
             return None
 
         zip_path = rhubarb_dir / "rhubarb.zip"
@@ -73,6 +81,7 @@ def ensure_rhubarb(base_dir: Path) -> Path | None:
         return exe
     except Exception as exc:
         print(f"[LipSync] Warning: Failed to download Rhubarb ({exc}). Falling back to RMS lip-sync.")
+        _RHUBARB_DOWNLOAD_FAILED = True
         return None
 
 
@@ -96,13 +105,18 @@ def convert_to_wav(audio_path: Path, wav_path: Path) -> Path:
 
 def _fallback_cues_from_rms(rms: np.ndarray, fps: int) -> list[dict]:
     """Clean fallback if Rhubarb is unavailable."""
-    peak = float(np.max(rms)) if len(rms) > 0 else 1.0
+    if not fps or fps <= 0:
+        fps = 30
+    # Normalize by the 95th percentile so one loud transient doesn't flatten the rest.
+    peak = float(np.percentile(rms, 95)) if len(rms) > 0 else 1.0
+    if peak <= 0:
+        peak = float(np.max(rms)) if len(rms) > 0 else 1.0
     if peak <= 0:
         peak = 1.0
     cues: list[dict] = []
     dt = 1.0 / fps
     for idx, val in enumerate(rms):
-        norm = float(val) / peak
+        norm = min(1.0, float(val) / peak)
         if norm < 0.14:
             shape = "closed"
         elif norm < 0.35:
@@ -140,7 +154,11 @@ def analyze_phonemes(
             pass
 
     wav_path = audio_path.with_suffix(".rhubarb16k.wav")
-    convert_to_wav(audio_path, wav_path)
+    try:
+        convert_to_wav(audio_path, wav_path)
+    except Exception as exc:
+        print(f"[LipSync] WAV conversion failed on {audio_path.name} ({exc}); using RMS fallback.")
+        return _fallback_cues_from_rms(fallback_rms if fallback_rms is not None else np.zeros(1), fps)
 
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as tf:
         tf.write(dialogue_text)
@@ -220,7 +238,7 @@ def smooth_phoneme_cues(cues: list[dict], min_hold_sec: float = 2.0 / 30.0) -> l
 
 def get_mouth_shape_at(cues: list[dict], rel_t: float) -> str:
     """Return the active mouth shape name at relative timestamp rel_t."""
-    for cue in cues:
-        if cue["start"] <= rel_t < cue["end"]:
-            return cue["mouth"]
+    idx = bisect.bisect_right(cues, rel_t, key=lambda c: c["start"]) - 1
+    if idx >= 0 and cues[idx]["start"] <= rel_t < cues[idx]["end"]:
+        return cues[idx]["mouth"]
     return "closed"

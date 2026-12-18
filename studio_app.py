@@ -6,11 +6,18 @@ Zero-clutter 4-step workflow:
   3. Audio, Cast & Music
   4. Render & Export
 """
+import copy
 import json
 import os
 import queue
+import subprocess
+import sys
 import threading
-import winsound
+
+try:
+    import winsound
+except ImportError:  # non-Windows
+    winsound = None
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
@@ -54,6 +61,50 @@ from engine.voice import (
 from tools.gen_sfx import get_builtin_music_path
 
 BASE_DIR = Path(__file__).resolve().parent
+
+
+def _open_path(path) -> None:
+    """Open a file/folder with the OS default handler, cross-platform."""
+    if sys.platform.startswith("win"):
+        os.startfile(str(path))  # noqa: S606 - Windows-only API, guarded
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
+
+
+def _stop_sound() -> None:
+    if winsound is not None:
+        try:
+            winsound.PlaySound(None, winsound.SND_PURGE)
+        except Exception:
+            pass
+
+
+def _play_wav(path, loop: bool = False) -> bool:
+    """Play a wav via winsound when available; False if caller should fall back."""
+    if winsound is None:
+        return False
+    _stop_sound()
+    flags = winsound.SND_FILENAME | winsound.SND_ASYNC
+    if loop:
+        flags |= winsound.SND_LOOP
+    winsound.PlaySound(str(path), flags)
+    return True
+
+
+def _read_json_dict(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _atomic_write_json(path: Path, data) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
 
 # --- Clean Minimalist Dark Palette (Linear / Raycast / Arc inspired) ---
 BG_APP = "#0D1117"
@@ -304,6 +355,7 @@ class AstroLabStudioApp(ctk.CTk):
         self.selected_idx: int | None = None
         self._clip_buttons: list[ctk.CTkButton] = []
         self._director_running = False
+        self._merge_running = False
         self._music_playing = False
         self._ui_queue: queue.Queue = queue.Queue()
         self.ui_lang = "ar"
@@ -965,14 +1017,15 @@ class AstroLabStudioApp(ctk.CTk):
         )
         self.btn_render_one.grid(row=0, column=1, padx=(0, 8), sticky="ew")
 
-        self._reg(
+        self.btn_merge = self._reg(
             ctk.CTkButton(
                 btn_grid, text=s["merge_all"], height=44, corner_radius=10,
                 fg_color=BG_CARD_ALT, hover_color="#263042", border_width=1, border_color=BORDER_SUBTLE,
                 command=self._merge_now,
             ),
             "merge_all",
-        ).grid(row=0, column=2, padx=(0, 8), sticky="ew")
+        )
+        self.btn_merge.grid(row=0, column=2, padx=(0, 8), sticky="ew")
 
         self._reg(
             ctk.CTkButton(
@@ -1203,10 +1256,10 @@ class AstroLabStudioApp(ctk.CTk):
             try:
                 wav_path = preview_voice(voice_label, speaker, BASE_DIR, engine=eng)
                 try:
-                    winsound.PlaySound(None, winsound.SND_PURGE)
-                    winsound.PlaySound(str(wav_path), winsound.SND_FILENAME | winsound.SND_ASYNC)
+                    if not _play_wav(wav_path):
+                        _open_path(wav_path)
                 except Exception:
-                    os.startfile(str(wav_path))
+                    _open_path(wav_path)
             except Exception as exc:
                 err = str(exc)
                 self._log(f"[{eng.upper()} Preview Error] {err}")
@@ -1253,24 +1306,31 @@ class AstroLabStudioApp(ctk.CTk):
                 "show_nameplates": bool(self.show_nameplates_var.get()),
                 "clips": self.clips,
             }
-            (BASE_DIR / "session_state.json").write_text(
-                json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8"
-            )
             proj_dir = BASE_DIR / "projects"
             proj_dir.mkdir(parents=True, exist_ok=True)
             safe_proj = "".join(ch if (ch.isalnum() or ch in ("_", "-")) else "_" for ch in state["project_name"])
-            (proj_dir / f"{safe_proj}.json").write_text(
-                json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8"
-            )
+            session_path = BASE_DIR / "session_state.json"
+            project_path = proj_dir / f"{safe_proj}.json"
+            # Merge over whatever the web UI (or an older version) stored, so
+            # fields this desktop UI does not edit (backend, gemini_model,
+            # include_end_screen, end_screen_hook, resume_render,
+            # export_shorts_9x16, char_fx, ...) survive a desktop save.
+            merged = {**_read_json_dict(session_path), **_read_json_dict(project_path), **state}
+            _atomic_write_json(session_path, merged)
+            _atomic_write_json(project_path, merged)
             self._refresh_projects_dropdown()
             if self.clips:
-                (BASE_DIR / "storyboard.json").write_text(
-                    json.dumps(self.clips, indent=2, ensure_ascii=False), encoding="utf-8"
-                )
+                _atomic_write_json(BASE_DIR / "storyboard.json", self.clips)
             if not silent:
                 self._log(f"Saved session: {state['project_name']}")
-        except Exception:
-            pass
+        except Exception as exc:
+            self._log(f"Save Error: {exc}")
+            try:
+                self.sidebar_status_lbl.configure(text="⚠ Save failed — see log")
+            except Exception:
+                pass
+            if not silent:
+                messagebox.showerror("Save Error", str(exc))
 
     def _load_session(self, custom_file: Path | None = None) -> None:
         sf = custom_file if custom_file is not None else (BASE_DIR / "session_state.json")
@@ -1338,10 +1398,7 @@ class AstroLabStudioApp(ctk.CTk):
 
     def _on_close(self) -> None:
         self._save_session(silent=True)
-        try:
-            winsound.PlaySound(None, winsound.SND_PURGE)
-        except Exception:
-            pass
+        _stop_sound()
         self.destroy()
 
     def _load_default_storyboard(self) -> None:
@@ -1578,10 +1635,7 @@ class AstroLabStudioApp(ctk.CTk):
 
     def _toggle_music_preview(self) -> None:
         if self._music_playing:
-            try:
-                winsound.PlaySound(None, winsound.SND_PURGE)
-            except Exception:
-                pass
+            _stop_sound()
             self._music_playing = False
             self.btn_test_music.configure(text="▶")
             return
@@ -1592,13 +1646,11 @@ class AstroLabStudioApp(ctk.CTk):
         def worker() -> None:
             try:
                 target = Path(custom_path) if (custom_path and Path(custom_path).exists()) else get_builtin_music_path(BASE_DIR / "assets" / "music", preset=preset)
-                if target.suffix.lower() == ".wav":
-                    winsound.PlaySound(None, winsound.SND_PURGE)
-                    winsound.PlaySound(str(target), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)
+                if target.suffix.lower() == ".wav" and _play_wav(target, loop=True):
                     self._music_playing = True
                     self._ui_queue.put(("call", lambda: self.btn_test_music.configure(state="normal", text="■")))
                 else:
-                    os.startfile(str(target))
+                    _open_path(target)
                     self._ui_queue.put(("call", lambda: self.btn_test_music.configure(state="normal", text="▶")))
             except Exception as exc:
                 self._music_playing = False
@@ -1618,27 +1670,58 @@ class AstroLabStudioApp(ctk.CTk):
         project = self.project_entry.get().strip() or "astro_demo"
         clips_dir = BASE_DIR / "output" / project / "clips"
         clips_dir.mkdir(parents=True, exist_ok=True)
-        os.startfile(str(clips_dir))
+        _open_path(clips_dir)
 
     def _merge_now(self) -> None:
+        if self._merge_running:
+            return
+        # Capture every UI value (and a clips snapshot) on the UI thread
+        # before handing work to the worker; the worker never touches Tk.
         project = self.project_entry.get().strip() or "astro_demo"
         bg_music_enabled, bg_music_path, bg_music_preset, bg_music_volume = self._get_music_settings()
-        try:
-            full_path = merge_project_clips(
-                BASE_DIR,
-                project,
-                include_overlays=False,
-                bg_music_enabled=bg_music_enabled,
-                bg_music_path=bg_music_path,
-                bg_music_preset=bg_music_preset,
-                bg_music_volume=bg_music_volume,
-                smooth_transitions=bool(self.smooth_trans_var.get()),
-            )
-            self._log(f"Merged: {full_path}")
-            os.startfile(str(full_path.parent))
-        except Exception as exc:
-            self._log(f"Merge Error: {exc}")
-            messagebox.showerror("Merge Error", str(exc))
+        smooth_transitions = bool(self.smooth_trans_var.get())
+        clips_snapshot = copy.deepcopy(self.clips)
+
+        self._merge_running = True
+        self.btn_merge.configure(state="disabled", text="...")
+        self._log(f"Merging {len(clips_snapshot)} scene(s) for {project}...")
+
+        def _done() -> None:
+            self._merge_running = False
+            self.btn_merge.configure(state="normal", text=UI_STRINGS[self.ui_lang]["merge_all"])
+
+        def _success(full_path) -> None:
+            try:
+                self._log(f"Merged: {full_path}")
+                _open_path(full_path.parent)
+            finally:
+                _done()
+
+        def _error(err_msg: str) -> None:
+            try:
+                self._log(f"Merge Error: {err_msg}")
+                messagebox.showerror("Merge Error", err_msg)
+            finally:
+                _done()
+
+        def worker() -> None:
+            try:
+                full_path = merge_project_clips(
+                    BASE_DIR,
+                    project,
+                    include_overlays=False,
+                    bg_music_enabled=bg_music_enabled,
+                    bg_music_path=bg_music_path,
+                    bg_music_preset=bg_music_preset,
+                    bg_music_volume=bg_music_volume,
+                    smooth_transitions=smooth_transitions,
+                )
+                self._ui_queue.put(("call", lambda p=full_path: _success(p)))
+            except Exception as exc:
+                err_msg = str(exc)
+                self._ui_queue.put(("call", lambda m=err_msg: _error(m)))
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _run_director(self) -> None:
         if self._director_running:

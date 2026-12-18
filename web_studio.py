@@ -62,6 +62,33 @@ WEB_UI_DIR = BASE_DIR / "web_ui"
 HOST = "127.0.0.1"
 PORT = 8765
 
+_AUDIO_EXTS = {".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac"}
+_MAX_JSON_BODY = 2 * 1024 * 1024
+
+
+def _safe_join(base: Path, rel: str) -> Path | None:
+    """Resolve rel inside base; return None if it escapes base."""
+    base_resolved = base.resolve()
+    target = (base_resolved / urllib.parse.unquote(rel)).resolve()
+    if target == base_resolved or base_resolved in target.parents:
+        return target
+    return None
+
+
+def _safe_project_name(name) -> str:
+    """Sanitize a project name for use as a single path component."""
+    cleaned = "".join(
+        ch if (ch.isalnum() or ch in ("_", "-")) else "_"
+        for ch in str(name or "").strip()
+    ).strip("._-")
+    return cleaned or "astro_demo"
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
 # Global live job state for background Director / Render / Sketch tasks
 STATE_LOCK = threading.Lock()
 JOB_STATE = {
@@ -143,7 +170,7 @@ def _default_session() -> dict:
 def _load_session(project_name: str | None = None) -> dict:
     base = _default_session()
     if project_name:
-        sf = BASE_DIR / "projects" / f"{project_name}.json"
+        sf = BASE_DIR / "projects" / f"{_safe_project_name(project_name)}.json"
     else:
         sf = BASE_DIR / "session_state.json"
     if sf.exists():
@@ -167,20 +194,22 @@ def _load_session(project_name: str | None = None) -> dict:
 
 
 def _save_session(state: dict) -> list[str]:
-    proj_name = (state.get("project_name") or "astro_demo").strip() or "astro_demo"
+    proj_name = _safe_project_name(state.get("project_name"))
     state["project_name"] = proj_name
-    (BASE_DIR / "session_state.json").write_text(
-        json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8"
+    _atomic_write_text(
+        BASE_DIR / "session_state.json",
+        json.dumps(state, indent=2, ensure_ascii=False),
     )
     proj_dir = BASE_DIR / "projects"
     proj_dir.mkdir(parents=True, exist_ok=True)
-    safe = "".join(ch if (ch.isalnum() or ch in ("_", "-")) else "_" for ch in proj_name)
-    (proj_dir / f"{safe}.json").write_text(
-        json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8"
+    _atomic_write_text(
+        proj_dir / f"{proj_name}.json",
+        json.dumps(state, indent=2, ensure_ascii=False),
     )
     if isinstance(state.get("clips"), list) and state["clips"]:
-        (BASE_DIR / "storyboard.json").write_text(
-            json.dumps(state["clips"], indent=2, ensure_ascii=False), encoding="utf-8"
+        _atomic_write_text(
+            BASE_DIR / "storyboard.json",
+            json.dumps(state["clips"], indent=2, ensure_ascii=False),
         )
     return _list_projects(proj_name)
 
@@ -237,9 +266,20 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _read_json(self) -> dict:
-        length = int(self.headers.get("Content-Length", "0") or "0")
+        try:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+        except ValueError:
+            raise ValueError("Invalid Content-Length")
+        if length < 0 or length > _MAX_JSON_BODY:
+            raise ValueError("Request body too large")
         raw = self.rfile.read(length) if length > 0 else b"{}"
-        return json.loads(raw.decode("utf-8") or "{}")
+        try:
+            data = json.loads(raw.decode("utf-8") or "{}")
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ValueError("Invalid JSON body")
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object")
+        return data
 
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
@@ -250,7 +290,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_file(WEB_UI_DIR / "index.html", "text/html; charset=utf-8")
         if path.startswith("/static/"):
             rel = path[len("/static/"):]
-            return self._send_file(WEB_UI_DIR / rel)
+            target = _safe_join(WEB_UI_DIR, rel)
+            if target is None:
+                return self.send_error(HTTPStatus.NOT_FOUND, "File not found")
+            return self._send_file(target)
 
         if path == "/api/bootstrap":
             session = _load_session()
@@ -330,8 +373,14 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/audio/music_preview":
             preset = (qs.get("preset") or ["interstellar_organ"])[0]
             custom = (qs.get("path") or [""])[0].strip()
-            if preset == "custom" and custom and Path(custom).exists():
-                return self._send_file(Path(custom))
+            if preset == "custom":
+                custom_path = Path(custom)
+                if custom_path.suffix.lower() not in _AUDIO_EXTS or not custom_path.is_file():
+                    return self._send_json(
+                        {"ok": False, "error": "Custom music must be an existing audio file"},
+                        status=400,
+                    )
+                return self._send_file(custom_path)
             wav = get_builtin_music_path(BASE_DIR / "assets" / "music", preset=preset)
             return self._send_file(wav, "audio/wav")
 
@@ -349,9 +398,19 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
+        allowed_hosts = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+        if (self.headers.get("Host") or "") not in allowed_hosts:
+            return self._send_json({"ok": False, "error": "Forbidden host"}, status=403)
+        origin = self.headers.get("Origin")
+        if origin and origin not in {f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"}:
+            return self._send_json({"ok": False, "error": "Forbidden origin"}, status=403)
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        body = self._read_json()
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            status = 413 if "too large" in str(exc) else 400
+            return self._send_json({"ok": False, "error": str(exc)}, status=status)
 
         if path == "/api/save":
             projects = _save_session(body)
@@ -367,10 +426,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             else:
                 ft = [("Audio Files", "*.wav;*.mp3;*.ogg;*.m4a")]
             chosen = _open_windows_file_dialog(ft)
-            return self._send_json({"path": chosen})
+            return self._send_json({"ok": True, "path": chosen})
 
         if path == "/api/open_folder":
-            project = (body.get("project_name") or "astro_demo").strip() or "astro_demo"
+            project = _safe_project_name(body.get("project_name"))
             out_dir = BASE_DIR / "output" / project
             out_dir.mkdir(parents=True, exist_ok=True)
             os.startfile(str(out_dir))
@@ -408,7 +467,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/youtube/thumbnail":
             try:
                 out_png = BASE_DIR / "cache" / "ctr_thumbnail.png"
-                project = (body.get("project_name") or "astro_demo").strip() or "astro_demo"
+                project = _safe_project_name(body.get("project_name"))
                 render_ctr_thumbnail(
                     out_png=out_png,
                     hook_text=body.get("hook_text") or "TIME STOPS?",
@@ -478,7 +537,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
 
                     def _call_sim(api_key: str, _u: str = url) -> str:
-                        resp = requests.post(_u, params={"key": api_key}, json=payload, timeout=75)
+                        resp = requests.post(_u, headers={"x-goog-api-key": api_key}, json=payload, timeout=75)
                         if not resp.ok:
                             raise RuntimeError(f"Gemini error ({resp.status_code}) on {model_id}")
                         cands = resp.json().get("candidates") or []
@@ -532,7 +591,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         fix_url = f"https://generativelanguage.googleapis.com/v1beta/models/{candidates[0]}:generateContent"
 
                         def _call_fix(api_key: str) -> str:
-                            r2 = requests.post(fix_url, params={"key": api_key}, json=fix_payload, timeout=60)
+                            r2 = requests.post(fix_url, headers={"x-goog-api-key": api_key}, json=fix_payload, timeout=60)
                             if not r2.ok:
                                 raise RuntimeError(f"Fix error {r2.status_code}")
                             parts2 = (r2.json().get("candidates", [{}])[0].get("content") or {}).get("parts") or []
@@ -553,7 +612,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/nasa/download":
             url = (body.get("url") or "").strip()
             nasa_id = re.sub(r"[^A-Za-z0-9_-]", "_", (body.get("nasa_id") or "nasa_img").strip()) or "nasa_img"
-            project = (body.get("project_name") or "astro_demo").strip() or "astro_demo"
+            project = _safe_project_name(body.get("project_name"))
             if not url.startswith(("https://images-assets.nasa.gov/", "https://images-api.nasa.gov/")):
                 return self._send_json({"ok": False, "error": "Invalid NASA image URL"}, status=400)
             try:
@@ -571,7 +630,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path == "/api/sketch":
             try:
-                project = (body.get("project_name") or "astro_demo").strip() or "astro_demo"
+                project = _safe_project_name(body.get("project_name"))
                 cache_dir = BASE_DIR / "output" / project / "assets" / "sketches"
                 gen_path = generate_astro_sketch_image(
                     text=(body.get("text") or "").strip(),
@@ -666,7 +725,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
 
                     def _call_gen(api_key: str, _u: str = url) -> str:
-                        resp = requests.post(_u, params={"key": api_key}, json=payload, timeout=90)
+                        resp = requests.post(_u, headers={"x-goog-api-key": api_key}, json=payload, timeout=90)
                         if not resp.ok:
                             raise RuntimeError(f"Gemini error ({resp.status_code}) on {model_id}: {resp.text[:250]}")
                         cands = resp.json().get("candidates") or []
@@ -734,7 +793,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if path == "/api/merge":
             try:
-                project = (body.get("project_name") or "astro_demo").strip() or "astro_demo"
+                project = _safe_project_name(body.get("project_name"))
                 preset = body.get("music_style") or "interstellar_organ"
                 custom_path = (body.get("custom_music_path") or "").strip() if preset == "custom" else ""
                 full_path = merge_project_clips(
@@ -771,7 +830,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 try:
                     clips = state.get("clips") or []
                     indices = [int(selected_idx)] if (selected_only and selected_idx is not None) else list(range(len(clips)))
-                    project = (state.get("project_name") or "astro_demo").strip() or "astro_demo"
+                    project = _safe_project_name(state.get("project_name"))
                     export_mode = "separate" if selected_only else (state.get("export_mode") or "both")
                     ve = state.get("voice_engine") or "kokoro"
                     voice_overrides = None
