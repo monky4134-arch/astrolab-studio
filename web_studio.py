@@ -27,7 +27,7 @@ from engine.proc_utils import install_silent_subprocess_patch
 
 install_silent_subprocess_patch()
 
-from director import generate_clips, get_available_gemini_models
+from director import _normalize_clips, generate_clips, get_available_gemini_models
 from engine.gemini_keys import get_key_pool
 from engine.lab_tools import (
     ASTRO_FORMULAS,
@@ -335,7 +335,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "guests": guests,
                 "kokoro_voices": KOKORO_VOICE_OPTIONS,
                 "gemini_models": models,
-                "board_sims": BOARD_SIMS,
+                "board_sims": list(BOARD_SIMS) + ["lib:orbit", "lib:gravitational_lensing", "lib:redshift", "lib:cosmic_expansion", "lib:time_dilation", "lib:wave_interference"],
                 "prop_icons": PROP_ICONS,
                 "formulas": formulas,
                 "gemini_keys": get_key_pool(BASE_DIR).count,
@@ -457,12 +457,49 @@ class StudioHandler(BaseHTTPRequestHandler):
                 ft = [("Audio Files", "*.mp3;*.wav;*.ogg;*.m4a")]
             elif kind == "csv":
                 ft = [("CSV Files", "*.csv")]
+            elif kind == "json":
+                ft = [("Storyboard JSON", "*.json")]
             elif kind == "media":
                 ft = [("Board Media", "*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm")]
             else:
                 ft = [("Audio Files", "*.wav;*.mp3;*.ogg;*.m4a")]
             chosen = _open_windows_file_dialog(ft)
             return self._send_json({"ok": True, "path": chosen})
+
+        if path == "/api/storyboard/import":
+            # Import a storyboard JSON: either {"clips": [...]} inline or
+            # {"path": "..."} for a file the user picked in the native
+            # dialog. Validates + normalizes only; the UI saves via
+            # /api/save after putting the clips into its state.
+            try:
+                raw_clips = body.get("clips")
+                if raw_clips is None and body.get("path"):
+                    sb_path = Path(str(body["path"]).strip())
+                    if sb_path.suffix.lower() != ".json":
+                        raise ValueError("Storyboard file must be a .json file")
+                    if not sb_path.is_file():
+                        raise ValueError(f"Storyboard file not found: {sb_path}")
+                    if sb_path.stat().st_size >= 5 * 1024 * 1024:
+                        raise ValueError("Storyboard file is too large (limit 5MB)")
+                    try:
+                        raw_clips = json.loads(sb_path.read_text(encoding="utf-8-sig"))
+                    except (OSError, json.JSONDecodeError) as exc:
+                        raise ValueError(f"Could not read storyboard JSON: {exc}")
+                if not isinstance(raw_clips, list) or not raw_clips:
+                    raise ValueError(
+                        "Storyboard must be a non-empty JSON list of clips "
+                        '(send {"clips": [...]} or {"path": "file.json"})'
+                    )
+                if len(raw_clips) > 1000:
+                    raise ValueError("Storyboard has too many clips (limit 1000)")
+                clips = _normalize_clips(raw_clips)
+                if not clips:
+                    raise ValueError("No usable clips found in storyboard "
+                                     "(each clip needs dialogue text)")
+            except ValueError as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=400)
+            _append_log(f"Imported storyboard: {len(clips)} scenes")
+            return self._send_json({"ok": True, "clips": clips, "count": len(clips)})
 
         if path == "/api/open_folder":
             project = _safe_project_name(body.get("project_name"))

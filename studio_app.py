@@ -28,7 +28,7 @@ from engine.proc_utils import install_silent_subprocess_patch
 
 install_silent_subprocess_patch()
 
-from director import generate_clips, get_available_gemini_models
+from director import _normalize_clips, generate_clips, get_available_gemini_models
 from engine.gemini_keys import get_key_pool
 from engine.lab_tools import (
     ASTRO_FORMULA_LABELS,
@@ -146,6 +146,7 @@ UI_STRINGS = {
         "offline_fast": "تقسيم أوفلاين سريع",
         "p2_hdr": "قائمة المشاهد",
         "add_clip": "+ مشهد",
+        "import_storyboard": "استيراد ستوري بورد",
         "f_mode": "النمط",
         "f_bg": "الخلفية",
         "f_speaker": "المتحدث",
@@ -239,6 +240,7 @@ UI_STRINGS = {
         "offline_fast": "Fast Offline Split",
         "p2_hdr": "Scenes",
         "add_clip": "+ Scene",
+        "import_storyboard": "Import Storyboard",
         "f_mode": "Mode",
         "f_bg": "Background",
         "f_speaker": "Speaker",
@@ -672,9 +674,14 @@ class AstroLabStudioApp(ctk.CTk):
         lhdr.grid_columnconfigure(0, weight=1)
         self._reg(ctk.CTkLabel(lhdr, text=s["p2_hdr"], font=ctk.CTkFont(size=15, weight="bold")), "p2_hdr").grid(row=0, column=0, sticky="w")
         self._reg(
+            ctk.CTkButton(lhdr, text=s["import_storyboard"], width=130, height=30, corner_radius=7,
+                          fg_color=BG_CARD_ALT, hover_color="#263042", command=self._import_storyboard),
+            "import_storyboard",
+        ).grid(row=0, column=1, padx=(0, 6), sticky="e")
+        self._reg(
             ctk.CTkButton(lhdr, text=s["add_clip"], width=86, height=30, corner_radius=7, command=self._add_clip),
             "add_clip",
-        ).grid(row=0, column=1, sticky="e")
+        ).grid(row=0, column=2, sticky="e")
 
         self.clip_scroll = ctk.CTkScrollableFrame(list_card, fg_color=BG_INPUT, corner_radius=8)
         self.clip_scroll.grid(row=1, column=0, padx=12, pady=(0, 12), sticky="nsew")
@@ -750,7 +757,7 @@ class AstroLabStudioApp(ctk.CTk):
         self.wb_entry.grid(row=1, column=1, padx=8, pady=6, sticky="ew")
 
         self._reg(ctk.CTkLabel(t_sci, text=s["f_sim"], text_color=TEXT_MUTED, font=ctk.CTkFont(size=12)), "f_sim").grid(row=2, column=0, padx=8, pady=6, sticky="w")
-        self.board_sim_menu = ctk.CTkOptionMenu(t_sci, values=BOARD_SIMS)
+        self.board_sim_menu = ctk.CTkOptionMenu(t_sci, values=list(BOARD_SIMS) + ["lib:orbit", "lib:gravitational_lensing", "lib:redshift", "lib:cosmic_expansion", "lib:time_dilation", "lib:wave_interference"])
         self.board_sim_menu.grid(row=2, column=1, padx=8, pady=6, sticky="ew")
 
         self._reg(ctk.CTkLabel(t_sci, text=s["chart_lbl"], text_color=TEXT_MUTED, font=ctk.CTkFont(size=12)), "chart_lbl").grid(row=3, column=0, padx=8, pady=6, sticky="w")
@@ -1485,7 +1492,7 @@ class AstroLabStudioApp(ctk.CTk):
         self.fr_em_menu.set(c.get("friend_emotion") if c.get("friend_emotion") in EMOTIONS else "neutral")
         self.sfx_menu.set(c.get("sfx") if c.get("sfx") in SFX_OPTIONS else "")
         self.prop_icon_menu.set(c.get("prop_icon") if c.get("prop_icon") in PROP_ICONS else "")
-        self.board_sim_menu.set(c.get("board_sim") if c.get("board_sim") in BOARD_SIMS else "")
+        self.board_sim_menu.set(c.get("board_sim") or "")
         self.cam_menu.set(c.get("camera") if c.get("camera") in CAMERAS else "auto_speaker_focus")
         self.move_menu.set(c.get("move_action") if c.get("move_action") in MOVE_ACTIONS else "none")
         self.sketch_style_menu.set(c.get("sketch_style") if c.get("sketch_style") in SKETCH_STYLES else "diagram")
@@ -1567,6 +1574,41 @@ class AstroLabStudioApp(ctk.CTk):
         )
         self._select_clip(len(self.clips) - 1)
         self._save_session(silent=True)
+
+    def _import_storyboard(self) -> None:
+        """Import a storyboard JSON file, replacing the current scenes."""
+        path = filedialog.askopenfilename(
+            title="Import Storyboard JSON",
+            filetypes=[("Storyboard JSON", "*.json")],
+        )
+        if not path:
+            return
+        try:
+            sb_path = Path(path)
+            if sb_path.stat().st_size >= 5 * 1024 * 1024:
+                raise ValueError("Storyboard file is too large (limit 5MB)")
+            raw = json.loads(sb_path.read_text(encoding="utf-8-sig"))
+            if not isinstance(raw, list) or not raw:
+                raise ValueError("Storyboard must be a non-empty JSON list of clips")
+            clips = _normalize_clips(raw)
+            if not clips:
+                raise ValueError("No usable clips found (each clip needs dialogue text)")
+        except Exception as exc:
+            messagebox.showerror("Import Storyboard", f"Could not import storyboard:\n{exc}")
+            return
+        if self.clips and not messagebox.askyesno(
+            "Import Storyboard",
+            f"Replace the current {len(self.clips)} scenes with {len(clips)} imported scenes?",
+        ):
+            return
+        self.selected_idx = None
+        self.clips = clips
+        self._refresh_clip_list()
+        if self.clips:
+            self._select_clip(0)
+        self._update_render_summary()
+        self._save_session(silent=True)
+        self._log(f"Imported storyboard: {len(clips)} scenes from {sb_path.name}")
 
     def _save_json(self) -> None:
         self._save_session(silent=False)
