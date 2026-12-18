@@ -1012,6 +1012,37 @@
         </div>
 
         <div class="card">
+          <div class="card-title">🎬 Episode Pipeline &amp; Render Queue</div>
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div class="field" style="margin-bottom:0;">
+              <label>Topic</label>
+              <input id="pipeTopic" type="text" placeholder="e.g. What is inside a black hole?" />
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label>Project name</label>
+              <input id="pipeProject" type="text" placeholder="black_hole_episode" />
+            </div>
+          </div>
+          <div class="row" style="margin-bottom:12px;">
+            <button class="btn btn-green btn-lg" id="btnRunPipeline" style="flex:2;">Run full episode</button>
+            <button class="btn btn-lg" id="btnQueueAdd" style="flex:1;">Add to queue</button>
+            <button class="btn btn-lg" id="btnQueueRun" style="flex:1;">Run queue</button>
+            <label class="toggle-item" style="flex:1;">
+              <span>Make Short</span>
+              <div class="switch"><input type="checkbox" id="chkPipeShorts" checked /><span class="slider"></span></div>
+            </label>
+          </div>
+          <div id="pipelineStatus" style="font-size:12.5px; color:var(--muted);">Idle</div>
+          <div id="queueList" style="font-size:12.5px; margin-top:8px;"></div>
+          <div class="row" style="margin-top:14px;">
+            <button class="btn" id="btnVoiceQc" style="flex:1;">🎙 Voice QC (project above)</button>
+            <input id="analyticsCsv" type="text" placeholder="retention.csv inside project folder" style="flex:2;" />
+            <button class="btn" id="btnAnalytics" style="flex:1;">📉 Retention</button>
+          </div>
+          <div id="pipelineReport" style="font-size:12.5px; color:var(--muted); margin-top:8px; white-space:pre-wrap;"></div>
+        </div>
+
+        <div class="card">
           <div class="card-title" data-i18n="live_log">السجل المباشر</div>
           <div class="console-log" id="consoleLog"></div>
         </div>
@@ -1536,6 +1567,12 @@
           $("progressFill").style.width = pct + "%";
           $("progressPct").textContent = pct + "%";
           $("progressStatus").textContent = r.job.status || "Ready";
+          const busy = !!(r.job.rendering || r.job.pipeline_running || r.job.queue_running);
+          $("btnRunPipeline").disabled = busy;
+          $("btnQueueRun").disabled = busy;
+          $("pipelineStatus").textContent = r.job.pipeline_running ? "Pipeline running…"
+            : r.job.queue_running ? "Queue running…" : (r.job.status || "Idle");
+          refreshQueue();
           $("btnRenderAll").disabled = !!r.job.rendering;
           $("btnRenderOne").disabled = !!r.job.rendering;
           const logEl = $("consoleLog");
@@ -1860,6 +1897,65 @@
         else alert(r.error || "Merge failed");
       };
       $("btnOpenFolder").onclick = () => api("/api/open_folder", { method: "POST", body: JSON.stringify({ project_name: $("projectName").value.trim() || "astro_demo" }) });
+
+      // --- Episode pipeline / queue / voice QC / analytics ---
+      let queueBusy = false;
+      async function refreshQueue() {
+        if (queueBusy) return;
+        queueBusy = true;
+        try {
+          const r = await api("/api/queue");
+          const jobs = (r && r.jobs) || [];
+          $("queueList").innerHTML = jobs.length
+            ? jobs.map(j => `<div>${escHtml(j.status)} — <strong>${escHtml(j.project_name)}</strong>: ${escHtml(j.topic)}${j.error ? " ⚠ " + escHtml(j.error) : ""}</div>`).join("")
+            : "<div style=\"color:var(--muted)\">Queue is empty.</div>";
+        } catch (e) { /* server busy; next poll retries */ }
+        queueBusy = false;
+      }
+      function pipeBody() {
+        return {
+          topic: $("pipeTopic").value.trim(),
+          project_name: $("pipeProject").value.trim() || $("projectName").value.trim() || "astro_demo",
+          make_shorts: $("chkPipeShorts").checked,
+        };
+      }
+      $("btnRunPipeline").onclick = async () => {
+        const body = pipeBody();
+        if (!body.topic) return showToast("Enter a topic first");
+        try {
+          await api("/api/pipeline", { method: "POST", body: JSON.stringify(body) });
+          showToast("Pipeline started…");
+        } catch (e) { showToast(e.message); }
+      };
+      $("btnQueueAdd").onclick = async () => {
+        const body = pipeBody();
+        if (!body.topic) return showToast("Enter a topic first");
+        try {
+          await api("/api/queue/add", { method: "POST", body: JSON.stringify(body) });
+          showToast("Added to queue");
+          refreshQueue();
+        } catch (e) { showToast(e.message); }
+      };
+      $("btnQueueRun").onclick = async () => {
+        try {
+          await api("/api/queue/run", { method: "POST", body: "{}" });
+          showToast("Queue started…");
+        } catch (e) { showToast(e.message); }
+      };
+      $("btnVoiceQc").onclick = async () => {
+        try {
+          const r = await api("/api/voice_qc", { method: "POST", body: JSON.stringify({ project_name: pipeBody().project_name }) });
+          const recs = (r.report && r.report.recommendations) || [];
+          $("pipelineReport").textContent = `Voice QC: ${r.files} files, ${(r.report.outliers || []).length} outliers.\n` + recs.join("\n");
+        } catch (e) { $("pipelineReport").textContent = e.message; }
+      };
+      $("btnAnalytics").onclick = async () => {
+        try {
+          const r = await api("/api/analytics", { method: "POST", body: JSON.stringify({ csv_path: $("analyticsCsv").value.trim() }) });
+          const recs = (r.report && r.report.recommendations) || [];
+          $("pipelineReport").textContent = recs.join("\n") || JSON.stringify(r.report, null, 2);
+        } catch (e) { $("pipelineReport").textContent = e.message; }
+      };
 
       // --- YouTube Growth Studio Handlers ---
       $("btnSampleQuiz").onclick = () => {

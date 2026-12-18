@@ -701,6 +701,16 @@ FRIEND_SVG_INNER = r"""
 """
 
 PUPPET_JS_ENGINE = r"""
+// ---- DOM caches: stage elements are static, look them up once per page ----
+const _elCache = {};
+function el(id) { return _elCache[id] || (_elCache[id] = document.getElementById(id)); }
+const _htmlCache = {};
+function setHTML(elm, key, html) {
+  if (!elm) return;
+  if (_htmlCache[key] !== html) { _htmlCache[key] = html; elm.innerHTML = html; }
+}
+let _guestLayers = null;
+const _starCache = {};
 function renderHandSVG(style) {
   // Properly proportioned cartoon hands anchored cleanly to the wrist
   if (style === "point_up") {
@@ -1009,19 +1019,19 @@ function setCharacterState(role, state) {
   const pivotX = role === "doc" ? 490 : 492;
   const pivotY = role === "doc" ? 444 : 454;
 
-  const sh = document.getElementById(`${role}_shadow`);
+  const sh = el(`${role}_shadow`);
   if (sh) sh.style.display = showShadow ? "inline" : "none";
 
   // Articulated walking legs
-  const legL = document.getElementById(`${role}_leg_l`);
-  const legR = document.getElementById(`${role}_leg_r`);
+  const legL = el(`${role}_leg_l`);
+  const legR = el(`${role}_leg_r`);
   const hipL = role === "doc" ? "424 714" : "428 724";
   const hipR = role === "doc" ? "558 714" : "568 724";
   if (legL) legL.setAttribute("transform", `rotate(${legSwing.toFixed(2)} ${hipL})`);
   if (legR) legR.setAttribute("transform", `rotate(${(-legSwing).toFixed(2)} ${hipR})`);
 
   // Grounded Whole-Body Squash & Stretch + Bounce + Lean (anchored at feet 495, 895)
-  const root = document.getElementById(`${role}_root`);
+  const root = el(`${role}_root`);
   if (root) {
     const totalY = walkBob + bodyY;
     root.setAttribute(
@@ -1031,49 +1041,49 @@ function setCharacterState(role, state) {
   }
 
   // Subtle chest breathing on torso (feet stay 100% planted)
-  const torso = document.getElementById(`${role}_torso`);
+  const torso = el(`${role}_torso`);
   if (torso) {
     torso.setAttribute("transform", `translate(0, ${((1 - breathScale) * 700).toFixed(2)}) scale(1, ${breathScale.toFixed(4)})`);
   }
 
-  document.getElementById(`${role}_head_group`).setAttribute("transform", `rotate(${headAngle.toFixed(2)} ${pivotX} ${pivotY})`);
+  el(`${role}_head_group`).setAttribute("transform", `rotate(${headAngle.toFixed(2)} ${pivotX} ${pivotY})`);
 
   const eba = renderEyesBrowsAccents(role, emotion, blinking, gazeX, gazeY, t);
-  document.getElementById(`${role}_eyes`).innerHTML = eba.eyes;
-  document.getElementById(`${role}_brows`).innerHTML = eba.brows;
-  document.getElementById(`${role}_accents`).innerHTML = eba.accents;
-  document.getElementById(`${role}_mouth`).innerHTML = renderMouth(role, mouth, emotion);
+  setHTML(el(`${role}_eyes`), role + "_eyes", eba.eyes);
+  setHTML(el(`${role}_brows`), role + "_brows", eba.brows);
+  setHTML(el(`${role}_accents`), role + "_accents", eba.accents);
+  setHTML(el(`${role}_mouth`), role + "_mouth", renderMouth(role, mouth, emotion));
 
   const lPath = `M ${lArm[0]} ${lArm[1]} Q ${lArm[2]} ${lArm[3]} ${lArm[4]} ${lArm[5]}`;
   const rPath = `M ${rArm[0]} ${rArm[1]} Q ${rArm[2]} ${rArm[3]} ${rArm[4]} ${rArm[5]}`;
 
-  const overlay = document.getElementById(`${role}_arm_front_overlay`);
-  const lGroup = document.getElementById(`${role}_arm_left_g`);
-  const rGroup = document.getElementById(`${role}_arm_right_g`);
+  const overlay = el(`${role}_arm_front_overlay`);
+  const lGroup = el(`${role}_arm_left_g`);
+  const rGroup = el(`${role}_arm_right_g`);
 
   const rProp = role === "friend" ? renderGuestHandProp(guestId) : "";
   if (frontArm) {
     lGroup.style.display = "none";
     rGroup.style.display = "none";
-    overlay.innerHTML = `
+    setHTML(overlay, role + "_overlay", `
       <path d="${lPath}" fill="none"/>
       <g transform="translate(${lArm[4].toFixed(1)}, ${lArm[5].toFixed(1)})">${renderHandSVG(lStyle)}</g>
       <path d="${rPath}" fill="none"/>
       <g transform="translate(${rArm[4].toFixed(1)}, ${rArm[5].toFixed(1)})">${rProp}${renderHandSVG(rStyle)}</g>
-    `;
+    `);
   } else {
     lGroup.style.display = "inline";
     rGroup.style.display = "inline";
-    overlay.innerHTML = "";
-    document.getElementById(`${role}_arm_left`).setAttribute("d", lPath);
-    const hl = document.getElementById(`${role}_hand_left`);
+    setHTML(overlay, role + "_overlay", "");
+    el(`${role}_arm_left`).setAttribute("d", lPath);
+    const hl = el(`${role}_hand_left`);
     hl.setAttribute("transform", `translate(${lArm[4].toFixed(1)}, ${lArm[5].toFixed(1)})`);
-    hl.innerHTML = renderHandSVG(lStyle);
+    setHTML(hl, role + "_hand_l", renderHandSVG(lStyle));
 
-    document.getElementById(`${role}_arm_right`).setAttribute("d", rPath);
-    const hr = document.getElementById(`${role}_hand_right`);
+    el(`${role}_arm_right`).setAttribute("d", rPath);
+    const hr = el(`${role}_hand_right`);
     hr.setAttribute("transform", `translate(${rArm[4].toFixed(1)}, ${rArm[5].toFixed(1)})`);
-    hr.innerHTML = rProp + renderHandSVG(rStyle);
+    setHTML(hr, role + "_hand_r", rProp + renderHandSVG(rStyle));
   }
 }
 """
@@ -2393,17 +2403,17 @@ function renderPropIconSVG(kind) {{
   return "";
 }}
 
-window.applyFrame = function(frame) {{
+window.applyFrame = async function(frame) {{
   const mode = frame.mode || "two_shot";
   const tNow = frame.t || 0;
 
   // Documentary Title Card / Chapter Card / Summary Recap Card Modes
-  const tcLayer = document.getElementById("title_card_layer");
-  const sumLayer = document.getElementById("summary_card_layer");
-  const chapBar = document.getElementById("chapter_bar");
-  const citBadge = document.getElementById("citation_badge");
-  const capBarEarly = document.getElementById("caption_bar");
-  const npEarly = document.getElementById("doc_nameplate");
+  const tcLayer = el("title_card_layer");
+  const sumLayer = el("summary_card_layer");
+  const chapBar = el("chapter_bar");
+  const citBadge = el("citation_badge");
+  const capBarEarly = el("caption_bar");
+  const npEarly = el("doc_nameplate");
   if (mode === "title_card" || mode === "chapter_card") {{
     if (sumLayer) sumLayer.style.display = "none";
     if (chapBar) chapBar.style.display = "none";
@@ -2416,10 +2426,10 @@ window.applyFrame = function(frame) {{
       const fadeOut = frame.duration ? Math.max(0, Math.min(1, (frame.duration - tNow) / 0.35)) : 1.0;
       const alpha = Math.min(fadeIn, fadeOut);
       tcLayer.style.opacity = alpha.toFixed(3);
-      document.getElementById("tc_badge").textContent = frame.title_badge || (mode === "chapter_card" ? "CHAPTER" : "ASTROLAB DOCUMENTARIES");
-      document.getElementById("tc_title").textContent = frame.title_text || "EXPLORING THE COSMOS";
-      document.getElementById("tc_sub").textContent = frame.title_subtitle || "";
-      const tcPlanet = document.getElementById("tc_planet");
+      el("tc_badge").textContent = frame.title_badge || (mode === "chapter_card" ? "CHAPTER" : "ASTROLAB DOCUMENTARIES");
+      el("tc_title").textContent = frame.title_text || "EXPLORING THE COSMOS";
+      el("tc_sub").textContent = frame.title_subtitle || "";
+      const tcPlanet = el("tc_planet");
       if (tcPlanet) {{
         tcPlanet.setAttribute("transform", `translate(${{(1540 - tNow * 14).toFixed(1)}}, ${{(250 + Math.sin(tNow * 1.4) * 10).toFixed(1)}})`);
       }}
@@ -2436,9 +2446,9 @@ window.applyFrame = function(frame) {{
       const fadeIn = Math.max(0, Math.min(1, tNow / 0.45));
       const fadeOut = frame.duration ? Math.max(0, Math.min(1, (frame.duration - tNow) / 0.40)) : 1.0;
       sumLayer.style.opacity = Math.min(fadeIn, fadeOut).toFixed(3);
-      document.getElementById("sum_title").textContent = frame.title_text || "KEY TAKEAWAYS";
+      el("sum_title").textContent = frame.title_text || "KEY TAKEAWAYS";
       const items = frame.summary_items || [];
-      document.getElementById("sum_items").innerHTML = items.map((it, idx) => {{
+      el("sum_items").innerHTML = items.map((it, idx) => {{
         const a = Math.max(0, Math.min(1, (tNow - (0.25 + idx * 0.35)) / 0.30));
         return `<div class="sum-item" style="opacity:${{a.toFixed(2)}}">${{formatHighlights(it)}}</div>`;
       }}).join("");
@@ -2451,30 +2461,30 @@ window.applyFrame = function(frame) {{
     if (citBadge) citBadge.style.display = "none";
     if (capBarEarly) capBarEarly.style.display = "none";
     if (npEarly) npEarly.style.display = "none";
-    const quizEarly = document.getElementById("quiz_card_overlay");
+    const quizEarly = el("quiz_card_overlay");
     if (quizEarly) quizEarly.style.display = "none";
-    const ctrBg = document.getElementById("ctr_thumb_bg");
-    const ctrHud = document.getElementById("ctr_thumb_hud");
+    const ctrBg = el("ctr_thumb_bg");
+    const ctrHud = el("ctr_thumb_hud");
     if (ctrBg) ctrBg.style.display = "none";
     if (ctrHud) ctrHud.style.display = "none";
-    const esLayer = document.getElementById("end_screen_layer");
+    const esLayer = el("end_screen_layer");
     if (esLayer) {{
       esLayer.style.display = "flex";
       const fadeIn = Math.max(0, Math.min(1, tNow / 0.45));
       esLayer.style.opacity = fadeIn.toFixed(3);
-      const hookEl = document.getElementById("es_hook");
+      const hookEl = el("es_hook");
       if (hookEl) hookEl.textContent = (frame.end_screen_hook || "WAIT... WHAT HAPPENS NEXT IN THE COSMOS?").toUpperCase();
     }}
     return;
   }} else {{
     if (tcLayer) tcLayer.style.display = "none";
     if (sumLayer) sumLayer.style.display = "none";
-    const esLayer = document.getElementById("end_screen_layer");
+    const esLayer = el("end_screen_layer");
     if (esLayer) esLayer.style.display = "none";
   }}
   const isCtrThumb = (mode === "ctr_thumbnail");
-  const ctrBgEl = document.getElementById("ctr_thumb_bg");
-  const ctrHudEl = document.getElementById("ctr_thumb_hud");
+  const ctrBgEl = el("ctr_thumb_bg");
+  const ctrHudEl = el("ctr_thumb_hud");
   if (ctrBgEl && ctrHudEl) {{
     if (isCtrThumb) {{
       ctrBgEl.style.display = "block";
@@ -2483,9 +2493,9 @@ window.applyFrame = function(frame) {{
       ctrBgEl.style.backgroundImage = bgImg
         ? `linear-gradient(90deg, rgba(4,7,18,0.92) 0%, rgba(4,7,18,0.68) 54%, rgba(4,7,18,0.28) 100%), url("${{bgImg}}")`
         : `radial-gradient(circle at 72% 45%, #3B1D60 0%, #0E1A3D 48%, #040712 100%)`;
-      const pill = document.getElementById("ctr_pill");
-      const head = document.getElementById("ctr_headline");
-      const sub = document.getElementById("ctr_sub");
+      const pill = el("ctr_pill");
+      const head = el("ctr_headline");
+      const sub = el("ctr_sub");
       if (pill) pill.textContent = (frame.thumb_badge || "ASTROLAB").toUpperCase();
       if (head) {{
         const words = (frame.thumb_hook || "TIME STOPS?").toUpperCase();
@@ -2515,30 +2525,30 @@ window.applyFrame = function(frame) {{
   }};
   const rawBg = frame.background || (mode === "whiteboard_ref" ? "astro_whiteboard" : "observatory_lounge");
   const bg = bgAliases[rawBg] || rawBg;
-  const vp = document.getElementById("viewport");
-  const paper = document.getElementById("paper_overlay");
+  const vp = el("viewport");
+  const paper = el("paper_overlay");
   const isOverlay = mode === "floating_overlay";
   const isBoardBg = (bg === "astro_whiteboard" || bg === "star_map_board" || bg === "physics_chalkboard");
   const isWB = mode === "whiteboard_ref" || isBoardBg;
   const isTea = bg === "observatory_lounge" && !isOverlay && mode === "two_shot";
 
   for (const id of ["bg_observatory_lounge", "bg_astro_whiteboard", "bg_star_map_board", "bg_physics_chalkboard", "bg_deep_space_stage"]) {{
-    document.getElementById(id).style.display = (!isOverlay && id === "bg_" + bg) ? "block" : "none";
+    el(id).style.display = (!isOverlay && id === "bg_" + bg) ? "block" : "none";
   }}
-  document.getElementById("fg_tea_table").style.display = isTea ? "block" : "none";
+  el("fg_tea_table").style.display = isTea ? "block" : "none";
   // Switch between seated bent legs (on Observatory chairs) and standing legs
   ["doc_leg_l", "doc_leg_r", "friend_leg_l", "friend_leg_r", "doc_shadow", "friend_shadow"].forEach((id) => {{
-    const el = document.getElementById(id);
+    const el = el(id);
     if (el) el.style.display = isTea ? "none" : "inline";
   }});
   ["doc_legs_seated", "friend_legs_seated"].forEach((id) => {{
-    const el = document.getElementById(id);
+    const el = el(id);
     if (el) el.style.display = isTea ? "inline" : "none";
   }});
 
   if (isTea) {{
     const s = Math.sin((frame.t || 0) * 3.0) * 6;
-    document.getElementById("tea_steam").innerHTML = `
+    el("tea_steam").innerHTML = `
       <path d="M 814 568 Q ${{822+s}} 550 814 532"/>
       <path d="M 836 564 Q ${{844-s}} 544 834 524"/>
       <path d="M 1086 566 Q ${{1094+s}} 548 1086 530"/>
@@ -2565,22 +2575,23 @@ window.applyFrame = function(frame) {{
     paper.style.display = "block";
   }}
 
-  const docEl = document.getElementById("svg_doc");
-  const friendEl = document.getElementById("svg_friend");
+  const docEl = el("svg_doc");
+  const friendEl = el("svg_friend");
 
   // Switch active Documentary Guest variant inside #svg_friend
   const activeGuest = frame.guest_id || "dr_nova";
   const isHolo = activeGuest === "aria_ai";
-  document.querySelectorAll("#svg_friend .guest-layer").forEach((el) => {{
-    el.style.display = (el.getAttribute("data-guest") === activeGuest) ? "inline" : "none";
+  if (!_guestLayers) _guestLayers = Array.from(document.querySelectorAll("#svg_friend .guest-layer"));
+  _guestLayers.forEach((gel) => {{
+    gel.style.display = (gel.getAttribute("data-guest") === activeGuest) ? "inline" : "none";
   }});
-  const faceEl = document.getElementById("friend_face_ellipse");
-  const torsoBase = document.getElementById("friend_torso_base");
+  const faceEl = el("friend_face_ellipse");
+  const torsoBase = el("friend_torso_base");
   if (faceEl) {{
     faceEl.setAttribute("fill", isHolo ? "#E2FAFF" : "#FAF7F2");
     faceEl.setAttribute("stroke", isHolo ? "#0077B6" : "#1E1E24");
   }}
-  const frEars = document.getElementById("friend_ears");
+  const frEars = el("friend_ears");
   if (frEars) {{
     frEars.style.display = (activeGuest === "dj_pulse" || isHolo) ? "none" : "inline";
   }}
@@ -2589,7 +2600,7 @@ window.applyFrame = function(frame) {{
   }}
 
   if (frame.line_boil) {{
-    document.getElementById("boil_turb").setAttribute("seed", String(frame.boil_seed || 1));
+    el("boil_turb").setAttribute("seed", String(frame.boil_seed || 1));
     docEl.style.filter = "url(#line_boil)";
     friendEl.style.filter = isHolo ? "url(#line_boil) drop-shadow(0 0 10px rgba(76,201,240,0.65))" : "url(#line_boil)";
   }} else {{
@@ -2599,16 +2610,19 @@ window.applyFrame = function(frame) {{
   friendEl.style.opacity = isHolo ? "0.92" : "1.0";
 
   // Broadcast Documentary Lower-Third Nameplate
-  const np = document.getElementById("doc_nameplate");
+  const np = el("doc_nameplate");
   if (np) {{
     if (!isOverlay && frame.show_nameplate && frame.nameplate_name) {{
       np.style.display = "flex";
       np.classList.toggle("right-side", frame.speaker === "friend");
       const npFade = Math.max(0, Math.min(1, ((frame.t || 0) - 0.12) / 0.28));
       np.style.opacity = npFade.toFixed(2);
-      document.getElementById("np_name").textContent = frame.nameplate_name;
-      document.getElementById("np_role").textContent = frame.nameplate_role || "";
-      document.getElementById("np_bar").style.background = frame.nameplate_accent || "#E9C46A";
+      const npEase = 1 - Math.pow(1 - npFade, 3);
+      const npDir = frame.speaker === "friend" ? 1 : -1;
+      np.style.transform = `translateX(${{((1 - npEase) * 52 * npDir).toFixed(1)}}px)`;
+      el("np_name").textContent = frame.nameplate_name;
+      el("np_role").textContent = frame.nameplate_role || "";
+      el("np_bar").style.background = frame.nameplate_accent || "#E9C46A";
     }} else {{
       np.style.display = "none";
     }}
@@ -2620,10 +2634,10 @@ window.applyFrame = function(frame) {{
     const activeChap = frame.active_chapter || "";
     if (!isOverlay && frame.show_chapter_bar && chapters.length > 0) {{
       chapBar.style.display = "flex";
-      chapBar.innerHTML = chapters.map((ch, idx) => {{
+      setHTML(chapBar, "chap_bar", chapters.map((ch, idx) => {{
         const cls = ch === activeChap ? "chap-pill active" : "chap-pill";
         return (idx > 0 ? '<span class="chap-sep">•</span>' : "") + `<span class="${{cls}}">${{escapeHtml(ch)}}</span>`;
-      }}).join("");
+      }}).join(""));
     }} else {{
       chapBar.style.display = "none";
     }}
@@ -2641,12 +2655,12 @@ window.applyFrame = function(frame) {{
   }}
 
   // Board content (whiteboard / star-map cork pin-card / physics chalkboard) with progressive reveal, LaTeX math & comparison charts
-  const wbBox = document.getElementById("wb_box");
-  const wbImg = document.getElementById("wb_img");
-  const wbText = document.getElementById("wb_text");
-  const wbSim = document.getElementById("wb_sim");
-  const wbChart = document.getElementById("wb_chart");
-  const callout = document.getElementById("fact_callout");
+  const wbBox = el("wb_box");
+  const wbImg = el("wb_img");
+  const wbText = el("wb_text");
+  const wbSim = el("wb_sim");
+  const wbChart = el("wb_chart");
+  const callout = el("fact_callout");
 
   wbBox.className = "";
   if (bg === "star_map_board") wbBox.classList.add("cork-mode");
@@ -2661,7 +2675,11 @@ window.applyFrame = function(frame) {{
     callout.style.display = "none";
     wbBox.style.display = "flex";
     if (frame.whiteboard_media_uri) {{
-      wbImg.src = frame.whiteboard_media_uri;
+      if (window._wbImgUri !== frame.whiteboard_media_uri) {{
+        window._wbImgUri = frame.whiteboard_media_uri;
+        wbImg.src = frame.whiteboard_media_uri;
+        try {{ await wbImg.decode(); }} catch (e) {{ /* broken media: show as-is */ }}
+      }}
       wbImg.style.display = "block";
       wbText.style.display = "none";
       if (wbSim) wbSim.style.display = "none";
@@ -2672,14 +2690,14 @@ window.applyFrame = function(frame) {{
       if (frame.whiteboard_text) {{
         wbText.style.display = "block";
         const lines = frame.whiteboard_text.split("\\n").filter(Boolean);
-        wbText.innerHTML = lines.map((ln, idx) => {{
+        setHTML(wbText, "wb_text", lines.map((ln, idx) => {{
           const thresh = idx === 0 ? 0.0 : (0.14 + idx * 0.18);
           const alpha = Math.max(0, Math.min(1, (prog - thresh) / 0.16));
           const hasRich = ln.includes("[[") || ln.includes("$");
           const formatted = hasRich ? formatHighlights(ln) : (idx === 0 ? `<span class="wb-hl">${{escapeHtml(ln)}}</span>` : escapeHtml(ln));
           const cls = idx === 0 ? "wb-title" : "wb-bullet";
           return `<div class="${{cls}}" style="opacity:${{alpha.toFixed(2)}}">${{formatted}}</div>`;
-        }}).join("");
+        }}).join(""));
       }} else {{
         wbText.style.display = "none";
       }}
@@ -2695,14 +2713,14 @@ window.applyFrame = function(frame) {{
         wbChart.style.display = "flex";
         const maxVal = Math.max(...chartItems.map(x => x.value ?? x.pct ?? 1), 1);
         const barProg = Math.max(0.05, Math.min(1.0, (prog - 0.10) / 0.55));
-        wbChart.innerHTML = chartItems.map((it) => {{
+        setHTML(wbChart, "wb_chart", chartItems.map((it) => {{
           const rawPct = it.value != null ? (it.value / maxVal) * 100 : (it.pct || 0);
           const pct = Math.max(6, Math.min(100, rawPct * barProg));
           return `<div class="chart-row">
             <div class="chart-head"><span>${{escapeHtml(it.label)}}</span><span>${{escapeHtml(it.display)}}</span></div>
             <div class="chart-track"><div class="chart-fill" style="width:${{pct.toFixed(1)}}%"></div></div>
           </div>`;
-        }}).join("");
+        }}).join(""));
       }} else if (wbChart) {{
         wbChart.style.display = "none";
       }}
@@ -2716,7 +2734,7 @@ window.applyFrame = function(frame) {{
     // Floating Key Fact Callout on non-board scenes if text provided
     if (!isOverlay && frame.whiteboard_text && frame.board_revealed) {{
       callout.style.display = "block";
-      callout.innerHTML = formatHighlights(frame.whiteboard_text).replace(/\\n/g, "<br/>");
+      setHTML(callout, "callout", formatHighlights(frame.whiteboard_text).replace(/\\n/g, "<br/>"));
     }} else {{
       callout.style.display = "none";
     }}
@@ -2724,15 +2742,16 @@ window.applyFrame = function(frame) {{
 
   // Living Ambient Motion: Twinkling stars & drifting planets in outer-space scenes
   if (bg === "deep_space_stage" || bg === "observatory_lounge") {{
-    const starGroup = document.getElementById(bg === "observatory_lounge" ? "lounge_stars" : "space_stars");
+    const starId = bg === "observatory_lounge" ? "lounge_stars" : "space_stars";
+    const starGroup = el(starId);
     if (starGroup) {{
-      const stars = starGroup.querySelectorAll("circle");
+      const stars = _starCache[starId] || (_starCache[starId] = Array.from(starGroup.querySelectorAll("circle")));
       stars.forEach((st, i) => {{
         const tw = 0.42 + 0.54 * (0.5 + 0.5 * Math.sin(tNow * (2.2 + (i % 4) * 0.7) + i * 1.3));
         st.setAttribute("opacity", tw.toFixed(2));
       }});
     }}
-    const pl = document.getElementById(bg === "observatory_lounge" ? "lounge_saturn" : "space_planet");
+    const pl = el(bg === "observatory_lounge" ? "lounge_saturn" : "space_planet");
     if (pl) {{
       const bx = bg === "observatory_lounge" ? 335 : 1590;
       const by = bg === "observatory_lounge" ? 225 : 240;
@@ -2769,12 +2788,12 @@ window.applyFrame = function(frame) {{
   }}
 
   // Pop-up Visual Cue Icon (spring bounce near active speaker)
-  const popup = document.getElementById("prop_popup");
+  const popup = el("prop_popup");
   if (popup) {{
     const pk = frame.prop_icon || "";
     if (!isOverlay && pk && tNow >= 0.25) {{
       popup.style.display = "flex";
-      popup.innerHTML = renderPropIconSVG(pk);
+      setHTML(popup, "prop_popup", renderPropIconSVG(pk));
       const sp = Math.min(1.0, (tNow - 0.25) / 0.24);
       const bounce = sp < 0.7 ? (sp / 0.7) * 1.12 : (1.12 - ((sp - 0.7) / 0.3) * 0.12);
       const floatY = Math.sin(tNow * 3.4) * 5.0;
@@ -2792,7 +2811,7 @@ window.applyFrame = function(frame) {{
   }}
 
   // Animated Broadcast Captions (word-by-word highlight + MoneyPrinterTurbo/CapCut Style Presets)
-  const capBar = document.getElementById("caption_bar");
+  const capBar = el("caption_bar");
   if (capBar) {{
     const capWords = frame.caption_words || [];
     const capIdx = frame.caption_active_idx ?? -1;
@@ -2807,9 +2826,11 @@ window.applyFrame = function(frame) {{
       capBar.style.top = cPos === "top" ? "96px" : (cPos === "center" ? "50%" : "auto");
       capBar.style.bottom = cPos === "bottom" ? "54px" : "auto";
       capBar.style.transform = cPos === "center" ? "translate(-50%, -50%)" : "translateX(-50%)";
-      capBar.innerHTML = capWords.map((w, i) =>
-        `<span class="cap-word${{i === capIdx ? " active" : ""}}">${{escapeHtml(w)}}</span>`
-      ).join(" ");
+      setHTML(capBar, "cap_bar", capWords.map((w, i) =>
+        i === capIdx
+          ? `<span class="cap-word active" style="transform:scale(1.16) translateY(-3px)">${{escapeHtml(w)}}</span>`
+          : `<span class="cap-word">${{escapeHtml(w)}}</span>`
+      ).join(" "));
     }} else {{
       capBar.style.display = "none";
     }}
@@ -2829,7 +2850,7 @@ window.applyFrame = function(frame) {{
   // 1. Cosmic Rim Lighting & Depth Shading
   const showRim = fx.rim_lighting !== false;
   ["doc_torso_rim", "doc_head_rim", "friend_head_rim"].forEach(id => {{
-    const el = document.getElementById(id);
+    const el = el(id);
     if (el) el.style.display = showRim ? "inline" : "none";
   }});
 
@@ -2838,17 +2859,17 @@ window.applyFrame = function(frame) {{
   const docSpeaking = frame.speaker === "doc";
   const swayA = useSec ? Math.sin(tNow * (docSpeaking ? 5.2 : 2.1)) * (docSpeaking ? 3.2 : 1.2) : 0;
   const swayB = useSec ? Math.cos(tNow * (docSpeaking ? 4.4 : 1.9)) * (docSpeaking ? 2.4 : 0.9) : 0;
-  const cow = document.getElementById("doc_cowlick");
+  const cow = el("doc_cowlick");
   if (cow) cow.setAttribute("transform", `rotate(${{swayA.toFixed(2)}} 485 130)`);
-  const ds = document.getElementById("doc_drawstrings");
+  const ds = el("doc_drawstrings");
   if (ds) ds.setAttribute("transform", `rotate(${{(swayB * 0.85).toFixed(2)}} 493 470)`);
-  const hp = document.getElementById("doc_headphones");
+  const hp = el("doc_headphones");
   if (hp) hp.setAttribute("transform", `translate(0, ${{(Math.sin(tNow * 2.6) * (useSec ? 2.2 : 0)).toFixed(2)}})`);
-  const fhBack = document.getElementById("friend_hair_back");
+  const fhBack = el("friend_hair_back");
   if (fhBack) fhBack.setAttribute("transform", `rotate(${{(-swayB * 0.7).toFixed(2)}} 492 220)`);
 
   // 3. Interactive Floating Hologram Prop (laser beam removed per user request)
-  const propsLayer = document.getElementById("char_props_layer");
+  const propsLayer = el("char_props_layer");
   if (propsLayer) {{
     if (!isOverlay && !isWB && fx.held_props !== false && mode === "two_shot") {{
       propsLayer.style.display = "block";
@@ -2872,13 +2893,13 @@ window.applyFrame = function(frame) {{
   }}
 
   // 4. Studio Podcast Microphones (with active-speaker ON-AIR LED ring)
-  const micLayer = document.getElementById("podcast_mics_layer");
+  const micLayer = el("podcast_mics_layer");
   if (micLayer) {{
     const showMics = !isOverlay && fx.podcast_mics !== false && !isWB && mode === "two_shot";
     micLayer.style.display = showMics ? "block" : "none";
     if (showMics) {{
-      const ledDoc = document.getElementById("mic_led_doc");
-      const ledFr = document.getElementById("mic_led_friend");
+      const ledDoc = el("mic_led_doc");
+      const ledFr = el("mic_led_friend");
       if (ledDoc) {{
         ledDoc.setAttribute("fill", frame.speaker === "doc" ? "#38BDF8" : "#334155");
         ledDoc.setAttribute("opacity", frame.speaker === "doc" ? "1" : "0.45");
@@ -2893,12 +2914,12 @@ window.applyFrame = function(frame) {{
   // 5. Character Customizer (Outfit colors, Hair colors, Optional Host Glasses)
   const useCustom = !!fx.custom_colors;
   const activeGuestId = frame.guest_id || "dr_nova";
-  const hostGlasses = document.getElementById("doc_custom_glasses");
+  const hostGlasses = el("doc_custom_glasses");
   if (hostGlasses) hostGlasses.style.display = (useCustom && !!fx.host_glasses) ? "inline" : "none";
-  const hoodieMain = document.getElementById("doc_hoodie_main");
+  const hoodieMain = el("doc_hoodie_main");
   if (hoodieMain) hoodieMain.setAttribute("fill", (useCustom && fx.host_outfit) ? fx.host_outfit : "#344B75");
   ["doc_hair_back", "doc_hair_front", "doc_cowlick"].forEach(id => {{
-    const el = document.getElementById(id);
+    const el = el(id);
     if (el) el.setAttribute("fill", (useCustom && fx.host_hair) ? fx.host_hair : "#2B2A33");
   }});
   if (useCustom && fx.guest_outfit) {{
@@ -2913,7 +2934,7 @@ window.applyFrame = function(frame) {{
   }}
 
   // 6. Interactive Myth vs. Reality / Quick Quiz Retention Pop-up Card
-  const quizEl = document.getElementById("quiz_card_overlay");
+  const quizEl = el("quiz_card_overlay");
   if (quizEl) {{
     let qObj = null;
     const rawQ = frame.quiz_card;
@@ -2939,7 +2960,7 @@ window.applyFrame = function(frame) {{
       const clsA = revealed ? (ans === "A" ? "correct" : "dim") : "";
       const clsB = revealed ? (ans === "B" ? "correct" : "dim") : "";
       const timerTxt = revealed ? "✓ ANSWER REVEALED!" : `THINK FAST • ${{Math.max(1, Math.ceil(dur * 0.62 - tNow))}}s`;
-      quizEl.innerHTML = `
+      setHTML(quizEl, "quiz", `
         <div class="quiz-head">
           <div class="quiz-badge">⚡ MYTH vs. REALITY • QUICK QUIZ</div>
           <div class="quiz-timer-txt">${{timerTxt}}</div>
@@ -2950,7 +2971,7 @@ window.applyFrame = function(frame) {{
           <div class="quiz-opt ${{clsB}}"><span class="quiz-opt-key">B</span><span>${{escapeHtml(qObj.option_b)}}</span></div>
         </div>
         <div class="quiz-bar-wrap"><div class="quiz-bar-fill" style="width:${{(prog * 100).toFixed(1)}}%"></div></div>
-      `;
+      `);
     }} else {{
       quizEl.style.display = "none";
     }}
@@ -2959,12 +2980,12 @@ window.applyFrame = function(frame) {{
   // 7. High-CTR YouTube Thumbnail Framing Override
   if (isCtrThumb) {{
     for (const id of ["bg_observatory_lounge", "bg_astro_whiteboard", "bg_star_map_board", "bg_physics_chalkboard", "bg_deep_space_stage"]) {{
-      const el = document.getElementById(id);
+      const el = el(id);
       if (el) el.style.display = "none";
     }}
-    const tableEl = document.getElementById("fg_tea_table");
+    const tableEl = el("fg_tea_table");
     if (tableEl) tableEl.style.display = "none";
-    const capEl = document.getElementById("caption_bar");
+    const capEl = el("caption_bar");
     if (capEl) capEl.style.display = "none";
     if (chapBar) chapBar.style.display = "none";
     if (citBadge) citBadge.style.display = "none";
@@ -2982,6 +3003,15 @@ window.applyFrame = function(frame) {{
     activeChar.style.filter = "drop-shadow(0 18px 40px rgba(0,0,0,0.85))";
   }}
 
+  // Light parallax: background layer drifts opposite the camera (scaled up to hide edges)
+  if (!isOverlay) {{
+    const bgEl = el("bg_" + bg);
+    if (bgEl) {{
+      const parX = -((frame.cam_ox || 960) - 960) * 0.035 - (frame.cam_shake_x || 0) * 0.4;
+      const parY = -((frame.cam_oy || 540) - 540) * 0.035 - (frame.cam_shake_y || 0) * 0.4;
+      bgEl.style.transform = `translate(${{parX.toFixed(1)}}px, ${{parY.toFixed(1)}}px) scale(1.05)`;
+    }}
+  }}
   const sx = frame.cam_shake_x || 0;
   const sy = frame.cam_shake_y || 0;
   vp.style.transformOrigin = `${{frame.cam_ox.toFixed(1)}}px ${{frame.cam_oy.toFixed(1)}}px`;

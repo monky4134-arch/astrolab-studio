@@ -94,6 +94,8 @@ STATE_LOCK = threading.Lock()
 JOB_STATE = {
     "rendering": False,
     "director_running": False,
+    "pipeline_running": False,
+    "queue_running": False,
     "progress": 0.0,
     "status": "Ready",
     "logs": ["AstroLab Web Studio ready."],
@@ -106,6 +108,29 @@ def _append_log(msg: str) -> None:
         JOB_STATE["logs"].append(str(msg))
         if len(JOB_STATE["logs"]) > 250:
             JOB_STATE["logs"] = JOB_STATE["logs"][-250:]
+
+
+def _job_progress(msg: str) -> None:
+    with STATE_LOCK:
+        JOB_STATE["status"] = str(msg)
+    _append_log(msg)
+
+
+def _claim_render_slot(flag: str) -> bool:
+    """One heavy job at a time: pipeline/queue share the render slot."""
+    with STATE_LOCK:
+        if JOB_STATE["rendering"] or JOB_STATE["pipeline_running"] or JOB_STATE["queue_running"]:
+            return False
+        JOB_STATE[flag] = True
+        JOB_STATE["rendering"] = True
+        JOB_STATE["progress"] = 0.0
+        return True
+
+
+def _release_render_slot(flag: str) -> None:
+    with STATE_LOCK:
+        JOB_STATE[flag] = False
+        JOB_STATE["rendering"] = False
 
 
 def _default_session() -> dict:
@@ -326,12 +351,21 @@ class StudioHandler(BaseHTTPRequestHandler):
                 job = {
                     "rendering": JOB_STATE["rendering"],
                     "director_running": JOB_STATE["director_running"],
+                    "pipeline_running": JOB_STATE["pipeline_running"],
+                    "queue_running": JOB_STATE["queue_running"],
                     "progress": JOB_STATE["progress"],
                     "status": JOB_STATE["status"],
                     "logs": JOB_STATE["logs"][-80:],
                     "last_video": JOB_STATE["last_video"],
                 }
             return self._send_json({"telemetry": info, "job": job})
+
+        if path == "/api/queue":
+            try:
+                from engine.render_queue import list_jobs
+                return self._send_json({"ok": True, "jobs": list_jobs(BASE_DIR)})
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc), "jobs": []}, status=500)
 
         if path == "/api/voicestudio/voices":
             try:
@@ -421,6 +455,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             kind = body.get("kind", "music")
             if kind == "music":
                 ft = [("Audio Files", "*.mp3;*.wav;*.ogg;*.m4a")]
+            elif kind == "csv":
+                ft = [("CSV Files", "*.csv")]
             elif kind == "media":
                 ft = [("Board Media", "*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm")]
             else:
@@ -896,6 +932,127 @@ class StudioHandler(BaseHTTPRequestHandler):
 
             threading.Thread(target=worker, daemon=True).start()
             return self._send_json({"ok": True})
+
+        if path == "/api/pipeline":
+            topic = str(body.get("topic") or "").strip()
+            if not topic:
+                return self._send_json({"ok": False, "error": "topic required"}, status=400)
+            project = _safe_project_name(body.get("project_name"))
+            if not _claim_render_slot("pipeline_running"):
+                return self._send_json({"ok": False, "error": "Another render/pipeline job is running"}, status=409)
+
+            def pipeline_worker() -> None:
+                try:
+                    from engine.pipeline import run_episode
+                    _job_progress(f"Pipeline started: {topic}")
+                    result = run_episode(
+                        BASE_DIR, topic, project,
+                        script=str(body.get("script") or ""),
+                        make_shorts=bool(body.get("make_shorts", True)),
+                        voice_engine=str(body.get("voice_engine") or "kokoro"),
+                        progress_cb=_job_progress,
+                    )
+                    with STATE_LOCK:
+                        JOB_STATE["progress"] = 1.0
+                        JOB_STATE["status"] = "Pipeline complete!" if not result.get("errors") else "Pipeline finished with errors (see log)"
+                        if result.get("video"):
+                            JOB_STATE["last_video"] = result["video"]
+                    _append_log(f"Pipeline result: {result}")
+                except Exception as exc:
+                    _append_log(f"Pipeline Error: {exc}")
+                    with STATE_LOCK:
+                        JOB_STATE["status"] = f"Error: {exc}"
+                finally:
+                    _release_render_slot("pipeline_running")
+
+            threading.Thread(target=pipeline_worker, daemon=True).start()
+            return self._send_json({"ok": True})
+
+        if path == "/api/queue/add":
+            try:
+                from engine.render_queue import add_job
+                job = add_job(BASE_DIR, {
+                    "topic": str(body.get("topic") or "").strip(),
+                    "project_name": _safe_project_name(body.get("project_name")),
+                    "script": str(body.get("script") or ""),
+                    "make_shorts": bool(body.get("make_shorts", True)),
+                    "voice_engine": str(body.get("voice_engine") or "kokoro"),
+                })
+                _append_log(f"Queued episode: {job['project_name']} — {job['topic']}")
+                return self._send_json({"ok": True, "job": job})
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=400)
+
+        if path == "/api/queue/run":
+            if not _claim_render_slot("queue_running"):
+                return self._send_json({"ok": False, "error": "Another render/pipeline job is running"}, status=409)
+
+            def queue_worker() -> None:
+                try:
+                    from engine.render_queue import run_all
+                    _job_progress("Render queue started")
+                    jobs = run_all(BASE_DIR, progress_cb=_job_progress)
+                    done = sum(1 for j in jobs if j.get("status") == "done")
+                    with STATE_LOCK:
+                        JOB_STATE["progress"] = 1.0
+                        JOB_STATE["status"] = f"Queue finished: {done}/{len(jobs)} done"
+                except Exception as exc:
+                    _append_log(f"Queue Error: {exc}")
+                    with STATE_LOCK:
+                        JOB_STATE["status"] = f"Error: {exc}"
+                finally:
+                    _release_render_slot("queue_running")
+
+            threading.Thread(target=queue_worker, daemon=True).start()
+            return self._send_json({"ok": True})
+
+        if path == "/api/voice_qc":
+            project = _safe_project_name(body.get("project_name"))
+            out_root = BASE_DIR / "output" / project
+            # Renderer keeps per-clip mixes in output/<project>/temp/clip_*_mix.wav
+            wavs = sorted((out_root / "temp").glob("clip_*_mix.wav"))
+            if not wavs and out_root.is_dir():
+                wavs = sorted(out_root.rglob("*.wav"))
+            if not wavs:
+                return self._send_json(
+                    {"ok": False, "error": f"No WAV files under output/{project} — render first"},
+                    status=404)
+            try:
+                from engine.voice_qc import analyze_clips_audio
+                report = analyze_clips_audio(wavs)
+                return self._send_json({"ok": True, "project_name": project,
+                                        "files": len(wavs), "report": report})
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
+
+        if path == "/api/analytics":
+            raw = str(body.get("csv_path") or "").strip()
+            # Only CSVs inside the project folder (e.g. chosen via browse
+            # into output/ or dropped at the root); no arbitrary reads.
+            target = _safe_join(BASE_DIR, raw) if raw and not Path(raw).is_absolute() else None
+            if target is None and raw:
+                cand = Path(raw).resolve()
+                if BASE_DIR.resolve() in cand.parents:
+                    target = cand
+            if target is None or target.suffix.lower() != ".csv" or not target.is_file():
+                return self._send_json(
+                    {"ok": False, "error": "csv_path must be an existing .csv inside the project folder"},
+                    status=400)
+            chapters = []
+            for ch in body.get("chapters") or []:
+                try:
+                    if isinstance(ch, dict):
+                        chapters.append((float(ch.get("start_sec", ch.get("at_sec", 0))), str(ch.get("title", ""))))
+                    else:
+                        chapters.append((float(ch[0]), str(ch[1])))
+                except Exception:
+                    continue
+            try:
+                from engine.analytics import analyze_retention
+                report = analyze_retention(target, chapters=chapters or None)
+                return self._send_json({"ok": True, "report": report})
+            except Exception as exc:
+                return self._send_json({"ok": False, "error": str(exc)}, status=500)
 
         self.send_error(HTTPStatus.NOT_FOUND)
 

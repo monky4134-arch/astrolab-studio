@@ -585,3 +585,49 @@ def convert_to_shorts_9x16(full_video_mp4: Path, out_shorts_mp4: Path) -> Path:
     ]
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
     return out_shorts_mp4
+
+
+def render_thumbnail_variants(
+    out_dir: Path,
+    hook_text: str,
+    subtitle: str = "",
+    guest_id: str = "dr_nova",
+    bg_image_path: str = "",
+) -> list[Path]:
+    """Render three CTR thumbnail variants for A/B testing.
+
+    A: original hook, host shocked.  B: question angle, guest amazed.
+    C: number/shock angle (existing digits kept, otherwise a bold claim
+    prefix), host excited.  A failing variant never sinks the others;
+    only successfully written paths are returned.
+    """
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    hook = (hook_text or "TIME STOPS?").strip()
+    question = hook if hook.endswith("?") else hook.rstrip(".!") + "?"
+    if any(ch.isdigit() for ch in hook):
+        shock = hook
+    else:
+        shock = "99% GET THIS WRONG: " + hook
+    variants = [
+        ("thumb_a.png", hook, "doc", guest_id, "shocked"),
+        ("thumb_b.png", question, "friend", guest_id, "amazed"),
+        ("thumb_c.png", shock, "doc", guest_id, "excited"),
+    ]
+    written: list[Path] = []
+    for filename, text, character, guest, emotion in variants:
+        try:
+            path = render_ctr_thumbnail(
+                out_dir / filename,
+                hook_text=text,
+                subtitle=subtitle,
+                character=character,
+                guest_id=guest,
+                emotion=emotion,
+                bg_image_path=bg_image_path,
+            )
+            if path and Path(path).exists():
+                written.append(Path(path))
+        except Exception:
+            continue
+    return written

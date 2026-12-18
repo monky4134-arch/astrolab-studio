@@ -1,4 +1,5 @@
 import asyncio
+import bisect
 import gc
 import math
 import random
@@ -193,7 +194,10 @@ class LivePuppetTrack:
         tc = self.rng.uniform(1.8, 3.2)
         while tc < 600.0:
             self.blinks.append((tc, tc + 0.12))
+            if self.rng.random() < 0.22:  # occasional natural double-blink
+                self.blinks.append((tc + 0.30, tc + 0.42))
             tc += self.rng.uniform(2.8, 4.5)
+        self._blink_starts = [s for s, _ in self.blinks]
 
         # Occasional subtle reactive listener nods
         self.listener_nods: list[float] = []
@@ -206,29 +210,47 @@ class LivePuppetTrack:
         self.speak_schedule: list[tuple[float, str]] = []
         ts = 0.0
         prev_g = ""
-        while ts < 120.0:
+        while ts < 600.0:
             choices = [g for g in SPEAK_GESTURE_CYCLE if g != prev_g]
             g = self.rng.choice(choices)
             self.speak_schedule.append((ts, g))
             prev_g = g
             ts += self.rng.uniform(1.1, 1.7)
+        self._speak_starts = [s for s, _ in self.speak_schedule]
+        self._nod_starts = list(self.listener_nods)
+
+        # Lively-motion smoothed states (head tilt / weight shift / pulses / saccades)
+        self.cur_head = 0.0
+        self.cur_body_y = 0.0
+        self.cur_pulse = 0.0
+        self.cur_sacc_x = 0.0
+        self.cur_sacc_y = 0.0
+        self._prev_mouth = "closed"
+        # Small eye saccades between gazes: (start, dx, dy), held ~0.8-1.6s
+        self.saccades: list[tuple[float, float, float]] = []
+        tsc = self.rng.uniform(0.4, 1.0)
+        while tsc < 600.0:
+            self.saccades.append((tsc, self.rng.uniform(-1.3, 1.3), self.rng.uniform(-0.7, 0.7)))
+            tsc += self.rng.uniform(0.8, 1.6)
+        self._sacc_starts = [s for s, _, _ in self.saccades]
 
     def _is_blinking(self, t: float) -> bool:
-        for s, e in self.blinks:
-            if s <= t < e:
-                return True
-            if s > t:
-                break
-        return False
+        idx = bisect.bisect_right(self._blink_starts, t) - 1
+        return idx >= 0 and self.blinks[idx][0] <= t < self.blinks[idx][1]
 
     def _get_speak_gesture(self, scene_t: float) -> str:
-        chosen = "explain_open"
-        for ts, g in self.speak_schedule:
-            if scene_t >= ts:
-                chosen = g
-            else:
-                break
-        return chosen
+        idx = bisect.bisect_right(self._speak_starts, scene_t) - 1
+        return self.speak_schedule[idx][1] if idx >= 0 else "explain_open"
+
+    def _nod_amount(self, t: float) -> float:
+        """0..1 sine pulse of the most recent scheduled listener nod."""
+        idx = bisect.bisect_right(self._nod_starts, t) - 1
+        if idx < 0:
+            return 0.0
+        dt = t - self.listener_nods[idx]
+        if dt > 0.55:
+            return 0.0
+        return math.sin(math.pi * dt / 0.55)
 
     def _set_target_pose(self, t: float, pose_name: str) -> None:
         if pose_name not in self.poses:
@@ -298,13 +320,31 @@ class LivePuppetTrack:
         # 2. Gentle continuous chest breathing
         breath_scale = 1.0 + 0.011 * math.sin(t * 2.2 + self.breath_phase)
 
-        # 3. Head motion (steady grounded head — zero distracting head bobbing/shaking)
-        head_angle = 0.0
+        # 3. Lively head motion: speech-rhythm tilt, listener nods, curious tilt.
+        sign = 1.0 if self.role == "doc" else -1.0
+        target_head = 0.0
+        if lively_mode:
+            if active_emotion == "confused":
+                target_head = 3.6 * sign + math.sin(t * 1.6 + self.sway_phase) * 0.7
+            elif active_emotion == "laughing":
+                target_head = math.sin(t * 7.0) * 1.8
+            elif is_speaking:
+                amp = 1.5 if active_emotion in ("excited", "amazed") else 1.0
+                target_head = amp * (math.sin(t * 2.6 + self.sway_phase) * 1.35
+                                     + math.sin(t * 5.3 + self.breath_phase) * 0.45)
+            else:
+                # Listener: gentle idle sway + real scheduled nods (head dips forward)
+                target_head = math.sin(t * 0.9 + self.sway_phase) * 0.7 + self._nod_amount(t) * 3.0
+        target_head = max(-5.0, min(5.0, target_head))
+        self.cur_head += (target_head - self.cur_head) * 0.14
+        head_angle = self.cur_head
 
         # 4. Silky-Smooth Grounded Fluid Motion (ZERO jumping/hopping — smooth continuous sway & lean!)
-        body_y = 0.0
+        # Weight shift riding the breath cycle (±2px), exponentially smoothed.
+        target_body_y = math.sin(t * 2.2 + self.breath_phase) * 1.8 if lively_mode else 0.0
+        self.cur_body_y += (target_body_y - self.cur_body_y) * 0.12
+        body_y = self.cur_body_y
         scale_x, scale_y = 1.0, 1.0
-        sign = 1.0 if self.role == "doc" else -1.0
 
         target_lean = math.sin(t * 1.1 + self.sway_phase) * 1.1
         if lively_mode:
@@ -322,6 +362,32 @@ class LivePuppetTrack:
                 target_lean = 2.0 * sign + math.sin(t * 2.2) * 0.8
             elif is_speaking:
                 target_lean = 1.2 * sign + math.sin(t * 1.8 + self.sway_phase) * 0.9
+
+        if lively_mode:
+            # Squash anticipation/settle around gesture changes (dip, then recover)
+            dt_pose = t - self.pose_start_t
+            squash = 0.0
+            if 0.0 <= dt_pose < 0.20:
+                squash = math.sin(math.pi * dt_pose / 0.20)
+            if is_speaking:
+                nxt = bisect.bisect_right(self._speak_starts, scene_t)
+                if nxt < len(self._speak_starts):
+                    until = self._speak_starts[nxt] - scene_t
+                    if 0.0 < until < 0.12:  # anticipation dip just before the switch
+                        squash = max(squash, math.sin(math.pi * (0.12 - until) / 0.12) * 0.7)
+            scale_y *= 1.0 - 0.014 * squash
+            scale_x *= 1.0 + 0.010 * squash
+            body_y += 1.2 * squash
+            # Emphasis micro-pulse when the mouth opens wide (lean-in + tiny scale pop)
+            open_mouth = is_speaking and mouth_shape in ("wide_open", "open", "round_o", "wide_e")
+            if open_mouth and self._prev_mouth not in ("wide_open", "open", "round_o", "wide_e"):
+                self.cur_pulse = 1.0
+            self._prev_mouth = mouth_shape if is_speaking else "closed"
+            self.cur_pulse *= 0.82  # ~5-frame decay at 30fps, no snap
+            if self.cur_pulse > 0.01:
+                target_lean += 0.55 * sign * self.cur_pulse
+                scale_y *= 1.0 + 0.008 * self.cur_pulse
+                scale_x *= 1.0 + 0.006 * self.cur_pulse
 
         # Exponential smoothing so lean transitions are 100% fluid across frames
         self.cur_lean += (target_lean - self.cur_lean) * 0.14
@@ -344,7 +410,16 @@ class LivePuppetTrack:
 
         self.cur_gaze_x += (tgt_gx - self.cur_gaze_x) * 0.16
         self.cur_gaze_y += (tgt_gy - self.cur_gaze_y) * 0.16
-        gaze_x, gaze_y = self.cur_gaze_x, self.cur_gaze_y
+        # Micro-saccades: quick small eye darts between held gazes
+        sacc_x = sacc_y = 0.0
+        if lively_mode:
+            sidx = bisect.bisect_right(self._sacc_starts, t) - 1
+            if sidx >= 0:
+                _, sacc_x, sacc_y = self.saccades[sidx]
+        self.cur_sacc_x += (sacc_x - self.cur_sacc_x) * 0.38
+        self.cur_sacc_y += (sacc_y - self.cur_sacc_y) * 0.38
+        gaze_x = self.cur_gaze_x + self.cur_sacc_x
+        gaze_y = self.cur_gaze_y + self.cur_sacc_y
 
         return {
             "headAngle": head_angle,
@@ -691,7 +766,7 @@ def _render_summary_card_clip(
                 }
                 page.evaluate("window.applyFrame", payload)
                 try:
-                    proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+                    proc.stdin.write(page.screenshot(type="jpeg", quality=85))
                 except BrokenPipeError:
                     break
             _ffmpeg_done = True
@@ -774,7 +849,7 @@ def _render_end_screen_clip(
                 }
                 page.evaluate("window.applyFrame", payload)
                 try:
-                    proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+                    proc.stdin.write(page.screenshot(type="jpeg", quality=85))
                 except BrokenPipeError:
                     break
             _ffmpeg_done = True
@@ -869,7 +944,7 @@ def _render_title_card_clip(
                 }
                 page.evaluate("window.applyFrame", payload)
                 try:
-                    proc.stdin.write(page.screenshot(type="jpeg", quality=94))
+                    proc.stdin.write(page.screenshot(type="jpeg", quality=85))
                 except BrokenPipeError:
                     break
             _ffmpeg_done = True
@@ -1372,6 +1447,18 @@ def render_project_clips(
                             else:
                                 cam_ox = 600.0 if speaker == "doc" else 1320.0
                             cam_oy = 510.0
+                            if lively_mode and mode == "two_shot":
+                                # Slow Ken Burns drift layered on the speaker focus
+                                kb = _ease_in_out_cubic(t / max(0.1, duration))
+                                cam_zoom += 0.022 * kb
+                                cam_ox += (kb - 0.5) * 36.0
+                                cam_oy += (0.5 - kb) * 16.0
+                        elif lively_mode and mode == "two_shot" and cam in ("none", ""):
+                            # Pure Ken Burns: very slow push-in + diagonal drift, no explicit camera move
+                            kb = _ease_in_out_cubic(t / max(0.1, duration))
+                            cam_zoom = 1.0 + 0.04 * kb
+                            cam_ox = WIDTH * 0.5 + (kb - 0.5) * 64.0
+                            cam_oy = 520.0 + (0.5 - kb) * 28.0
 
                         # Subtle smooth impact micro-shake only on non-board cosmic_boom reveals
                         clip_sfx = (clip_cfg.get("sfx") or "").strip()
@@ -1431,7 +1518,7 @@ def render_project_clips(
                                 frame_bytes = (
                                     page.screenshot(type="png", omit_background=True, timeout=60000)
                                     if is_transparent
-                                    else page.screenshot(type="jpeg", quality=94, timeout=60000)
+                                    else page.screenshot(type="jpeg", quality=85, timeout=60000)
                                 )
                                 break
                             except Exception:

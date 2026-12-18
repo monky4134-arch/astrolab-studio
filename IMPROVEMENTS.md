@@ -62,6 +62,19 @@ in the same pass; the rest is a prioritized roadmap.
 8. **YouTube pack timing**: chapters/subtitles ignore xfade trims,
    summary/end cards and resumed clips, so timestamps drift.
 
+## Suggested additions — implemented 2026-12-18
+
+All eight below were built the same day: `engine/pipeline.py` (+ web UI
+card and `pipeline_cli.py`), `engine/shorts.py`, citation cards in the
+pipeline, `engine/sim_library.py` (use `board_sim="lib:orbit"` etc.),
+`engine/voice_qc.py`, `engine/render_queue.py`,
+`lab_tools.render_thumbnail_variants`, and `engine/analytics.py`.
+Render speed and character liveliness were also improved: DOM caching
+and conditional innerHTML in the stage, JPEG 85, whiteboard image
+decode-on-change, live head tilt/listener nods/anticipation squash/
+mouth emphasis pulses, Ken Burns drift, background parallax, caption
+word pop and sliding nameplates.
+
 ## Suggested additions (highest value first)
 
 1. **One-click episode pipeline**: topic → director script → fact-check

@@ -55,3 +55,16 @@ Design rules and architecture notes are in `PROJECT_SPEC.md`.
 - Windows is the primary target (launchers, `winsound`); the web studio
   and CLI are the most portable paths.
 - `moviepy` is pinned to 1.0.3, which requires `numpy<2`.
+
+## Episode pipeline & render queue
+
+`pipeline_cli.py` runs an episode end to end (director script, citation
+source cards, vetted sim library, render, SEO pack, thumbnails, 9:16
+short) or queues several episodes for unattended rendering:
+
+```bat
+python pipeline_cli.py episode "Why time stops at a black hole" --project black_hole_time
+python pipeline_cli.py queue-add "Dark matter" --project dark_matter
+python pipeline_cli.py queue-run
+python pipeline_cli.py short output\black_hole_time\full_video.mp4 --hook "TIME STOPS?"
+```
