@@ -27,6 +27,14 @@ def main() -> None:
     p_ep.add_argument("--no-render", action="store_true")
     p_ep.add_argument("--no-shorts", action="store_true")
 
+    p_sb = sub.add_parser("storyboard", help="Render a ready-made storyboard JSON")
+    p_sb.add_argument("file", help="Path to storyboard .json (list of clips)")
+    p_sb.add_argument("--project", required=True)
+    p_sb.add_argument("--title", default="")
+    p_sb.add_argument("--voice", default="kokoro")
+    p_sb.add_argument("--no-render", action="store_true")
+    p_sb.add_argument("--no-shorts", action="store_true")
+
     p_add = sub.add_parser("queue-add", help="Add an episode to the render queue")
     p_add.add_argument("topic")
     p_add.add_argument("--project", required=True)
@@ -50,6 +58,16 @@ def main() -> None:
                              script=args.script, render=not args.no_render,
                              make_shorts=not args.no_shorts,
                              voice_engine=args.voice)
+        print(json.dumps({k: result[k] for k in
+                          ("clips_count", "video", "short", "errors")},
+                         indent=2, ensure_ascii=False))
+    elif args.cmd == "storyboard":
+        from engine.pipeline import render_storyboard
+        result = render_storyboard(BASE_DIR, args.file, args.project,
+                                   title=args.title,
+                                   render=not args.no_render,
+                                   make_shorts=not args.no_shorts,
+                                   voice_engine=args.voice)
         print(json.dumps({k: result[k] for k in
                           ("clips_count", "video", "short", "errors")},
                          indent=2, ensure_ascii=False))

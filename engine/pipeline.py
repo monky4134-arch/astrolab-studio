@@ -145,7 +145,7 @@ def run_episode(base_dir, topic: str, project_name: str, *, script: str = "",
     def _thumbs():
         import engine.lab_tools as lab
         if hasattr(lab, "render_thumbnail_variants"):
-            paths = lab.render_thumbnail_variants(out_root, topic, clips=clips)
+            paths = lab.render_thumbnail_variants(out_root, topic)
             return [str(p) for p in paths]
         hook = topic.upper()[:42] or "ASTROLAB"
         p = lab.render_ctr_thumbnail(out_root / "thumbnail.png", hook_text=hook)
@@ -168,4 +168,89 @@ def run_episode(base_dir, topic: str, project_name: str, *, script: str = "",
 
     log(f"Done: video={result['video'] or '-'} short={result['short'] or '-'} "
         f"errors={len(result['errors'])}")
+    return result
+
+
+def render_storyboard(base_dir, storyboard_path, project_name: str, *,
+                      title: str = "", render: bool = True,
+                      make_shorts: bool = True,
+                      voice_engine: str = "kokoro",
+                      progress_cb=None) -> dict:
+    """Render a ready-made storyboard JSON file (list of clip dicts).
+
+    Applies citation cards and the trusted sim library, then renders
+    exactly like run_episode. This is the entry point for director
+    storyboards authored outside the studio.
+    """
+    base = Path(base_dir)
+    raw = json.loads(Path(storyboard_path).read_text(encoding="utf-8"))
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("Storyboard must be a non-empty JSON list of clips")
+    from director import _normalize_clips
+    clips = _normalize_clips(raw)
+    if not clips:
+        raise ValueError("Storyboard contained no usable clips")
+    # Preserve director fields normalization may drop but renderer uses
+    for src, dst in zip(raw, clips):
+        for key in ("director_instructions",):
+            if isinstance(src, dict) and src.get(key):
+                dst[key] = src[key]
+    clips = insert_citation_cards(clips)
+    clips = apply_sim_library(clips)
+    topic = title or project_name.replace("_", " ").title()
+
+    result: dict = {"clips_count": len(clips), "video": "", "seo": None,
+                    "thumbnails": [], "short": "", "errors": []}
+    log = progress_cb or (lambda msg: print(f"[Pipeline] {msg}"))
+
+    def step(name, fn):
+        try:
+            return fn()
+        except Exception as exc:
+            result["errors"].append(f"{name}: {exc}")
+            log(f"{name} failed: {exc}")
+            return None
+
+    out_root = base / "output" / project_name
+    step("storyboard_save",
+         lambda: _atomic_write_json(out_root / "storyboard.json", clips))
+    video = out_root / "full_video.mp4"
+    if render:
+        def _render():
+            from engine.renderer import render_project_clips
+            render_project_clips(
+                base_dir=base, project_name=project_name,
+                clips=copy.deepcopy(clips), export_mode="both",
+                voice_engine=voice_engine, include_title_card=True,
+                include_summary_card=True, include_end_screen=True,
+                episode_title=topic,
+                progress_cb=(lambda frac, msg: log(msg)) if progress_cb else None,
+            )
+        step("render", _render)
+    if video.is_file():
+        result["video"] = str(video)
+
+    def _seo():
+        from engine.lab_tools import generate_youtube_seo_pack
+        pack = generate_youtube_seo_pack(topic, clips=clips, raw_script="")
+        _atomic_write_json(out_root / "seo_pack.json", pack)
+        return pack
+    result["seo"] = step("seo", _seo)
+
+    def _thumbs():
+        import engine.lab_tools as lab
+        paths = lab.render_thumbnail_variants(out_root, topic)
+        return [str(p) for p in paths]
+    result["thumbnails"] = step("thumbnails", _thumbs) or []
+
+    if make_shorts and result["video"]:
+        def _short():
+            from engine.shorts import make_short, pick_hook
+            idx, _score = pick_hook(clips)
+            hook_text = str(clips[idx].get("text") or topic)[:80]
+            return str(make_short(base, video, out_root / "short_9x16.mp4",
+                                  start=0.0, duration=40.0,
+                                  hook_text=hook_text))
+        result["short"] = step("shorts", _short) or ""
+    log(f"Done: {result['clips_count']} clips, video={result['video'] or '-'}")
     return result
