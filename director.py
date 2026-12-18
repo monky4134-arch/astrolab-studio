@@ -280,7 +280,13 @@ def _normalize_clips(
             "double_slit", "pulsar_beam", "supernova_collapse", "big_bang_inflation",
             "dark_matter_halo", "hawking_radiation", "custom_ai",
         }
-        if sim_raw not in valid_sims:
+        # Trusted sim-library entries (engine/sim_library.py) pass through
+        # as "lib:<name>"; pipeline.apply_sim_library expands them to code.
+        lib_sims = {
+            "lib:orbit", "lib:gravitational_lensing", "lib:redshift",
+            "lib:cosmic_expansion", "lib:time_dilation", "lib:wave_interference",
+        }
+        if sim_raw not in valid_sims and sim_raw not in lib_sims:
             sim_raw = ""
         clean_text = strip_stage_directions(_coerce_str(c.get("text"), ""))
         if not clean_text:
