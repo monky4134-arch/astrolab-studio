@@ -2713,12 +2713,12 @@ window.applyFrame = async function(frame) {{
   el("fg_tea_table").style.display = isTea ? "block" : "none";
   // Switch between seated bent legs (on Observatory chairs) and standing legs
   ["doc_leg_l", "doc_leg_r", "friend_leg_l", "friend_leg_r", "doc_shadow", "friend_shadow"].forEach((id) => {{
-    const el = el(id);
-    if (el) el.style.display = isTea ? "none" : "inline";
+    const node = el(id);
+    if (node) node.style.display = isTea ? "none" : "inline";
   }});
   ["doc_legs_seated", "friend_legs_seated"].forEach((id) => {{
-    const el = el(id);
-    if (el) el.style.display = isTea ? "inline" : "none";
+    const node = el(id);
+    if (node) node.style.display = isTea ? "inline" : "none";
   }});
 
   if (isTea) {{
@@ -3047,8 +3047,8 @@ window.applyFrame = async function(frame) {{
   // 1. Cosmic Rim Lighting & Depth Shading
   const showRim = fx.rim_lighting !== false;
   ["doc_torso_rim", "doc_head_rim", "friend_head_rim"].forEach(id => {{
-    const el = el(id);
-    if (el) el.style.display = showRim ? "inline" : "none";
+    const node = el(id);
+    if (node) node.style.display = showRim ? "inline" : "none";
   }});
 
   // 2. Secondary Motion (subtle smooth sway on hair tuft, drawstrings, headphones, guest hair)
@@ -3116,8 +3116,8 @@ window.applyFrame = async function(frame) {{
   const hoodieMain = el("doc_hoodie_main");
   if (hoodieMain) hoodieMain.setAttribute("fill", (useCustom && fx.host_outfit) ? fx.host_outfit : "#344B75");
   ["doc_hair_back", "doc_hair_front", "doc_cowlick"].forEach(id => {{
-    const el = el(id);
-    if (el) el.setAttribute("fill", (useCustom && fx.host_hair) ? fx.host_hair : "#2B2A33");
+    const node = el(id);
+    if (node) node.setAttribute("fill", (useCustom && fx.host_hair) ? fx.host_hair : "#2B2A33");
   }});
   if (useCustom && fx.guest_outfit) {{
     const gTorso = document.querySelector(`#friend_torso .guest-layer[data-guest="${{activeGuestId}}"] path`);
@@ -3177,8 +3177,8 @@ window.applyFrame = async function(frame) {{
   // 7. High-CTR YouTube Thumbnail Framing Override
   if (isCtrThumb) {{
     for (const id of ["bg_observatory_lounge", "bg_astro_whiteboard", "bg_star_map_board", "bg_physics_chalkboard", "bg_deep_space_stage"]) {{
-      const el = el(id);
-      if (el) el.style.display = "none";
+      const node = el(id);
+      if (node) node.style.display = "none";
     }}
     const tableEl = el("fg_tea_table");
     if (tableEl) tableEl.style.display = "none";
