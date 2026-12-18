@@ -256,6 +256,15 @@ def render_single_preview_frame(
             )
             page = browser.new_page(viewport={"width": 1920, "height": 1080})
             page.goto(stage_path.resolve().as_uri())
+            # Wait for the embedded photo background to decode before shooting,
+            # otherwise the first preview can capture the SVG fallback.
+            try:
+                page.evaluate(
+                    "() => { const i = document.getElementById('photo_bg');"
+                    " return (i && i.getAttribute('src')) ? i.decode().catch(() => {}) : null; }"
+                )
+            except Exception:
+                pass
             page.wait_for_timeout(120)
             page.evaluate("window.applyFrame", payload)
             page.screenshot(path=str(out_png), type="png", timeout=30000)
@@ -465,6 +474,15 @@ def render_ctr_thumbnail(
             )
             page = browser.new_page(viewport={"width": 1920, "height": 1080})
             page.goto(stage_path.resolve().as_uri())
+            # Wait for the embedded photo background to decode before shooting,
+            # otherwise the first preview can capture the SVG fallback.
+            try:
+                page.evaluate(
+                    "() => { const i = document.getElementById('photo_bg');"
+                    " return (i && i.getAttribute('src')) ? i.decode().catch(() => {}) : null; }"
+                )
+            except Exception:
+                pass
             page.wait_for_timeout(120)
             page.evaluate("window.applyFrame", payload)
             page.screenshot(path=str(tmp_hd), type="png", timeout=30000)
