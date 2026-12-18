@@ -26,7 +26,14 @@ from playwright.sync_api import sync_playwright
 
 from engine.gemini_keys import get_key_pool
 from engine.proc_utils import silent_popen_kwargs
-from engine.svg_puppet import HOST_PROFILE, build_stage_html, get_guest_info, normalize_guest_id
+from engine.svg_puppet import (
+    HOST_PROFILE,
+    background_image_uri,
+    build_stage_html,
+    get_guest_info,
+    normalize_background,
+    normalize_guest_id,
+)
 
 # Curated University Astrophysics Formula Bank: (Label, whiteboard_text, suggested_board_sim)
 ASTRO_FORMULAS: list[tuple[str, str, str]] = [
@@ -129,16 +136,16 @@ def render_single_preview_frame(
 ) -> Path:
     """Render a single crisp 16:9 PNG preview of the selected clip for the in-app Observatory Monitor."""
     out_png.parent.mkdir(parents=True, exist_ok=True)
-    stage_html = build_stage_html()
-    with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tf:
-        tf.write(stage_html)
-        stage_path = Path(tf.name)
-
     mode = clip_cfg.get("mode") or "two_shot"
     speaker = clip_cfg.get("speaker") or "doc"
     ep_guest = normalize_guest_id(default_guest, fallback="dr_nova")
     guest_id = ep_guest if lock_episode_guest else normalize_guest_id(clip_cfg.get("guest"), fallback=ep_guest)
-    bg = clip_cfg.get("background") or ("astro_whiteboard" if mode in ("whiteboard_ref", "whiteboard_sketch") else "observatory_lounge")
+    bg = normalize_background(clip_cfg.get("background"), mode)
+    # Embed this scene's cinematic photo background (only that one image)
+    stage_html = build_stage_html(background=bg, mode=mode)
+    with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tf:
+        tf.write(stage_html)
+        stage_path = Path(tf.name)
 
     clean_text = _strip_stage_directions(clip_cfg.get("text") or "Welcome to AstroLab!")
     words = clean_text.split()[:4]
@@ -404,6 +411,9 @@ def render_ctr_thumbnail(
     bg_uri = ""
     if bg_image_path and Path(bg_image_path).exists():
         bg_uri = Path(bg_image_path).resolve().as_uri()
+    if not bg_uri:
+        # Default thumbnail backdrop: the cinematic deep-space stage photo
+        bg_uri = background_image_uri("deep_space_stage")
 
     speaker = "doc" if character == "doc" else "friend"
     active_guest = normalize_guest_id(guest_id if character == "doc" else character, fallback="dr_nova")

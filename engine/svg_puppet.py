@@ -14,7 +14,10 @@ Version 8 (AstroLab Studio — Documentary Cast Edition):
     observatory_lounge, astro_whiteboard, star_map_board, physics_chalkboard, deep_space_stage
 """
 
+import base64
 import os
+from functools import lru_cache
+from pathlib import Path
 
 HOST_PROFILE = {
     "id": "astro",
@@ -162,6 +165,63 @@ BOARD_SIMS = [
     "hawking_radiation",
     "custom_ai",
 ]
+
+# --- Cinematic photographic backgrounds (assets/backgrounds/cosmic_<name>.jpg) ---
+# The stage shows the photo for the scene's background when the file exists and
+# falls back to the hand-drawn SVG room otherwise. Only ONE image is ever
+# embedded/injected per scene — never all five.
+COSMIC_BACKGROUNDS = (
+    "observatory_lounge",
+    "astro_whiteboard",
+    "star_map_board",
+    "physics_chalkboard",
+    "deep_space_stage",
+)
+# Legacy storyboard names -> canonical background. MUST stay in sync with the
+# bgAliases map inside applyFrame (JS) and legacy_bg_map in engine/renderer.py.
+BACKGROUND_ALIASES = {
+    "vanilla_tea_room": "observatory_lounge",
+    "cozy_tea_room": "observatory_lounge",
+    "vanilla_whiteboard": "astro_whiteboard",
+    "whiteboard_studio": "astro_whiteboard",
+    "cork_evidence_board": "star_map_board",
+    "doctor_office": "star_map_board",
+    "slate_gray_board": "physics_chalkboard",
+    "vanilla_minimal_stage": "deep_space_stage",
+    "dramatic_stage": "deep_space_stage",
+}
+
+
+def normalize_background(raw: str | None, mode: str | None = None) -> str:
+    """Canonical background name for a clip, mirroring applyFrame's JS logic:
+    explicit background (aliases resolved), else the whiteboard default for
+    whiteboard modes, else the observatory lounge. Unknown names pass through
+    unchanged (the stage then uses its SVG fallback / plain backdrop)."""
+    val = (raw or "").strip()
+    if not val:
+        val = "astro_whiteboard" if mode in ("whiteboard_ref", "whiteboard_sketch") else "observatory_lounge"
+    return BACKGROUND_ALIASES.get(val, val)
+
+
+@lru_cache(maxsize=len(COSMIC_BACKGROUNDS))
+def background_image_uri(background: str) -> str:
+    """base64 data URI for assets/backgrounds/cosmic_<background>.jpg, or ""
+    when the background has no photo (unknown name or missing file)."""
+    name = normalize_background(background)
+    if name not in COSMIC_BACKGROUNDS:
+        return ""
+    path = Path(__file__).resolve().parent.parent / "assets" / "backgrounds" / f"cosmic_{name}.jpg"
+    try:
+        data = path.read_bytes()
+    except OSError:
+        # The repo stores the photos as .jpg.b64 text (the push tooling is
+        # UTF-8 only); decode on the fly when the raw jpg is absent.
+        try:
+            encoded = path.with_suffix(".jpg.b64").read_text(encoding="ascii")
+            data = base64.b64decode("".join(encoded.split()))
+        except (OSError, ValueError):
+            return ""
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")
 
 
 def normalize_guest_id(raw: str | None, fallback: str = "dr_nova") -> str:
@@ -1089,11 +1149,29 @@ function setCharacterState(role, state) {
 """
 
 
-def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
-    """Build the 1920x1080 AstroLab Studio HTML5 SVG stage with 5 astrophysics/astronomy backgrounds."""
+def build_stage_html(
+    tea_bg_uri: str = "",
+    wb_bg_uri: str = "",
+    background: str | None = None,
+    mode: str | None = None,
+) -> str:
+    """Build the 1920x1080 AstroLab Studio HTML5 SVG stage with 5 astrophysics/astronomy backgrounds.
+
+    When `background` (or `mode`, for its default) names a scene background,
+    that scene's cinematic photo (assets/backgrounds/cosmic_<name>.jpg) is
+    embedded as a base64 data URI — only that one image, never all five.
+    Callers that reuse one stage page across clips with different backgrounds
+    (engine/renderer.py) instead inject each clip's photo at runtime via
+    window.setBackgroundImage(uri, name); the hand-drawn SVG rooms remain as
+    the fallback whenever no matching photo is present.
+    """
     # custom_sim_code is arbitrary JS from the storyboard: only execute it when
     # the operator explicitly opts in via ASTROLAB_ALLOW_CUSTOM_SIM=1.
     allow_custom_sim_js = "true" if os.environ.get("ASTROLAB_ALLOW_CUSTOM_SIM") == "1" else "false"
+    photo_bg_name = normalize_background(background, mode) if (background or mode) else ""
+    photo_bg_uri = background_image_uri(photo_bg_name) if photo_bg_name else ""
+    if not photo_bg_uri:
+        photo_bg_name = ""
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1111,6 +1189,29 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     pointer-events: none; z-index: 50;
   }}
   .room-bg {{ position: absolute; inset: 0; width: 1920px; height: 1080px; display: none; }}
+  /* Cinematic photographic background (one scene image, injected/embedded).
+     Slightly overscaled so the parallax/Ken Burns drift never reveals edges. */
+  #photo_bg {{
+    position: absolute; inset: 0; width: 1920px; height: 1080px;
+    object-fit: cover; display: none; transform: scale(1.04);
+    transform-origin: center center;
+  }}
+  /* Cinematic grade over the photo: soft vignette + bottom falloff so the
+     caption band stays readable. Sits above the photo, below the puppets. */
+  #photo_grade {{
+    position: absolute; inset: 0; width: 1920px; height: 1080px;
+    pointer-events: none; display: none;
+    background:
+      linear-gradient(180deg, rgba(4,7,18,0.20) 0%, rgba(4,7,18,0) 18%, rgba(4,7,18,0) 62%, rgba(3,5,14,0.55) 88%, rgba(2,4,10,0.78) 100%),
+      radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 58%, rgba(2,4,12,0.42) 100%);
+  }}
+  /* Soft contact shadows grounding the puppets on the photographic floor.
+     Positioned by applyFrame under each visible character. */
+  .char-floor-shadow {{
+    position: absolute; width: 460px; height: 74px; border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.28) 55%, rgba(0,0,0,0) 78%);
+    pointer-events: none; display: none;
+  }}
   #paper_overlay {{
     position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none;
     background: radial-gradient(circle at 50% 44%, rgba(255,255,255,0) 56%, rgba(55,42,26,0.12) 100%);
@@ -1138,6 +1239,37 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
     border: 3.5px solid #1E1E24; box-shadow: 0 4px 8px rgba(0,0,0,0.3);
   }}
   #wb_box.cork-mode #cork_pin {{ display: block; }}
+  /* Board box fitted INTO the photographic set pieces (no double frame):
+     holo glass panel / chalkboard / star-map wall from the cosmic photos. */
+  #wb_box.photo-holo {{
+    left: 540px; top: 238px; width: 840px; height: 508px;
+    padding: 26px 38px; border-radius: 18px;
+    background: linear-gradient(160deg, rgba(10,24,48,0.52), rgba(5,11,26,0.68));
+    border: 1.5px solid rgba(125,211,252,0.32);
+    box-shadow: inset 0 0 60px rgba(56,189,248,0.10), 0 18px 50px rgba(0,0,0,0.45);
+  }}
+  #wb_box.photo-holo .wb-title {{ font-size: 46px; }}
+  #wb_box.photo-holo .wb-bullet {{ font-size: 33px; }}
+  #wb_box.photo-slate {{
+    left: 445px; top: 212px; width: 1030px; height: 462px;
+    padding: 26px 44px; border-radius: 6px;
+    background: radial-gradient(ellipse at center, rgba(4,10,12,0.34) 0%, rgba(4,10,12,0.10) 78%, rgba(4,10,12,0) 100%);
+  }}
+  #wb_box.photo-slate .wb-title {{ font-size: 48px; }}
+  #wb_box.photo-slate .wb-bullet {{ font-size: 34px; }}
+  #wb_box.photo-cork {{
+    left: 560px; top: 196px; width: 800px; height: 536px;
+  }}
+  #wb_box.photo-cork.cork-mode #wb_card {{ transform: rotate(-0.8deg); }}
+  /* Readability over the rich photo: dark glass caption band + callout */
+  body.photo-mode #caption_bar:not(.cap-neon):not(.cap-minimal) {{
+    background: rgba(3,6,16,0.55); border-radius: 16px;
+    padding: 10px 26px; box-shadow: 0 10px 30px rgba(0,0,0,0.40);
+  }}
+  body.photo-mode #fact_callout {{
+    background: rgba(8,14,30,0.82); border-color: rgba(233,196,106,0.65);
+    color: #FAF7F2; box-shadow: 0 14px 36px rgba(0,0,0,0.50);
+  }}
   #wb_img {{
     width: 100%; height: 100%; object-fit: contain; display: none;
     border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.14);
@@ -1505,6 +1637,11 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
   </svg>
 
   <div id="viewport">
+    <!-- Cinematic photographic background for this scene (src embedded by
+         build_stage_html or injected via window.setBackgroundImage). When it
+         does not match the frame's background, the SVG rooms below show. -->
+    <img id="photo_bg" src="{photo_bg_uri}" data-bg-name="{photo_bg_name}" alt=""/>
+    <div id="photo_grade"></div>
     <!-- BACKGROUND 1: observatory_lounge (Outer-Space Planet Surface + Space Chairs + Cosmic Sky) -->
     <svg id="bg_observatory_lounge" class="room-bg" viewBox="0 0 1920 1080">
       <defs>
@@ -1862,6 +1999,10 @@ def build_stage_html(tea_bg_uri: str = "", wb_bg_uri: str = "") -> str:
 
     <!-- Floating Key Fact Callout for non-board scenes -->
     <div id="fact_callout"></div>
+
+    <!-- Soft floor contact shadows (photo backgrounds only) -->
+    <div id="doc_floor_shadow" class="char-floor-shadow"></div>
+    <div id="friend_floor_shadow" class="char-floor-shadow"></div>
 
     <!-- Characters -->
     <svg id="svg_doc" class="puppet" viewBox="0 0 1000 1000">{DOC_SVG_INNER}</svg>
@@ -2403,6 +2544,28 @@ function renderPropIconSVG(kind) {{
   return "";
 }}
 
+// ---- Cinematic photographic background (one scene image at a time) ----
+// Embedded by build_stage_html(background=...) or injected per clip by the
+// renderer via setBackgroundImage. applyFrame only shows the photo when its
+// name matches the frame's normalized background; otherwise the SVG room
+// for that background is the fallback.
+window._photoBgName = "";
+(function initPhotoBg() {{
+  const img = el("photo_bg");
+  if (img && img.getAttribute("src") && img.dataset.bgName) {{
+    window._photoBgName = img.dataset.bgName;
+  }}
+}})();
+window.setBackgroundImage = async function(uri, name) {{
+  const img = el("photo_bg");
+  if (!img) return;
+  window._photoBgName = uri ? (name || "") : "";
+  if (img.getAttribute("src") !== (uri || "")) {{
+    img.src = uri || "";
+    if (uri) {{ try {{ await img.decode(); }} catch (e) {{ /* show as-is */ }} }}
+  }}
+}};
+
 window.applyFrame = async function(frame) {{
   const mode = frame.mode || "two_shot";
   const tNow = frame.t || 0;
@@ -2530,10 +2693,22 @@ window.applyFrame = async function(frame) {{
   const isOverlay = mode === "floating_overlay";
   const isBoardBg = (bg === "astro_whiteboard" || bg === "star_map_board" || bg === "physics_chalkboard");
   const isWB = mode === "whiteboard_ref" || isBoardBg;
-  const isTea = bg === "observatory_lounge" && !isOverlay && mode === "two_shot";
+  // Cinematic photo for this scene? (embedded/injected image whose name
+  // matches the normalized background). Overlay + thumbnail modes keep
+  // their own backdrops, so the photo never shows there.
+  const photoImg = el("photo_bg");
+  const hasPhoto = !isOverlay && !isCtrThumb && !!photoImg
+    && window._photoBgName === bg && !!photoImg.getAttribute("src");
+  if (photoImg) photoImg.style.display = hasPhoto ? "block" : "none";
+  const photoGrade = el("photo_grade");
+  if (photoGrade) photoGrade.style.display = hasPhoto ? "block" : "none";
+  document.body.classList.toggle("photo-mode", hasPhoto);
+  // The drawn tea table / seated pose belong to the SVG lounge only; the
+  // photographic lounge already has its own chairs and table.
+  const isTea = !hasPhoto && bg === "observatory_lounge" && !isOverlay && mode === "two_shot";
 
   for (const id of ["bg_observatory_lounge", "bg_astro_whiteboard", "bg_star_map_board", "bg_physics_chalkboard", "bg_deep_space_stage"]) {{
-    el(id).style.display = (!isOverlay && id === "bg_" + bg) ? "block" : "none";
+    el(id).style.display = (!isOverlay && !hasPhoto && id === "bg_" + bg) ? "block" : "none";
   }}
   el("fg_tea_table").style.display = isTea ? "block" : "none";
   // Switch between seated bent legs (on Observatory chairs) and standing legs
@@ -2562,7 +2737,7 @@ window.applyFrame = async function(frame) {{
     document.body.style.background = bgCol;
     vp.style.background = bgCol;
     paper.style.display = "none";
-  }} else if (bg === "deep_space_stage" || bg === "observatory_lounge" || bg === "astro_whiteboard" || bg === "physics_chalkboard") {{
+  }} else if (hasPhoto || bg === "deep_space_stage" || bg === "observatory_lounge" || bg === "astro_whiteboard" || bg === "physics_chalkboard") {{
     const spaceCol = bg === "observatory_lounge" ? "#050816" : "#0B1120";
     document.documentElement.style.background = spaceCol;
     document.body.style.background = spaceCol;
@@ -2666,6 +2841,10 @@ window.applyFrame = async function(frame) {{
   if (bg === "star_map_board") wbBox.classList.add("cork-mode");
   if (bg === "physics_chalkboard") wbBox.classList.add("slate-mode");
   if (bg === "astro_whiteboard") wbBox.classList.add("holo-mode");
+  // Fit the board content into the photographic set piece (no double frame)
+  if (hasPhoto && bg === "astro_whiteboard") wbBox.classList.add("photo-holo");
+  if (hasPhoto && bg === "physics_chalkboard") wbBox.classList.add("photo-slate");
+  if (hasPhoto && bg === "star_map_board") wbBox.classList.add("photo-cork");
 
   const chartItems = frame.chart_items || [];
   const simKind = (frame.board_sim || "").trim();
@@ -2740,8 +2919,9 @@ window.applyFrame = async function(frame) {{
     }}
   }}
 
-  // Living Ambient Motion: Twinkling stars & drifting planets in outer-space scenes
-  if (bg === "deep_space_stage" || bg === "observatory_lounge") {{
+  // Living Ambient Motion: Twinkling stars & drifting planets in outer-space
+  // scenes (SVG fallback only — the photo already has its own sky)
+  if (!hasPhoto && (bg === "deep_space_stage" || bg === "observatory_lounge")) {{
     const starId = bg === "observatory_lounge" ? "lounge_stars" : "space_stars";
     const starGroup = el(starId);
     if (starGroup) {{
@@ -2786,6 +2966,23 @@ window.applyFrame = async function(frame) {{
     docEl.style.left = `${{(230 + docDx).toFixed(1)}}px`; docEl.style.top = "270px";
     friendEl.style.left = `${{(950 + frDx).toFixed(1)}}px`; friendEl.style.top = `${{(270 + holoBob).toFixed(1)}}px`;
   }}
+
+  // Ground the puppets on the photographic floor with soft contact shadows
+  [["doc_floor_shadow", docEl, true], ["friend_floor_shadow", friendEl, !isHolo]].forEach(([id, puppet, grounded]) => {{
+    const sh = el(id);
+    if (!sh) return;
+    if (hasPhoto && grounded && puppet.style.display !== "none") {{
+      sh.style.display = "block";
+      sh.style.left = `${{(parseFloat(puppet.style.left || "0") + 140).toFixed(1)}}px`;
+      sh.style.top = `${{(parseFloat(puppet.style.top || "0") + 642).toFixed(1)}}px`;
+    }} else {{
+      sh.style.display = "none";
+    }}
+  }});
+  ["doc_shadow", "friend_shadow"].forEach((id) => {{
+    const s = el(id);
+    if (s) s.setAttribute("fill", hasPhoto ? "rgba(0,0,0,0.38)" : "rgba(35,28,20,0.14)");
+  }});
 
   // Pop-up Visual Cue Icon (spring bounce near active speaker)
   const popup = el("prop_popup");
@@ -2871,7 +3068,7 @@ window.applyFrame = async function(frame) {{
   // 3. Interactive Floating Hologram Prop (laser beam removed per user request)
   const propsLayer = el("char_props_layer");
   if (propsLayer) {{
-    if (!isOverlay && !isWB && fx.held_props !== false && mode === "two_shot") {{
+    if (!isOverlay && !isWB && !hasPhoto && fx.held_props !== false && mode === "two_shot") {{
       propsLayer.style.display = "block";
       const spkDoc = frame.speaker === "doc";
       // Floating Mini Holographic Ringed Planet hovering cleanly in center-space above desk
@@ -2895,7 +3092,7 @@ window.applyFrame = async function(frame) {{
   // 4. Studio Podcast Microphones (with active-speaker ON-AIR LED ring)
   const micLayer = el("podcast_mics_layer");
   if (micLayer) {{
-    const showMics = !isOverlay && fx.podcast_mics !== false && !isWB && mode === "two_shot";
+    const showMics = !isOverlay && !hasPhoto && fx.podcast_mics !== false && !isWB && mode === "two_shot";
     micLayer.style.display = showMics ? "block" : "none";
     if (showMics) {{
       const ledDoc = el("mic_led_doc");
@@ -3005,11 +3202,19 @@ window.applyFrame = async function(frame) {{
 
   // Light parallax: background layer drifts opposite the camera (scaled up to hide edges)
   if (!isOverlay) {{
-    const bgEl = el("bg_" + bg);
-    if (bgEl) {{
-      const parX = -((frame.cam_ox || 960) - 960) * 0.035 - (frame.cam_shake_x || 0) * 0.4;
-      const parY = -((frame.cam_oy || 540) - 540) * 0.035 - (frame.cam_shake_y || 0) * 0.4;
-      bgEl.style.transform = `translate(${{parX.toFixed(1)}}px, ${{parY.toFixed(1)}}px) scale(1.05)`;
+    const parX = -((frame.cam_ox || 960) - 960) * 0.035 - (frame.cam_shake_x || 0) * 0.4;
+    const parY = -((frame.cam_oy || 540) - 540) * 0.035 - (frame.cam_shake_y || 0) * 0.4;
+    if (hasPhoto && photoImg) {{
+      // Slow Ken Burns push-in layered on the parallax (base scale 1.04
+      // keeps every edge covered at all times)
+      const kb = Math.max(0, Math.min(1, tNow / Math.max(0.1, frame.duration || 4.0)));
+      const driftX = (kb - 0.5) * -14;
+      photoImg.style.transform = `translate(${{(parX + driftX).toFixed(1)}}px, ${{parY.toFixed(1)}}px) scale(${{(1.04 + 0.015 * kb).toFixed(4)}})`;
+    }} else {{
+      const bgEl = el("bg_" + bg);
+      if (bgEl) {{
+        bgEl.style.transform = `translate(${{parX.toFixed(1)}}px, ${{parY.toFixed(1)}}px) scale(1.05)`;
+      }}
     }}
   }}
   const sx = frame.cam_shake_x || 0;

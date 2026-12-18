@@ -19,7 +19,14 @@ from engine.lab_tools import convert_to_shorts_9x16, export_youtube_pack
 from engine.lipsync import analyze_phonemes, get_mouth_shape_at, smooth_phoneme_cues
 from engine.proc_utils import install_silent_subprocess_patch, silent_popen_kwargs
 from engine.sketch_animator import render_whiteboard_sketch
-from engine.svg_puppet import HOST_PROFILE, build_stage_html, get_guest_info, normalize_guest_id
+from engine.svg_puppet import (
+    HOST_PROFILE,
+    background_image_uri,
+    build_stage_html,
+    get_guest_info,
+    normalize_background,
+    normalize_guest_id,
+)
 from engine.voice import synthesize_voice
 from tools.gen_sfx import generate_default_sfx, get_builtin_music_path
 
@@ -1173,6 +1180,10 @@ def render_project_clips(
         pw_cm = sync_playwright() if needs_browser else None
         p = None
 
+        # Cinematic photo background currently injected into the stage page.
+        # One image at a time, swapped only when a clip's background changes.
+        stage_bg_state: dict = {"name": None}
+
         def _open_browser():
             nonlocal browser, page
             if browser is not None:
@@ -1187,6 +1198,19 @@ def render_project_clips(
             page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
             page.goto(stage_path.resolve().as_uri())
             page.wait_for_timeout(150)
+            stage_bg_state["name"] = None  # fresh page: no photo injected yet
+
+        def _ensure_stage_background(bg_name: str) -> None:
+            """Inject this clip's photographic background into the stage page
+            (base64 data URI, decoded before the first frame is captured).
+            A missing photo injects "" and the stage uses its SVG fallback."""
+            if page is None or stage_bg_state["name"] == bg_name:
+                return
+            page.evaluate(
+                "([uri, name]) => window.setBackgroundImage(uri, name)",
+                [background_image_uri(bg_name), bg_name],
+            )
+            stage_bg_state["name"] = bg_name
 
         if pw_cm is not None:
             p = pw_cm.__enter__()
@@ -1318,20 +1342,14 @@ def render_project_clips(
                     stderr=err_f,
                     **silent_popen_kwargs(),
                 )
-                raw_bg = clip_cfg.get("background") or ("astro_whiteboard" if mode == "whiteboard_ref" else "observatory_lounge")
-                legacy_bg_map = {
-                    "cozy_tea_room": "observatory_lounge",
-                    "vanilla_tea_room": "observatory_lounge",
-                    "whiteboard_studio": "astro_whiteboard",
-                    "vanilla_whiteboard": "astro_whiteboard",
-                    "doctor_office": "star_map_board",
-                    "cork_evidence_board": "star_map_board",
-                    "slate_gray_board": "physics_chalkboard",
-                    "dramatic_stage": "deep_space_stage",
-                    "vanilla_minimal_stage": "deep_space_stage",
-                }
-                bg = legacy_bg_map.get(raw_bg, raw_bg)
+                # Canonical background (aliases + whiteboard/observatory
+                # defaults), shared with the stage JS via normalize_background
+                bg = normalize_background(clip_cfg.get("background"), mode)
                 is_board_bg = bg in ("astro_whiteboard", "star_map_board", "physics_chalkboard")
+                # Swap in this clip's cinematic photo background (overlay
+                # clips keep their green/transparent backdrop untouched)
+                if mode != "floating_overlay":
+                    _ensure_stage_background(bg)
 
                 # Never leave a board blank: auto-derive a clean key fact from spoken text if empty
                 raw_wb_text = (clip_cfg.get("whiteboard_text") or clip_cfg.get("key_fact") or "").strip()
@@ -1525,6 +1543,8 @@ def render_project_clips(
                                 if attempt == 2:
                                     raise
                                 _open_browser()
+                                if mode != "floating_overlay":
+                                    _ensure_stage_background(bg)
                         try:
                             proc.stdin.write(frame_bytes)
                         except BrokenPipeError:
