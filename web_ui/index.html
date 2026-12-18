@@ -609,13 +609,14 @@
       <section class="page" id="page-board">
         <div class="grid-board">
           <div class="card" style="padding:14px;">
-            <div class="card-title">
+            <div class="card-title" style="flex-direction:column;align-items:stretch;gap:10px;">
               <span data-i18n="scenes_lbl">مشاهد الحلقة</span>
-              <div class="row" style="gap:6px;">
-                <button class="btn btn-sm" id="btnAutoSims" title="Auto-assign the best matching physics simulation to all board scenes">⚡ Auto Sims</button>
-                <button class="btn btn-sm" id="btnImportStoryboard" data-i18n="import_storyboard" title="Import a storyboard JSON file">استيراد ستوري بورد</button>
-                <button class="btn btn-sm btn-primary" id="btnAddScene" data-i18n="add_scene">+ مشهد</button>
+              <div class="row" style="gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="btnAutoSims" style="flex:1;white-space:nowrap;" title="Auto-assign the best matching physics simulation to all board scenes">⚡ Auto Sims</button>
+                <button class="btn btn-sm" id="btnImportStoryboard" style="flex:1;white-space:nowrap;" data-i18n="import_storyboard" title="Import a storyboard JSON file">استيراد ستوري بورد</button>
+                <button class="btn btn-sm btn-primary" id="btnAddScene" style="flex:1;white-space:nowrap;" data-i18n="add_scene">+ مشهد</button>
               </div>
+              <input type="file" id="storyboardFileInput" accept=".json,application/json" style="display:none;" />
             </div>
             <div class="scene-list" id="sceneList"></div>
           </div>
@@ -1677,16 +1678,19 @@
         saveSession(false);
       };
 
-      $("btnImportStoryboard").onclick = async () => {
+      $("btnImportStoryboard").onclick = () => $("storyboardFileInput").click();
+
+      $("storyboardFileInput").onchange = async (ev) => {
         const btn = $("btnImportStoryboard");
+        const file = ev.target.files && ev.target.files[0];
+        ev.target.value = ""; // allow re-importing the same file later
+        if (!file) return;
         btn.disabled = true;
         try {
-          const picked = await api("/api/browse", {
-            method: "POST", body: JSON.stringify({ kind: "json" }),
-          });
-          if (!picked.path) return; // user cancelled the file dialog
+          const parsed = JSON.parse(await file.text());
+          if (!Array.isArray(parsed)) throw new Error(lang === "ar" ? "الملف ليس قائمة مشاهد JSON" : "File is not a JSON list of scenes");
           const r = await api("/api/storyboard/import", {
-            method: "POST", body: JSON.stringify({ path: picked.path }),
+            method: "POST", body: JSON.stringify({ clips: parsed }),
           });
           const clips = r.clips || [];
           if (!clips.length) throw new Error(lang === "ar" ? "الملف لا يحتوي مشاهد صالحة" : "No usable scenes in that file");
