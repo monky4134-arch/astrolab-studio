@@ -1689,10 +1689,34 @@
         try {
           const parsed = JSON.parse(await file.text());
           if (!Array.isArray(parsed)) throw new Error(lang === "ar" ? "الملف ليس قائمة مشاهد JSON" : "File is not a JSON list of scenes");
-          const r = await api("/api/storyboard/import", {
-            method: "POST", body: JSON.stringify({ clips: parsed }),
-          });
-          const clips = r.clips || [];
+          let clips = [];
+          try {
+            const r = await api("/api/storyboard/import", {
+              method: "POST", body: JSON.stringify({ clips: parsed }),
+            });
+            clips = r.clips || [];
+          } catch (serverErr) {
+            // Older server without the import endpoint: normalize locally
+            // with safe defaults so importing still works.
+            clips = parsed.filter(c => c && typeof c === "object" && String(c.text || "").trim()).map(c => ({
+              mode: c.mode || "two_shot",
+              background: c.background || "observatory_lounge",
+              speaker: c.speaker === "friend" ? "friend" : "doc",
+              guest: c.guest || "", chapter: c.chapter || "",
+              citation: c.citation || "", chart_data: c.chart_data || "",
+              show_nameplate: !!c.show_nameplate, text: String(c.text),
+              doc_emotion: c.doc_emotion || "neutral",
+              friend_emotion: c.friend_emotion || "neutral",
+              doc_arm: c.doc_arm || "explain_open", friend_arm: c.friend_arm || "rest",
+              sfx: c.sfx || "", prop_icon: c.prop_icon || "",
+              camera: c.camera || "auto_speaker_focus",
+              move_action: c.move_action || "none",
+              board_reveal_delay: Number(c.board_reveal_delay) || 0,
+              overlay_format: c.overlay_format || "green_screen",
+              board_sim: c.board_sim || "", whiteboard_text: c.whiteboard_text || "",
+            }));
+            if (!clips.length) throw serverErr;
+          }
           if (!clips.length) throw new Error(lang === "ar" ? "الملف لا يحتوي مشاهد صالحة" : "No usable scenes in that file");
           const existing = (appState.clips || []).length;
           if (existing && !confirm(lang === "ar"
@@ -1708,7 +1732,7 @@
           await saveSession(false);
           showToast(lang === "ar" ? `تم استيراد ${clips.length} مشهد` : `Imported ${clips.length} scenes`);
         } catch (err) {
-          showToast((lang === "ar" ? "فشل الاستيراد: " : "Import failed: ") + err.message);
+          alert((lang === "ar" ? "فشل الاستيراد: " : "Import failed: ") + err.message);
         } finally {
           btn.disabled = false;
         }

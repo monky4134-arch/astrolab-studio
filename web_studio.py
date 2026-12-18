@@ -496,7 +496,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if not clips:
                     raise ValueError("No usable clips found in storyboard "
                                      "(each clip needs dialogue text)")
-            except ValueError as exc:
+            except Exception as exc:
                 return self._send_json({"ok": False, "error": str(exc)}, status=400)
             _append_log(f"Imported storyboard: {len(clips)} scenes")
             return self._send_json({"ok": True, "clips": clips, "count": len(clips)})
