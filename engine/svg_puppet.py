@@ -2504,6 +2504,21 @@ function renderBoardSimSVG(kind, t) {{
   return "";
 }}
 
+let _trustedSimCacheSrc = "";
+let _trustedSimCacheFn = null;
+function renderTrustedBoardSim(code, t) {{
+  if (!code || !code.trim()) return "";
+  try {{
+    if (code !== _trustedSimCacheSrc) {{
+      _trustedSimCacheSrc = code;
+      _trustedSimCacheFn = new Function("t", code);
+    }}
+    const out = _trustedSimCacheFn ? _trustedSimCacheFn(t) : "";
+    if (typeof out === "string" && out.includes("<svg")) return out;
+  }} catch (e) {{}}
+  return "";
+}}
+
 let _customSimCacheSrc = "";
 let _customSimCacheFn = null;
 let _customSimWarned = false;
@@ -2912,7 +2927,8 @@ window.applyFrame = async function(frame) {{
   const chartItems = frame.chart_items || [];
   const simKind = (frame.board_sim || "").trim();
   const customSimCode = (frame.custom_sim_code || "").trim();
-  const hasSim = !!(simKind || customSimCode);
+  const trustedSimCode = String(frame.trusted_sim_code || "").trim();
+  const hasSim = (!!(simKind || customSimCode)) || Boolean(trustedSimCode);
   if (isWB && !isOverlay && frame.board_revealed) {{
     callout.style.display = "none";
     wbBox.style.display = "flex";
@@ -2943,11 +2959,13 @@ window.applyFrame = async function(frame) {{
       }} else {{
         wbText.style.display = "none";
       }}
-      if (wbSim && hasSim) {{
+      if (wbSim && (hasSim || trustedSimCode)) {{
         wbSim.style.display = "flex";
-        wbSim.innerHTML = (simKind === "custom_ai" || (!simKind && customSimCode))
-          ? renderCustomBoardSim(customSimCode, tNow)
-          : renderBoardSimSVG(simKind, tNow);
+        wbSim.innerHTML = trustedSimCode
+          ? renderTrustedBoardSim(trustedSimCode, tNow)
+          : (simKind === "custom_ai" || (!simKind && customSimCode))
+            ? renderCustomBoardSim(customSimCode, tNow)
+            : renderBoardSimSVG(simKind, tNow);
       }} else if (wbSim) {{
         wbSim.style.display = "none";
       }}

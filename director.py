@@ -57,7 +57,7 @@ Each clip MUST be a JSON object with these exact keys:
 - "chapter": short section title for the top documentary progress bar (e.g., "01. Phenomenon", "02. Relativity Math", "03. Observations")
 - "citation": optional brief academic reference when citing a theory, constant, or mission (e.g., "Ref: Einstein (1915), General Relativity" or "Source: EHT Collaboration (2019)"), else ""
 - "chart_data": optional quantitative scale comparison for "whiteboard_ref" formatted as "Label A: 11.2 km/s | Label B: 618 km/s | Label C: 150,000 km/s", else ""
-- "board_sim": "" | "black_hole_sim" | "spacetime_well" | "kepler_orbit" | "doppler_wave" | "cosmic_scale" (pick a live animated astrophysics simulation on "whiteboard_ref" clips when it matches the physics topic!)
+- "board_sim": "" | "black_hole_sim" | "spacetime_well" | "kepler_orbit" | "doppler_wave" | "cosmic_scale" | "wormhole_bridge" | "gravitational_waves" | "time_dilation_clocks" | "quantum_entanglement" | "double_slit" | "pulsar_beam" | "supernova_collapse" | "big_bang_inflation" | "dark_matter_halo" | "hawking_radiation" | "lib:orbit" | "lib:gravitational_lensing" | "lib:redshift" | "lib:cosmic_expansion" | "lib:time_dilation" | "lib:wave_interference" (pick a live animated astrophysics simulation on "whiteboard_ref" clips when it matches the physics topic!)
 - "text": ONLY the clean spoken words. NEVER include stage directions in parentheses/brackets like (smiling) or [shocked], and NEVER include literal laughter like "Ha ha ha".
 - "doc_emotion": "neutral" | "playful" | "excited" | "amazed" | "sarcastic" | "angry" | "shocked" | "laughing" | "facepalm" | "skeptical" | "confused"
 - "friend_emotion": same options (give the listener an active reaction!)
@@ -289,7 +289,9 @@ def _normalize_clips(
         if sim_raw not in valid_sims and sim_raw not in lib_sims:
             sim_raw = ""
         clean_text = strip_stage_directions(_coerce_str(c.get("text"), ""))
-        if not clean_text:
+        raw_chapter = _coerce_str(c.get("chapter"), "").strip()
+        raw_wb_peek = _coerce_str(c.get("whiteboard_text"), "").strip()
+        if not clean_text and not (mode == "chapter_card" and (raw_chapter or raw_wb_peek)):
             continue
         valid_emotions = {
             "neutral", "playful", "excited", "amazed", "sarcastic", "angry",
@@ -320,6 +322,14 @@ def _normalize_clips(
         elif mode != "whiteboard_sketch":
             sketch_prompt = ""
 
+        raw_sp = c.get("sim_params")
+        clean_sim_params: dict[str, float] = {}
+        if isinstance(raw_sp, dict):
+            for sp_k, sp_v in raw_sp.items():
+                if isinstance(sp_k, str) and sp_k.isidentifier():
+                    num_v = _coerce_float(sp_v, float("nan"))
+                    if math.isfinite(num_v):
+                        clean_sim_params[sp_k] = num_v
         normalized.append(
             {
                 "mode": mode,
@@ -330,6 +340,7 @@ def _normalize_clips(
                 "citation": _coerce_str(c.get("citation"), "").strip(),
                 "chart_data": _coerce_str(c.get("chart_data"), "").strip(),
                 "board_sim": sim_raw,
+                "sim_params": clean_sim_params,
                 "custom_sim_code": "",  # never pass model-supplied code through
                 "quiz_card": _coerce_str(c.get("quiz_card"), "").strip(),
                 "show_nameplate": _coerce_bool(c.get("show_nameplate"), False),
@@ -776,9 +787,17 @@ def generate_clips(
         if lock_episode_guest
         else "GUEST RULE: Multi-guest documentary allowed if the script names specific guests."
     )
+    retention_note = ""
+    try:
+        from engine.analytics import build_director_retention_prompt
+        retention_note = build_director_retention_prompt(base / "channel_profile.json")
+    except Exception:
+        retention_note = ""
+    retention_block = f"{retention_note}\n\n" if retention_note else ""
     prompt = (
         f"RAW SCRIPT:\n{safe_script}\n\n"
         f"{acad_note}\n{guest_note}\n\n"
+        f"{retention_block}"
         f"DIRECTOR INSTRUCTIONS:\n{safe_instructions or 'Create a lively, rigorous astrophysics documentary with varied modes.'}"
     )
 

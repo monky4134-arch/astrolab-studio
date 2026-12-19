@@ -153,7 +153,7 @@ def render_single_preview_frame(
     clean_text = _strip_stage_directions(clip_cfg.get("text") or "Welcome to AstroLab!")
     words = clean_text.split()[:4]
     wb_text = (clip_cfg.get("whiteboard_text") or "").strip()
-    media_str = (clip_cfg.get("whiteboard_image") or "").strip()
+    media_str = (clip_cfg.get("whiteboard_image") or clip_cfg.get("whiteboard_media") or "").strip()
     media_uri = Path(media_str).resolve().as_uri() if (media_str and Path(media_str).exists()) else ""
 
     # Parse simple chart_data if present
@@ -191,6 +191,7 @@ def render_single_preview_frame(
         "citation": (clip_cfg.get("citation") or "").strip(),
         "chart_items": chart_items,
         "board_sim": (clip_cfg.get("board_sim") or "").strip(),
+        "trusted_sim_code": (clip_cfg.get("trusted_sim_code") or "").strip(),
         "custom_sim_code": (clip_cfg.get("custom_sim_code") or "").strip(),
         "whiteboard_text": wb_text,
         "whiteboard_media_uri": media_uri,
@@ -256,7 +257,7 @@ def render_single_preview_frame(
         with sync_playwright() as p:
             browser = p.chromium.launch(
                 headless=True,
-                args=["--disable-dev-shm-usage", "--no-sandbox", "--renderer-process-limit=1"],
+                args=["--disable-gpu", "--disable-dev-shm-usage", "--no-sandbox", "--renderer-process-limit=1"],
             )
             page = browser.new_page(viewport={"width": 1920, "height": 1080})
             page.goto(stage_path.resolve().as_uri())
@@ -524,8 +525,7 @@ def generate_youtube_seo_pack(
     # Try Gemini API for tailored viral YouTube SEO first
     try:
         pool = get_key_pool()
-        api_key = pool.get_key()[1] if pool and pool.has_keys() else ""
-        if api_key:
+        if pool and pool.has_keys():
             prompt = (
                 "You are a top YouTube growth strategist for an astrophysics & astronomy edutainment channel (AstroLab).\n"
                 f"Episode topic/title: {title}\n"
@@ -539,30 +539,38 @@ def generate_youtube_seo_pack(
                 '"next_video_hook": "short 6-10 word teaser for the End Screen"}'
             )
             url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
-            resp = requests.post(
-                url,
-                headers={"x-goog-api-key": api_key},
-                json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json"}},
-                timeout=22,
-            )
-            if resp.status_code == 200:
+
+            def _call_seo(api_key: str) -> dict:
+                resp = requests.post(
+                    url,
+                    headers={"x-goog-api-key": api_key},
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"responseMimeType": "application/json"},
+                    },
+                    timeout=22,
+                )
+                if resp.status_code != 200:
+                    raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:220]}")
                 txt = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-                data = json.loads(txt)
-                titles = [str(t).strip() for t in (data.get("titles") or []) if str(t).strip()][:3]
-                if len(titles) >= 3:
-                    desc = (
-                        f"{data.get('hook_paragraph', '')}\n\n"
-                        f"Host: Astro  |  Guest: {guest_info['name']} ({guest_info['role']})\n\n"
-                        f"CHAPTERS:\n{chap_block}\n\n"
-                        f"#Astrophysics #SpaceDocumentary #Astronomy #Physics #AstroLab"
-                    )
-                    return {
-                        "titles": titles,
-                        "description": desc,
-                        "tags": str(data.get("tags") or ""),
-                        "pinned_comment": str(data.get("pinned_comment") or ""),
-                        "next_video_hook": str(data.get("next_video_hook") or f"WAIT... WHAT HAPPENS NEXT WITH {title.upper()}?"),
-                    }
+                return json.loads(txt)
+
+            data = pool.execute_with_failover(_call_seo)
+            titles = [str(t).strip() for t in (data.get("titles") or []) if str(t).strip()][:3]
+            if len(titles) >= 3:
+                desc = (
+                    f"{data.get('hook_paragraph', '')}\n\n"
+                    f"Host: Astro  |  Guest: {guest_info['name']} ({guest_info['role']})\n\n"
+                    f"CHAPTERS:\n{chap_block}\n\n"
+                    f"#Astrophysics #SpaceDocumentary #Astronomy #Physics #AstroLab"
+                )
+                return {
+                    "titles": titles,
+                    "description": desc,
+                    "tags": str(data.get("tags") or ""),
+                    "pinned_comment": str(data.get("pinned_comment") or ""),
+                    "next_video_hook": str(data.get("next_video_hook") or f"WAIT... WHAT HAPPENS NEXT WITH {title.upper()}?"),
+                }
     except Exception:
         pass
 

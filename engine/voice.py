@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import subprocess
+import threading
 import uuid
 import wave
 from pathlib import Path
@@ -107,6 +108,7 @@ MASTERING_FILTER = (
 )
 
 _KOKORO_INSTANCE = None
+_KOKORO_LOCK = threading.Lock()
 
 
 def parse_kokoro_voice_id(label_or_id: str, fallback: str = "bm_george") -> str:
@@ -170,11 +172,18 @@ def master_audio_ffmpeg(input_path: Path, output_wav: Path) -> Path:
 
 
 def _ensure_kokoro(base_dir: Path):
-    """Load kokoro-v1.0.int8.onnx and voices-v1.0.bin from tools/kokoro/ (auto-downloads if missing)."""
+    """Load kokoro-v1.0.int8.onnx and voices-v1.0.bin from tools/kokoro/ (thread-safe)."""
     global _KOKORO_INSTANCE
     if _KOKORO_INSTANCE is not None:
         return _KOKORO_INSTANCE
+    with _KOKORO_LOCK:
+        if _KOKORO_INSTANCE is not None:
+            return _KOKORO_INSTANCE
+        return _ensure_kokoro_locked(base_dir)
 
+
+def _ensure_kokoro_locked(base_dir: Path):
+    global _KOKORO_INSTANCE
     from kokoro_onnx import Kokoro
 
     kokoro_dir = base_dir / "tools" / "kokoro"

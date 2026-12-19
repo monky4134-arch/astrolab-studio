@@ -2,13 +2,16 @@
 
 Reads a YouTube Studio audience-retention CSV export (column names are
 matched flexibly), finds the biggest drop-off points, optionally maps
-them to episode chapters/clips, and returns plain-language
-recommendations the director can act on.
+them to episode chapters/clips, returns plain-language recommendations,
+and persists recent retention lessons into channel_profile.json so
+director.py can adapt future hooks and pacing automatically.
 """
 from __future__ import annotations
 
 import csv
-import re
+import json
+import os
+import time
 from pathlib import Path
 
 _TIME_HINTS = ("elapsed", "timestamp", "time", "seconds", "position")
@@ -19,7 +22,7 @@ def _parse_time(value: str) -> float | None:
     value = (value or "").strip()
     if not value:
         return None
-    if ":" in value:  # mm:ss or hh:mm:ss
+    if ":" in value:
         parts = value.split(":")
         try:
             total = 0.0
@@ -34,13 +37,14 @@ def _parse_time(value: str) -> float | None:
         return None
 
 
-def _parse_percent(value: str) -> float | None:
-    value = (value or "").strip().replace("%", "")
+def _parse_raw_number(value: str) -> tuple[float | None, bool]:
+    raw = (value or "").strip()
+    has_pct = "%" in raw
+    cleaned = raw.replace("%", "").strip()
     try:
-        v = float(value)
+        return float(cleaned), has_pct
     except ValueError:
-        return None
-    return v / 100.0 if v > 1.5 else v  # accept 0-1 or 0-100 scales
+        return None, has_pct
 
 
 def _read_series(csv_path: Path) -> list[tuple[float, float]]:
@@ -53,14 +57,24 @@ def _read_series(csv_path: Path) -> list[tuple[float, float]]:
                      if any(k in h for k in _TIME_HINTS)), 0)
     ret_idx = next((i for i, h in enumerate(header)
                     if i != time_idx and any(k in h for k in _RETENTION_HINTS)), 1)
-    series = []
+    header_has_pct = "%" in (header[ret_idx] if ret_idx < len(header) else "")
+
+    raw_points: list[tuple[float, float, bool]] = []
     for row in rows[1:]:
         if len(row) <= max(time_idx, ret_idx):
             continue
         t = _parse_time(row[time_idx])
-        r = _parse_percent(row[ret_idx])
-        if t is not None and r is not None:
-            series.append((t, r))
+        v, has_pct = _parse_raw_number(row[ret_idx])
+        if t is not None and v is not None:
+            raw_points.append((t, v, has_pct))
+
+    if not raw_points:
+        return []
+
+    # Determine column scale once across the entire series so trailing values
+    # <= 1.5% are never misread as 100%+ ratios.
+    is_pct_scale = header_has_pct or any(p[2] for p in raw_points) or max(p[1] for p in raw_points) > 1.5
+    series = [(t, (v / 100.0 if is_pct_scale else v)) for t, v, _ in raw_points]
     series.sort()
     return series
 
@@ -89,7 +103,6 @@ def analyze_retention(csv_path: str | Path,
                 current = title
         return current
 
-    # Biggest drops over a ~15s window (or 2% of duration, whichever larger).
     window = max(15.0, duration * 0.02)
     drops = []
     for i, (t, r) in enumerate(series):
@@ -145,3 +158,100 @@ def analyze_retention(csv_path: str | Path,
         "drop_offs": drop_offs,
         "recommendations": recommendations,
     }
+
+
+def save_retention_feedback(
+    report: dict,
+    channel_profile_path: str | Path,
+    episode_title: str = "",
+    max_history: int = 5,
+) -> dict:
+    """Persist a compact summary of a retention report into channel_profile.json."""
+    path = Path(channel_profile_path)
+    profile: dict = {}
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                profile = loaded
+        except Exception:
+            profile = {}
+
+    history = profile.get("retention_history")
+    if not isinstance(history, list):
+        history = []
+
+    entry = {
+        "episode": (episode_title or "Untitled Episode").strip(),
+        "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "duration_sec": report.get("duration_sec", 0.0),
+        "hook_retention_30s": report.get("hook_retention_30s", 0.0),
+        "average_retention": report.get("average_retention", 0.0),
+        "top_drop_offs": (report.get("drop_offs") or [])[:3],
+        "recommendations": (report.get("recommendations") or [])[:4],
+    }
+    history.append(entry)
+    history = history[-max(1, int(max_history)):]
+    profile["retention_history"] = history
+
+    # Aggregate high-level learned pacing directives for the AI director.
+    avg_hook = sum(float(h.get("hook_retention_30s") or 0.0) for h in history) / len(history)
+    avg_ret = sum(float(h.get("average_retention") or 0.0) for h in history) / len(history)
+    rules: list[str] = []
+    if avg_hook < 0.65:
+        rules.append("Open immediately in the first 8 seconds with a paradox, bold number, or visual surprise before any channel intro.")
+    if avg_ret < 0.45:
+        rules.append("Keep dialogue clips punchy (6-12s max) and trigger a visual mode/camera/sim shift every 15-20 seconds.")
+    else:
+        rules.append("Maintain strong visual rhythm and payoff pacing that keeps average retention above 45%.")
+    profile["learned_pacing_rules"] = rules
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+    return profile
+
+
+def build_director_retention_prompt(channel_profile_path: str | Path) -> str:
+    """Format recent retention lessons from channel_profile.json into a Director prompt snippet."""
+    path = Path(channel_profile_path)
+    if not path.is_file():
+        return ""
+    try:
+        profile = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return ""
+    if not isinstance(profile, dict):
+        return ""
+    history = profile.get("retention_history") or []
+    rules = profile.get("learned_pacing_rules") or []
+    if not history and not rules:
+        return ""
+
+    lines = ["AUDIENCE RETENTION FEEDBACK (from recent AstroLab episodes):"]
+    for h in history[-3:]:
+        ep = h.get("episode", "Episode")
+        hk = float(h.get("hook_retention_30s") or 0.0)
+        av = float(h.get("average_retention") or 0.0)
+        drops = ", ".join(
+            f"{d.get('at', '?')} ({d.get('chapter') or 'scene'})"
+            for d in (h.get("top_drop_offs") or [])[:2]
+        )
+        drop_note = f" | drop-offs: {drops}" if drops else ""
+        lines.append(f"- {ep}: 30s hook {hk:.0%}, avg {av:.0%}{drop_note}")
+    for r in rules:
+        lines.append(f"- DIRECTIVE: {r}")
+    return "\n".join(lines)
+
+
+def read_retention_series(csv_path: str | Path, max_points: int = 80) -> list[dict]:
+    """Return downsampled [{"t": sec, "r": ratio}, ...] points for UI retention charts."""
+    series = _read_series(Path(csv_path))
+    if not series:
+        return []
+    step = max(1, len(series) // max(10, int(max_points)))
+    sampled = series[::step]
+    if sampled[-1] != series[-1]:
+        sampled.append(series[-1])
+    return [{"t": round(t, 1), "r": round(r, 4)} for t, r in sampled]
