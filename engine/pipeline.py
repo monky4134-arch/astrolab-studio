@@ -88,7 +88,8 @@ def _atomic_write_json(path: Path, data) -> None:
 
 def run_episode(base_dir, topic: str, project_name: str, *, script: str = "",
                 render: bool = True, make_shorts: bool = True,
-                voice_engine: str = "kokoro", progress_cb=None) -> dict:
+                voice_engine: str = "kokoro", bg_theme: str = "cosmic",
+                progress_cb=None) -> dict:
     """Run the full episode pipeline. Returns a result dict; side-step
     failures land in result["errors"] instead of raising."""
     base = Path(base_dir)
@@ -127,6 +128,7 @@ def run_episode(base_dir, topic: str, project_name: str, *, script: str = "",
                 export_mode="both", voice_engine=voice_engine,
                 include_title_card=True, include_summary_card=True,
                 include_end_screen=True, episode_title=topic,
+                bg_theme=bg_theme,
                 progress_cb=(lambda frac, msg: log(msg)) if progress_cb else None,
             )
         step("render", _render)
@@ -145,10 +147,11 @@ def run_episode(base_dir, topic: str, project_name: str, *, script: str = "",
     def _thumbs():
         import engine.lab_tools as lab
         if hasattr(lab, "render_thumbnail_variants"):
-            paths = lab.render_thumbnail_variants(out_root, topic)
+            paths = lab.render_thumbnail_variants(out_root, topic, bg_theme=bg_theme)
             return [str(p) for p in paths]
         hook = topic.upper()[:42] or "ASTROLAB"
-        p = lab.render_ctr_thumbnail(out_root / "thumbnail.png", hook_text=hook)
+        p = lab.render_ctr_thumbnail(out_root / "thumbnail.png", hook_text=hook,
+                                     bg_theme=bg_theme)
         return [str(p)]
     result["thumbnails"] = step("thumbnails", _thumbs) or []
 
@@ -175,6 +178,7 @@ def render_storyboard(base_dir, storyboard_path, project_name: str, *,
                       title: str = "", render: bool = True,
                       make_shorts: bool = True,
                       voice_engine: str = "kokoro",
+                      bg_theme: str = "cosmic",
                       progress_cb=None) -> dict:
     """Render a ready-made storyboard JSON file (list of clip dicts).
 
@@ -223,7 +227,7 @@ def render_storyboard(base_dir, storyboard_path, project_name: str, *,
                 clips=copy.deepcopy(clips), export_mode="both",
                 voice_engine=voice_engine, include_title_card=True,
                 include_summary_card=True, include_end_screen=True,
-                episode_title=topic,
+                episode_title=topic, bg_theme=bg_theme,
                 progress_cb=(lambda frac, msg: log(msg)) if progress_cb else None,
             )
         step("render", _render)
@@ -239,7 +243,7 @@ def render_storyboard(base_dir, storyboard_path, project_name: str, *,
 
     def _thumbs():
         import engine.lab_tools as lab
-        paths = lab.render_thumbnail_variants(out_root, topic)
+        paths = lab.render_thumbnail_variants(out_root, topic, bg_theme=bg_theme)
         return [str(p) for p in paths]
     result["thumbnails"] = step("thumbnails", _thumbs) or []
 

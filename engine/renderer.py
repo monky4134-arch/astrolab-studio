@@ -26,6 +26,7 @@ from engine.svg_puppet import (
     get_guest_info,
     normalize_background,
     normalize_guest_id,
+    normalize_theme,
 )
 from engine.voice import synthesize_voice
 from tools.gen_sfx import generate_default_sfx, get_builtin_music_path
@@ -1002,9 +1003,11 @@ def render_project_clips(
     resume_existing: bool = False,
     export_shorts_9x16: bool = False,
     char_fx: dict | None = None,
+    bg_theme: str = "cosmic",
     progress_cb: Callable[[float, str], None] | None = None,
 ) -> list[Path]:
     """Render selected (or all) clips in V7 AstroLab Studio."""
+    theme = normalize_theme(bg_theme)
     assets_dir = base_dir / "assets"
     sfx_dir = assets_dir / "sfx"
     generate_default_sfx(sfx_dir)
@@ -1182,7 +1185,7 @@ def render_project_clips(
 
         # Cinematic photo background currently injected into the stage page.
         # One image at a time, swapped only when a clip's background changes.
-        stage_bg_state: dict = {"name": None}
+        stage_bg_state: dict = {"name": None, "theme": None}
 
         def _open_browser():
             nonlocal browser, page
@@ -1199,18 +1202,20 @@ def render_project_clips(
             page.goto(stage_path.resolve().as_uri())
             page.wait_for_timeout(150)
             stage_bg_state["name"] = None  # fresh page: no photo injected yet
+            stage_bg_state["theme"] = None
 
         def _ensure_stage_background(bg_name: str) -> None:
             """Inject this clip's photographic background into the stage page
             (base64 data URI, decoded before the first frame is captured).
             A missing photo injects "" and the stage uses its SVG fallback."""
-            if page is None or stage_bg_state["name"] == bg_name:
+            if page is None or (stage_bg_state["name"] == bg_name and stage_bg_state["theme"] == theme):
                 return
             page.evaluate(
-                "([uri, name]) => window.setBackgroundImage(uri, name)",
-                [background_image_uri(bg_name), bg_name],
+                "([uri, name, th]) => window.setBackgroundImage(uri, name, th)",
+                [background_image_uri(bg_name, theme), bg_name, theme],
             )
             stage_bg_state["name"] = bg_name
+            stage_bg_state["theme"] = theme
 
         if pw_cm is not None:
             p = pw_cm.__enter__()
@@ -1491,6 +1496,7 @@ def render_project_clips(
                             "duration": duration,
                             "mode": mode,
                             "background": bg,
+                            "bg_theme": theme,
                             "overlay_format": overlay_fmt,
                             "speaker": speaker,
                             "guest_id": guest_id,
@@ -1649,6 +1655,7 @@ def render_project_clips(
                     clip_durations=clip_durs,
                     title_card_dur=2.6 if include_title_card else 0.0,
                     default_guest=ep_guest,
+                    bg_theme=theme,
                 )
             except Exception as yt_exc:
                 print(f"[Studio] YouTube pack warning: {yt_exc}")

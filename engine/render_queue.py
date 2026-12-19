@@ -50,7 +50,7 @@ def add_job(base_dir, job: dict) -> dict:
         "result": None,
         **{k: job[k] for k in
            ("topic", "project_name", "script", "voice_engine",
-            "render", "make_shorts") if k in job},
+            "render", "make_shorts", "bg_theme") if k in job},
     }
     jobs = _load(base_dir)
     jobs.append(entry)
@@ -91,6 +91,7 @@ def run_all(base_dir, progress_cb=None) -> list[dict]:
                 render=job.get("render", True),
                 make_shorts=job.get("make_shorts", True),
                 voice_engine=job.get("voice_engine", "kokoro"),
+                bg_theme=job.get("bg_theme", "cosmic"),
                 progress_cb=progress_cb,
             )
             job["result"] = {k: result.get(k) for k in

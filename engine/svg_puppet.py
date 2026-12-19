@@ -166,10 +166,12 @@ BOARD_SIMS = [
     "custom_ai",
 ]
 
-# --- Cinematic photographic backgrounds (assets/backgrounds/cosmic_<name>.jpg) ---
-# The stage shows the photo for the scene's background when the file exists and
-# falls back to the hand-drawn SVG room otherwise. Only ONE image is ever
-# embedded/injected per scene — never all five.
+# --- Photographic backgrounds (assets/backgrounds/<theme>_<name>.jpg) ---
+# Two episode themes: "cosmic" (dark cinematic) and "paper" (warm hand-drawn
+# paper). The stage shows the photo for the scene's background+theme when the
+# file exists and falls back to the hand-drawn SVG room otherwise. Only ONE
+# image is ever embedded/injected per scene — never all five.
+BG_THEMES = ("cosmic", "paper")
 COSMIC_BACKGROUNDS = (
     "observatory_lounge",
     "astro_whiteboard",
@@ -203,14 +205,22 @@ def normalize_background(raw: str | None, mode: str | None = None) -> str:
     return BACKGROUND_ALIASES.get(val, val)
 
 
-@lru_cache(maxsize=len(COSMIC_BACKGROUNDS))
-def background_image_uri(background: str) -> str:
-    """base64 data URI for assets/backgrounds/cosmic_<background>.jpg, or ""
+def normalize_theme(raw: str | None) -> str:
+    """Canonical background theme: "paper" only when asked, else "cosmic"."""
+    return "paper" if (raw or "").strip().lower() == "paper" else "cosmic"
+
+
+@lru_cache(maxsize=len(COSMIC_BACKGROUNDS) * len(BG_THEMES))
+def background_image_uri(background: str, theme: str = "cosmic") -> str:
+    """base64 data URI for assets/backgrounds/<theme>_<background>.jpg, or ""
     when the background has no photo (unknown name or missing file)."""
     name = normalize_background(background)
     if name not in COSMIC_BACKGROUNDS:
         return ""
-    path = Path(__file__).resolve().parent.parent / "assets" / "backgrounds" / f"cosmic_{name}.jpg"
+    path = (
+        Path(__file__).resolve().parent.parent / "assets" / "backgrounds"
+        / f"{normalize_theme(theme)}_{name}.jpg"
+    )
     try:
         data = path.read_bytes()
     except OSError:
@@ -1154,22 +1164,25 @@ def build_stage_html(
     wb_bg_uri: str = "",
     background: str | None = None,
     mode: str | None = None,
+    theme: str = "cosmic",
 ) -> str:
     """Build the 1920x1080 AstroLab Studio HTML5 SVG stage with 5 astrophysics/astronomy backgrounds.
 
     When `background` (or `mode`, for its default) names a scene background,
-    that scene's cinematic photo (assets/backgrounds/cosmic_<name>.jpg) is
-    embedded as a base64 data URI — only that one image, never all five.
-    Callers that reuse one stage page across clips with different backgrounds
+    that scene's photo for `theme` ("cosmic" dark cinematic or "paper" warm
+    hand-drawn; assets/backgrounds/<theme>_<name>.jpg) is embedded as a
+    base64 data URI — only that one image, never all five. Callers that reuse
+    one stage page across clips with different backgrounds
     (engine/renderer.py) instead inject each clip's photo at runtime via
-    window.setBackgroundImage(uri, name); the hand-drawn SVG rooms remain as
-    the fallback whenever no matching photo is present.
+    window.setBackgroundImage(uri, name, theme); the hand-drawn SVG rooms
+    remain as the fallback whenever no matching photo is present.
     """
     # custom_sim_code is arbitrary JS from the storyboard: only execute it when
     # the operator explicitly opts in via ASTROLAB_ALLOW_CUSTOM_SIM=1.
     allow_custom_sim_js = "true" if os.environ.get("ASTROLAB_ALLOW_CUSTOM_SIM") == "1" else "false"
+    photo_bg_theme = normalize_theme(theme)
     photo_bg_name = normalize_background(background, mode) if (background or mode) else ""
-    photo_bg_uri = background_image_uri(photo_bg_name) if photo_bg_name else ""
+    photo_bg_uri = background_image_uri(photo_bg_name, photo_bg_theme) if photo_bg_name else ""
     if not photo_bg_uri:
         photo_bg_name = ""
     return f"""<!DOCTYPE html>
@@ -1269,6 +1282,43 @@ def build_stage_html(
   body.photo-mode #fact_callout {{
     background: rgba(8,14,30,0.82); border-color: rgba(233,196,106,0.65);
     color: #FAF7F2; box-shadow: 0 14px 36px rgba(0,0,0,0.50);
+  }}
+  /* Paper theme: warm light grade instead of the cinematic dark one, cream
+     caption/callout cards with ink text, softer warm floor shadows, and a
+     paper/wood board card fitted into the drawn set (no double frame). */
+  body.theme-paper #photo_grade {{
+    background:
+      linear-gradient(180deg, rgba(120,84,40,0.10) 0%, rgba(120,84,40,0) 20%, rgba(120,84,40,0) 70%, rgba(96,64,30,0.20) 100%),
+      radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 62%, rgba(96,64,30,0.20) 100%);
+  }}
+  body.theme-paper .char-floor-shadow {{
+    background: radial-gradient(ellipse at center, rgba(84,56,28,0.34) 0%, rgba(84,56,28,0.16) 55%, rgba(84,56,28,0) 78%);
+  }}
+  body.photo-mode.theme-paper #caption_bar:not(.cap-neon):not(.cap-minimal) {{
+    background: rgba(252,246,232,0.88); border: 2.5px solid rgba(62,44,26,0.55);
+    box-shadow: 0 10px 26px rgba(84,56,28,0.28);
+  }}
+  body.photo-mode.theme-paper #caption_bar:not(.cap-neon):not(.cap-minimal) .cap-word {{
+    color: #2A2018; -webkit-text-stroke: 0px transparent;
+    text-shadow: none;
+  }}
+  body.photo-mode.theme-paper #caption_bar:not(.cap-neon):not(.cap-minimal) .cap-word.active {{
+    color: #B45309; -webkit-text-stroke: 0px transparent;
+    text-shadow: none;
+  }}
+  body.photo-mode.theme-paper #fact_callout {{
+    background: rgba(252,246,232,0.94); border-color: rgba(62,44,26,0.65);
+    color: #2A2018; box-shadow: 0 12px 28px rgba(84,56,28,0.30);
+  }}
+  body.theme-paper #wb_box.photo-holo {{
+    background: linear-gradient(160deg, rgba(252,246,232,0.88), rgba(246,236,214,0.92));
+    border: 3px solid rgba(120,84,48,0.55); border-radius: 14px;
+    box-shadow: inset 0 0 44px rgba(180,130,70,0.14), 0 14px 36px rgba(84,56,28,0.30);
+  }}
+  body.theme-paper #wb_box.photo-holo #wb_text,
+  body.theme-paper #wb_box.photo-holo #wb_chart {{ color: #2A2018; }}
+  body.theme-paper #wb_box.photo-slate {{
+    background: radial-gradient(ellipse at center, rgba(252,246,232,0.20) 0%, rgba(252,246,232,0.06) 78%, rgba(252,246,232,0) 100%);
   }}
   #wb_img {{
     width: 100%; height: 100%; object-fit: contain; display: none;
@@ -1640,7 +1690,7 @@ def build_stage_html(
     <!-- Cinematic photographic background for this scene (src embedded by
          build_stage_html or injected via window.setBackgroundImage). When it
          does not match the frame's background, the SVG rooms below show. -->
-    <img id="photo_bg" src="{photo_bg_uri}" data-bg-name="{photo_bg_name}" alt=""/>
+    <img id="photo_bg" src="{photo_bg_uri}" data-bg-name="{photo_bg_name}" data-bg-theme="{photo_bg_theme}" alt=""/>
     <div id="photo_grade"></div>
     <!-- BACKGROUND 1: observatory_lounge (Outer-Space Planet Surface + Space Chairs + Cosmic Sky) -->
     <svg id="bg_observatory_lounge" class="room-bg" viewBox="0 0 1920 1080">
@@ -2550,16 +2600,19 @@ function renderPropIconSVG(kind) {{
 // name matches the frame's normalized background; otherwise the SVG room
 // for that background is the fallback.
 window._photoBgName = "";
+window._photoBgTheme = "cosmic";
 (function initPhotoBg() {{
   const img = el("photo_bg");
   if (img && img.getAttribute("src") && img.dataset.bgName) {{
     window._photoBgName = img.dataset.bgName;
+    window._photoBgTheme = img.dataset.bgTheme === "paper" ? "paper" : "cosmic";
   }}
 }})();
-window.setBackgroundImage = async function(uri, name) {{
+window.setBackgroundImage = async function(uri, name, theme) {{
   const img = el("photo_bg");
   if (!img) return;
   window._photoBgName = uri ? (name || "") : "";
+  window._photoBgTheme = theme === "paper" ? "paper" : "cosmic";
   if (img.getAttribute("src") !== (uri || "")) {{
     img.src = uri || "";
     if (uri) {{ try {{ await img.decode(); }} catch (e) {{ /* show as-is */ }} }}
@@ -2697,12 +2750,17 @@ window.applyFrame = async function(frame) {{
   // matches the normalized background). Overlay + thumbnail modes keep
   // their own backdrops, so the photo never shows there.
   const photoImg = el("photo_bg");
+  const bgTheme = frame.bg_theme === "paper" ? "paper"
+    : (frame.bg_theme === "cosmic" ? "cosmic" : (window._photoBgTheme || "cosmic"));
   const hasPhoto = !isOverlay && !isCtrThumb && !!photoImg
-    && window._photoBgName === bg && !!photoImg.getAttribute("src");
+    && window._photoBgName === bg && window._photoBgTheme === bgTheme
+    && !!photoImg.getAttribute("src");
   if (photoImg) photoImg.style.display = hasPhoto ? "block" : "none";
   const photoGrade = el("photo_grade");
   if (photoGrade) photoGrade.style.display = hasPhoto ? "block" : "none";
   document.body.classList.toggle("photo-mode", hasPhoto);
+  document.body.classList.toggle("theme-paper", hasPhoto && bgTheme === "paper");
+  document.body.classList.toggle("theme-cosmic", hasPhoto && bgTheme !== "paper");
   // The drawn tea table / seated pose belong to the SVG lounge only; the
   // photographic lounge already has its own chairs and table.
   const isTea = !hasPhoto && bg === "observatory_lounge" && !isOverlay && mode === "two_shot";
@@ -2737,6 +2795,11 @@ window.applyFrame = async function(frame) {{
     document.body.style.background = bgCol;
     vp.style.background = bgCol;
     paper.style.display = "none";
+  }} else if (hasPhoto && bgTheme === "paper") {{
+    document.documentElement.style.background = "#F6F1E5";
+    document.body.style.background = "#F6F1E5";
+    vp.style.background = "#F6F1E5";
+    paper.style.display = "block";
   }} else if (hasPhoto || bg === "deep_space_stage" || bg === "observatory_lounge" || bg === "astro_whiteboard" || bg === "physics_chalkboard") {{
     const spaceCol = bg === "observatory_lounge" ? "#050816" : "#0B1120";
     document.documentElement.style.background = spaceCol;
@@ -2981,7 +3044,7 @@ window.applyFrame = async function(frame) {{
   }});
   ["doc_shadow", "friend_shadow"].forEach((id) => {{
     const s = el(id);
-    if (s) s.setAttribute("fill", hasPhoto ? "rgba(0,0,0,0.38)" : "rgba(35,28,20,0.14)");
+    if (s) s.setAttribute("fill", hasPhoto ? (bgTheme === "paper" ? "rgba(84,56,28,0.26)" : "rgba(0,0,0,0.38)") : "rgba(35,28,20,0.14)");
   }});
 
   // Pop-up Visual Cue Icon (spring bounce near active speaker)
@@ -3124,9 +3187,9 @@ window.applyFrame = async function(frame) {{
     if (gTorso) gTorso.setAttribute("fill", fx.guest_outfit);
   }}
   if (useCustom && fx.guest_hair) {{
-    document.querySelectorAll(`#friend_hair_back .guest-layer[data-guest="${{activeGuestId}}"] path, #friend_hair_back .guest-layer[data-guest="${{activeGuestId}}"] circle, #friend_head_base .guest-layer[data-guest="${{activeGuestId}}"] path`).forEach(el => {{
-      const curFill = el.getAttribute("fill") || "";
-      if (curFill && curFill !== "none" && !curFill.includes("rgba")) el.setAttribute("fill", fx.guest_hair);
+    document.querySelectorAll(`#friend_hair_back .guest-layer[data-guest="${{activeGuestId}}"] path, #friend_hair_back .guest-layer[data-guest="${{activeGuestId}}"] circle, #friend_head_base .guest-layer[data-guest="${{activeGuestId}}"] path`).forEach(node => {{
+      const curFill = node.getAttribute("fill") || "";
+      if (curFill && curFill !== "none" && !curFill.includes("rgba")) node.setAttribute("fill", fx.guest_hair);
     }});
   }}
 

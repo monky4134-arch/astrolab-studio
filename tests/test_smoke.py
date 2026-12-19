@@ -212,3 +212,102 @@ class TestAnalytics(unittest.TestCase):
         self.assertTrue(report["drop_offs"])
         self.assertEqual(report["drop_offs"][0]["chapter"], "Math section")
         self.assertTrue(any("Boredom point" in r for r in report["recommendations"]))
+
+
+class TestStageHtmlGuard(unittest.TestCase):
+    """Regression guard for the 2026-12-19 preview hang.
+
+    A local variable named ``el`` shadowed the stage's ``el(id)`` helper,
+    so applyFrame threw on the first scene and the preview spun forever.
+    The generated stage script must never redeclare/shadow its helpers,
+    and must stay syntactically valid JS for every background and theme.
+    """
+
+    HELPERS = ("el", "setHTML", "escapeHtml")
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from engine.svg_puppet import (
+                BG_THEMES,
+                COSMIC_BACKGROUNDS,
+                build_stage_html,
+            )
+        except Exception as exc:
+            raise unittest.SkipTest(f"svg_puppet not importable: {exc}")
+        cls.backgrounds = COSMIC_BACKGROUNDS
+        cls.themes = BG_THEMES
+        cls.build = staticmethod(build_stage_html)
+
+    def _stage_script(self, background, theme="cosmic"):
+        import re
+
+        html = self.build(background=background, mode="two_shot", theme=theme)
+        scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+        self.assertTrue(scripts, f"no stage script for {background}")
+        return "\n".join(scripts)
+
+    def test_helpers_never_shadowed(self):
+        import re
+
+        for theme in self.themes:
+            for background in self.backgrounds:
+                script = self._stage_script(background, theme)
+                self.assertIn("window.applyFrame", script)
+                for name in self.HELPERS:
+                    patterns = (
+                        rf"\b(?:const|let|var)\s+{name}\b",
+                        rf"\b{name}\s*=>",
+                        rf"\(\s*{name}\s*[,)]",
+                        rf",\s*{name}\s*[,)]",
+                    )
+                    for pattern in patterns:
+                        self.assertIsNone(
+                            re.search(pattern, script),
+                            f"{theme}/{background}: helper {name!r} shadowed ({pattern})",
+                        )
+
+    def test_stage_script_is_valid_js(self):
+        import shutil
+        import subprocess
+        import tempfile
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available")
+        for theme in self.themes:
+            for background in self.backgrounds:
+                script = self._stage_script(background, theme)
+                with tempfile.NamedTemporaryFile(
+                    "w", suffix=".js", delete=False, encoding="utf-8"
+                ) as tf:
+                    tf.write(script)
+                    path = tf.name
+                result = subprocess.run(
+                    [node, "--check", path], capture_output=True, text=True
+                )
+                self.assertEqual(
+                    result.returncode, 0,
+                    f"{theme}/{background}: {result.stderr[:500]}",
+                )
+
+    def test_theme_normalization_and_images(self):
+        from engine.svg_puppet import background_image_uri, normalize_theme
+
+        self.assertEqual(normalize_theme("paper"), "paper")
+        self.assertEqual(normalize_theme("PAPER"), "paper")
+        self.assertEqual(normalize_theme("cosmic"), "cosmic")
+        self.assertEqual(normalize_theme("anything-else"), "cosmic")
+        self.assertEqual(normalize_theme(None), "cosmic")
+        for theme in self.themes:
+            for background in self.backgrounds:
+                uri = background_image_uri(background, theme)
+                self.assertTrue(
+                    uri.startswith("data:image/jpeg;base64,"),
+                    f"{theme}/{background}: missing photo",
+                )
+        # The two themes are genuinely different images.
+        self.assertNotEqual(
+            background_image_uri("observatory_lounge", "cosmic"),
+            background_image_uri("observatory_lounge", "paper"),
+        )

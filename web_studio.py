@@ -48,6 +48,7 @@ from engine.svg_puppet import (
     PROP_ICONS,
     get_guest_info,
     normalize_guest_id,
+    normalize_theme,
 )
 from engine.voice import (
     KOKORO_VOICE_OPTIONS,
@@ -173,6 +174,7 @@ def _default_session() -> dict:
         "smooth_transitions": True,
         "lively_mode": True,
         "show_nameplates": False,
+        "bg_theme": "cosmic",
         "resume_render": False,
         "export_shorts_9x16": False,
         "char_fx": {
@@ -215,6 +217,7 @@ def _load_session(project_name: str | None = None) -> dict:
         base["voice_engine"] = "gemini_tts"
     elif "Edge" in ve:
         base["voice_engine"] = "edge_tts"
+    base["bg_theme"] = normalize_theme(base.get("bg_theme"))
     return base
 
 
@@ -532,6 +535,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     show_chapter_bar=bool(body.get("show_chapter_bar", True)),
                     ordered_chapters=body.get("chapters") or [],
                     char_fx=body.get("char_fx") or {},
+                    bg_theme=normalize_theme(body.get("bg_theme")),
                 )
                 return self._send_json({"ok": True, "url": f"/api/preview_image?t={int(time.time()*1000)}"})
             except Exception as exc:
@@ -551,6 +555,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     emotion=body.get("emotion") or "shocked",
                     bg_image_path=body.get("bg_image_path") or "",
                     char_fx=body.get("char_fx") or {},
+                    bg_theme=normalize_theme(body.get("bg_theme")),
                 )
                 proj_thumb = BASE_DIR / "output" / project / "thumbnail.png"
                 proj_thumb.parent.mkdir(parents=True, exist_ok=True)
@@ -951,6 +956,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         resume_existing=bool(state.get("resume_render", False)) and not selected_only,
                         export_shorts_9x16=bool(state.get("export_shorts_9x16", False)) and not selected_only,
                         char_fx=state.get("char_fx") or {},
+                        bg_theme=normalize_theme(state.get("bg_theme")),
                         progress_cb=_prog,
                     )
                     out_dir = BASE_DIR / "output" / project
@@ -987,6 +993,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         script=str(body.get("script") or ""),
                         make_shorts=bool(body.get("make_shorts", True)),
                         voice_engine=str(body.get("voice_engine") or "kokoro"),
+                        bg_theme=normalize_theme(body.get("bg_theme")),
                         progress_cb=_job_progress,
                     )
                     with STATE_LOCK:
@@ -1014,6 +1021,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "script": str(body.get("script") or ""),
                     "make_shorts": bool(body.get("make_shorts", True)),
                     "voice_engine": str(body.get("voice_engine") or "kokoro"),
+                    "bg_theme": normalize_theme(body.get("bg_theme")),
                 })
                 _append_log(f"Queued episode: {job['project_name']} — {job['topic']}")
                 return self._send_json({"ok": True, "job": job})

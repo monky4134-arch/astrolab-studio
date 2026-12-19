@@ -33,6 +33,7 @@ from engine.svg_puppet import (
     get_guest_info,
     normalize_background,
     normalize_guest_id,
+    normalize_theme,
 )
 
 # Curated University Astrophysics Formula Bank: (Label, whiteboard_text, suggested_board_sim)
@@ -133,6 +134,7 @@ def render_single_preview_frame(
     show_chapter_bar: bool = True,
     ordered_chapters: list[str] | None = None,
     char_fx: dict | None = None,
+    bg_theme: str = "cosmic",
 ) -> Path:
     """Render a single crisp 16:9 PNG preview of the selected clip for the in-app Observatory Monitor."""
     out_png.parent.mkdir(parents=True, exist_ok=True)
@@ -141,8 +143,9 @@ def render_single_preview_frame(
     ep_guest = normalize_guest_id(default_guest, fallback="dr_nova")
     guest_id = ep_guest if lock_episode_guest else normalize_guest_id(clip_cfg.get("guest"), fallback=ep_guest)
     bg = normalize_background(clip_cfg.get("background"), mode)
-    # Embed this scene's cinematic photo background (only that one image)
-    stage_html = build_stage_html(background=bg, mode=mode)
+    theme = normalize_theme(bg_theme)
+    # Embed this scene's themed photo background (only that one image)
+    stage_html = build_stage_html(background=bg, mode=mode, theme=theme)
     with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tf:
         tf.write(stage_html)
         stage_path = Path(tf.name)
@@ -173,6 +176,7 @@ def render_single_preview_frame(
         "duration": 3.0,
         "mode": mode,
         "background": bg,
+        "bg_theme": theme,
         "overlay_format": clip_cfg.get("overlay_format") or "green_screen",
         "speaker": speaker,
         "guest_id": guest_id,
@@ -281,6 +285,7 @@ def export_youtube_pack(
     clip_durations: list[tuple[int, float]],
     title_card_dur: float = 0.0,
     default_guest: str = "dr_nova",
+    bg_theme: str = "cosmic",
 ) -> dict[str, Path]:
     """
     Generate ready-to-upload YouTube Creator Pack in output/<project>/:
@@ -347,6 +352,7 @@ def export_youtube_pack(
         character="doc",
         guest_id=default_guest,
         emotion="shocked",
+        bg_theme=bg_theme,
     )
 
     # 3. Auto-save YouTube SEO Pack (3 High-CTR titles, description, tags, pinned comment)
@@ -409,6 +415,7 @@ def render_ctr_thumbnail(
     emotion: str = "shocked",
     bg_image_path: str = "",
     char_fx: dict | None = None,
+    bg_theme: str = "cosmic",
 ) -> Path:
     """Render a crisp 1280x720 High-CTR YouTube Thumbnail with dramatic text + expressive character."""
     out_png.parent.mkdir(parents=True, exist_ok=True)
@@ -421,8 +428,8 @@ def render_ctr_thumbnail(
     if bg_image_path and Path(bg_image_path).exists():
         bg_uri = Path(bg_image_path).resolve().as_uri()
     if not bg_uri:
-        # Default thumbnail backdrop: the cinematic deep-space stage photo
-        bg_uri = background_image_uri("deep_space_stage")
+        # Default thumbnail backdrop: the themed deep-space stage photo
+        bg_uri = background_image_uri("deep_space_stage", normalize_theme(bg_theme))
 
     speaker = "doc" if character == "doc" else "friend"
     active_guest = normalize_guest_id(guest_id if character == "doc" else character, fallback="dr_nova")
@@ -433,6 +440,7 @@ def render_ctr_thumbnail(
         "duration": 3.0,
         "mode": "ctr_thumbnail",
         "background": "deep_space_stage",
+        "bg_theme": normalize_theme(bg_theme),
         "speaker": speaker,
         "guest_id": active_guest,
         "thumb_hook": (hook_text or "TIME STOPS?").strip(),
@@ -621,6 +629,7 @@ def render_thumbnail_variants(
     subtitle: str = "",
     guest_id: str = "dr_nova",
     bg_image_path: str = "",
+    bg_theme: str = "cosmic",
 ) -> list[Path]:
     """Render three CTR thumbnail variants for A/B testing.
 
@@ -653,6 +662,7 @@ def render_thumbnail_variants(
                 guest_id=guest,
                 emotion=emotion,
                 bg_image_path=bg_image_path,
+                bg_theme=bg_theme,
             )
             if path and Path(path).exists():
                 written.append(Path(path))

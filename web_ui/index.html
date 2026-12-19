@@ -495,6 +495,21 @@
     .transport .track { flex: 1; min-width: 120px; height: 6px; border-radius: 3px; background: #22325a; position: relative; }
     .transport .track i { position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 34%; background: var(--gold); border-radius: 3px; }
     .transport-label { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+    .bg-theme-row {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      margin: 10px 0; font-size: 13px; color: var(--muted);
+    }
+    .bg-theme-switch {
+      display: inline-flex; gap: 4px; padding: 4px;
+      border: 1px solid var(--border); border-radius: 999px;
+      background: rgba(13, 20, 36, 0.7);
+    }
+    .bg-theme-btn {
+      border: 0; border-radius: 999px; padding: 6px 14px; cursor: pointer;
+      background: transparent; color: var(--muted); font: inherit; font-weight: 700;
+      white-space: nowrap;
+    }
+    .bg-theme-btn.active { background: var(--gold); color: #1a1405; }
 
     /* Episode timeline */
     .timeline-card { margin-top: 14px; }
@@ -674,6 +689,13 @@
               <div class="preview-placeholder" id="previewPlaceholder">
                 <div class="ph-title">AstroLab</div>
                 <div>معاينة المشهد المحدد تظهر هنا — اضغط معاينة المشهد</div>
+              </div>
+            </div>
+            <div class="bg-theme-row">
+              <span data-i18n="bg_theme">ثيم الخلفيات</span>
+              <div class="bg-theme-switch" role="group" aria-label="Background theme">
+                <button type="button" class="bg-theme-btn active" id="bgThemeCosmic" data-bg-theme="cosmic" data-i18n="bg_theme_cosmic">كوني غامق</button>
+                <button type="button" class="bg-theme-btn" id="bgThemePaper" data-bg-theme="paper" data-i18n="bg_theme_paper">ورق دافئ</button>
               </div>
             </div>
             <div class="transport">
@@ -1260,7 +1282,7 @@
         board_media:"وسائط السبورة (صورة / فيديو)", browse:"اختيار", gen_sketch:"توليد رسم",
         nasa_search_lbl:"صور حقيقية من مكتبة NASA / جيمس ويب (بدون حقوق طبع)", nasa_search_btn:"بحث NASA",
         f_cam:"حركة الكاميرا", f_move:"حركة الشخصية", f_prop:"أيقونة منبثقة", delay_lbl:"تأخير السبورة (ثانية)", cust_aud:"ملف صوت مخصص للمشهد",
-        apply_clip:"حفظ تعديلات المشهد", live_preview:"معاينة المشهد",
+        apply_clip:"حفظ تعديلات المشهد", live_preview:"معاينة المشهد", bg_theme:"ثيم الخلفيات", bg_theme_cosmic:"كوني غامق", bg_theme_paper:"ورق دافئ",
         p3_title:"الصوت والموسيقى والإخراج البصري", p3_sub:"اختر ضيف الحلقة، محرك الصوت (Kokoro أو VoiceStudio)، وموسيقى الخلفية.",
         cast_hdr:"الشخصيات والأصوات", ep_guest:"ضيف الحلقة", lock_guest:"تثبيت ضيف واحد فقط للحلقة", voice_eng:"محرك الصوت",
         host_voice:"صوت المحاور (Astro)", guest_voice:"صوت الضيف", music_hdr:"الموسيقى والعناصر البصرية",
@@ -1289,7 +1311,7 @@
         board_media:"Board Media (Image / Video)", browse:"Browse", gen_sketch:"AI Sketch",
         nasa_search_lbl:"NASA & James Webb Real Photos (Public Domain)", nasa_search_btn:"Search NASA",
         f_cam:"Camera", f_move:"Movement", f_prop:"Pop-up Icon", delay_lbl:"Board Reveal Delay (s)", cust_aud:"Custom Scene Audio",
-        apply_clip:"Save Scene Changes", live_preview:"Preview Scene",
+        apply_clip:"Save Scene Changes", live_preview:"Preview Scene", bg_theme:"Background theme", bg_theme_cosmic:"Dark cosmic", bg_theme_paper:"Warm paper",
         p3_title:"Audio, Cast & Visual Polish", p3_sub:"Choose your episode guest, voice engine (Kokoro or VoiceStudio), and background soundtrack.",
         cast_hdr:"Cast & Voices", ep_guest:"Episode Guest", lock_guest:"Lock 1 Guest per Episode", voice_eng:"Voice Engine",
         host_voice:"Host Voice (Astro)", guest_voice:"Guest Voice", music_hdr:"Music & Visuals",
@@ -1380,6 +1402,7 @@
       appState.music_volume = Number($("musicVol").value) / 100.0;
       appState.custom_music_path = $("customMusicPath").value.trim();
       appState.show_captions = $("chkCaptions").checked;
+      appState.bg_theme = appState.bg_theme === "paper" ? "paper" : "cosmic";
       appState.bg_music_enabled = $("chkBgMusic").checked;
       appState.show_chapter_bar = $("chkChapterBar").checked;
       appState.smooth_transitions = $("chkCrossfades").checked;
@@ -1411,6 +1434,14 @@
       return appState;
     }
 
+    function syncBgThemeButtons() {
+      const theme = appState.bg_theme === "paper" ? "paper" : "cosmic";
+      appState.bg_theme = theme;
+      document.querySelectorAll(".bg-theme-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.bgTheme === theme);
+      });
+    }
+
     function applyStateToUI(st) {
       appState = st;
       $("projectName").value = st.project_name || "astro_demo";
@@ -1432,6 +1463,7 @@
       $("musicVolVal").textContent = mv + "%";
       $("customMusicPath").value = st.custom_music_path || "";
       $("chkCaptions").checked = st.show_captions !== false;
+      syncBgThemeButtons();
       $("chkBgMusic").checked = st.bg_music_enabled !== false;
       $("chkChapterBar").checked = st.show_chapter_bar !== false;
       $("chkCrossfades").checked = st.smooth_transitions !== false;
@@ -1843,6 +1875,17 @@
 
       $("btnApplyClip").onclick = () => applyCurrentClipEdits(true);
 
+      document.querySelectorAll(".bg-theme-btn").forEach(btn => {
+        btn.onclick = () => {
+          appState.bg_theme = btn.dataset.bgTheme === "paper" ? "paper" : "cosmic";
+          syncBgThemeButtons();
+          saveSession(false);
+          showToast(lang === "ar"
+            ? "اتغيّر ثيم الخلفيات — اضغط معاينة المشهد عشان تشوفه"
+            : "Background theme changed — preview the scene to see it");
+        };
+      });
+
       $("btnLivePreview").onclick = async () => {
         applyCurrentClipEdits(false);
         const clip = (appState.clips || [])[selectedIdx];
@@ -1861,6 +1904,7 @@
             show_chapter_bar: $("chkChapterBar").checked,
             chapters,
             char_fx: collectStateFromUI().char_fx,
+            bg_theme: appState.bg_theme === "paper" ? "paper" : "cosmic",
           }),
         });
         btn.disabled = false;
@@ -2082,6 +2126,7 @@
           topic: $("pipeTopic").value.trim(),
           project_name: $("pipeProject").value.trim() || $("projectName").value.trim() || "astro_demo",
           make_shorts: $("chkPipeShorts").checked,
+          bg_theme: collectStateFromUI().bg_theme,
         };
       }
       $("btnRunPipeline").onclick = async () => {
@@ -2153,6 +2198,7 @@
               emotion: $("thumbEmotion").value || "shocked",
               bg_image_path: $("thumbBgPath").value.trim(),
               char_fx: st.char_fx || {},
+              bg_theme: st.bg_theme || "cosmic",
             }),
           });
           if (r.ok && r.url) {

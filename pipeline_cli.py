@@ -24,6 +24,8 @@ def main() -> None:
     p_ep.add_argument("--project", required=True)
     p_ep.add_argument("--script", default="", help="Raw script text (optional)")
     p_ep.add_argument("--voice", default="kokoro")
+    p_ep.add_argument("--theme", default="cosmic", choices=["cosmic", "paper"],
+                      help="Background theme: cosmic (dark) or paper (warm)")
     p_ep.add_argument("--no-render", action="store_true")
     p_ep.add_argument("--no-shorts", action="store_true")
 
@@ -32,6 +34,8 @@ def main() -> None:
     p_sb.add_argument("--project", required=True)
     p_sb.add_argument("--title", default="")
     p_sb.add_argument("--voice", default="kokoro")
+    p_sb.add_argument("--theme", default="cosmic", choices=["cosmic", "paper"],
+                      help="Background theme: cosmic (dark) or paper (warm)")
     p_sb.add_argument("--no-render", action="store_true")
     p_sb.add_argument("--no-shorts", action="store_true")
 
@@ -39,6 +43,8 @@ def main() -> None:
     p_add.add_argument("topic")
     p_add.add_argument("--project", required=True)
     p_add.add_argument("--voice", default="kokoro")
+    p_add.add_argument("--theme", default="cosmic", choices=["cosmic", "paper"],
+                      help="Background theme: cosmic (dark) or paper (warm)")
 
     sub.add_parser("queue-run", help="Run all pending queue jobs")
     sub.add_parser("queue-list", help="List queue jobs")
@@ -57,7 +63,7 @@ def main() -> None:
         result = run_episode(BASE_DIR, args.topic, args.project,
                              script=args.script, render=not args.no_render,
                              make_shorts=not args.no_shorts,
-                             voice_engine=args.voice)
+                             voice_engine=args.voice, bg_theme=args.theme)
         print(json.dumps({k: result[k] for k in
                           ("clips_count", "video", "short", "errors")},
                          indent=2, ensure_ascii=False))
@@ -67,7 +73,7 @@ def main() -> None:
                                    title=args.title,
                                    render=not args.no_render,
                                    make_shorts=not args.no_shorts,
-                                   voice_engine=args.voice)
+                                   voice_engine=args.voice, bg_theme=args.theme)
         print(json.dumps({k: result[k] for k in
                           ("clips_count", "video", "short", "errors")},
                          indent=2, ensure_ascii=False))
@@ -75,7 +81,8 @@ def main() -> None:
         from engine.render_queue import add_job
         job = add_job(BASE_DIR, {"topic": args.topic,
                                  "project_name": args.project,
-                                 "voice_engine": args.voice})
+                                 "voice_engine": args.voice,
+                                 "bg_theme": args.theme})
         print(f"Queued {job['id']}: {job['project_name']}")
     elif args.cmd == "queue-run":
         from engine.render_queue import run_all
