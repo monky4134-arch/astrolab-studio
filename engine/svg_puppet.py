@@ -3047,10 +3047,12 @@ window.applyFrame = async function(frame) {{
     // Paper lounge furniture sits right-of-center; stage both puppets on
     // the open floor left/center so nobody stands on the armchairs/table.
     const paperLounge = hasPhoto && bg === "observatory_lounge" && bgTheme === "paper";
-    const docBaseX = paperLounge ? 60 : 230;
-    const frBaseX = paperLounge ? 620 : 950;
-    docEl.style.left = `${{(docBaseX + docDx).toFixed(1)}}px`; docEl.style.top = "270px";
-    friendEl.style.left = `${{(frBaseX + frDx).toFixed(1)}}px`; friendEl.style.top = `${{(270 + holoBob).toFixed(1)}}px`;
+    const paperStage = hasPhoto && bg === "deep_space_stage" && bgTheme === "paper";
+    const docBaseX = paperLounge ? 60 : (paperStage ? 330 : 230);
+    const frBaseX = paperLounge ? 620 : (paperStage ? 820 : 950);
+    const baseTop = paperStage ? 165 : 270;
+    docEl.style.left = `${{(docBaseX + docDx).toFixed(1)}}px`; docEl.style.top = `${{baseTop}}px`;
+    friendEl.style.left = `${{(frBaseX + frDx).toFixed(1)}}px`; friendEl.style.top = `${{(baseTop + holoBob).toFixed(1)}}px`;
   }}
 
   // Ground the puppets on the photographic floor with soft contact shadows
