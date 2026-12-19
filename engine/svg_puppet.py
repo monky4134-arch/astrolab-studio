@@ -3034,8 +3034,11 @@ window.applyFrame = async function(frame) {{
   }} else if (isWB) {{
     docEl.style.display = "block";
     friendEl.style.display = "block";
-    docEl.style.left = `${{(-40 + docDx).toFixed(1)}}px`;  docEl.style.top = "315px";
-    friendEl.style.left = `${{(1220 + frDx).toFixed(1)}}px`; friendEl.style.top = `${{(315 + holoBob).toFixed(1)}}px`;
+    // Paper board rooms have crates/tables at the floor edges; inset the
+    // puppets so their feet clear the furniture.
+    const wbInset = (hasPhoto && bgTheme === "paper") ? 110 : 0;
+    docEl.style.left = `${{(-40 + wbInset + docDx).toFixed(1)}}px`;  docEl.style.top = "315px";
+    friendEl.style.left = `${{(1220 - wbInset + frDx).toFixed(1)}}px`; friendEl.style.top = `${{(315 + holoBob).toFixed(1)}}px`;
   }} else if (isTea) {{
     docEl.style.display = "block";
     friendEl.style.display = "block";
