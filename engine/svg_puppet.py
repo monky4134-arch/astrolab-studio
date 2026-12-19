@@ -3037,7 +3037,10 @@ window.applyFrame = async function(frame) {{
     // Paper board rooms have crates/tables at the floor edges; inset the
     // puppets so their feet clear the furniture.
     const wbInset = (hasPhoto && bgTheme === "paper") ? 110 : 0;
-    docEl.style.left = `${{(-40 + wbInset + docDx).toFixed(1)}}px`;  docEl.style.top = "315px";
+    // Paper whiteboard room: telescope crowds the left edge, so Astro
+    // stands further right, clear of it and beside the easel.
+    const docExtra = (hasPhoto && bgTheme === "paper" && bg === "astro_whiteboard") ? 190 : 0;
+    docEl.style.left = `${{(-40 + wbInset + docExtra + docDx).toFixed(1)}}px`;  docEl.style.top = "315px";
     friendEl.style.left = `${{(1220 - wbInset + frDx).toFixed(1)}}px`; friendEl.style.top = `${{(315 + holoBob).toFixed(1)}}px`;
   }} else if (isTea) {{
     docEl.style.display = "block";
