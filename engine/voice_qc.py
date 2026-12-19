@@ -126,14 +126,23 @@ def normalize_wav(in_path: str | Path, out_path: str | Path,
     """Normalize loudness to ``target_dbfs`` RMS (ffmpeg loudnorm if present)."""
     src, dst = Path(in_path), Path(out_path)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = None
+    try:
+        import imageio_ffmpeg
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        ffmpeg = None
+    ffmpeg = ffmpeg or shutil.which("ffmpeg")
     if ffmpeg:
-        # loudnorm targets integrated loudness (LUFS); use it as the
-        # closest broadcast-standard equivalent of the RMS target.
+        try:
+            from engine.proc_utils import silent_popen_kwargs
+            popen_kw = silent_popen_kwargs()
+        except Exception:
+            popen_kw = {}
         cmd = [ffmpeg, "-y", "-i", str(src),
                "-af", f"loudnorm=I={target_dbfs}:TP=-1.5:LRA=11",
                "-ar", "48000", str(dst)]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, **popen_kw)
         if proc.returncode == 0 and dst.exists():
             return dst
     # Fallback: linear gain toward the RMS target, peak-limited.

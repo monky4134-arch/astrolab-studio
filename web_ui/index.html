@@ -1,2436 +1,702 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AstroLab Studio</title>
-  <link rel="icon" type="image/png" href="/static/favicon.png" />
+  <title>AstroLab Studio — Mission Control</title>
+  <link rel="icon" href="/static/favicon.png" type="image/png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg: #0a0e17;
-      --bg-sidebar: rgba(16, 22, 37, 0.88);
-      --card: rgba(16, 22, 37, 0.82);
-      --card-solid: #101625;
-      --card-hover: rgba(30, 41, 59, 0.72);
-      --input: rgba(5, 9, 18, 0.78);
-      --border: rgba(148, 163, 184, 0.16);
-      --border-strong: rgba(148, 163, 184, 0.28);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #3b5b92;
-      --gold: #e9c46a;
-      --gold-text: #18243e;
-      --accent-hover: #4a6ea8;
-      --accent-glow: rgba(59, 91, 146, 0.35);
-      --green: #10b981;
-      --green-hover: #059669;
-      --radius: 14px;
-      --font: "Cairo", "Inter", "Segoe UI", system-ui, sans-serif;
-    }
-    [data-theme="cyan"] {
-      --accent: #06b6d4;
-      --accent-hover: #0891b2;
-      --accent-glow: rgba(6, 182, 212, 0.28);
-    }
-    [data-theme="gold"] {
-      --accent: #f59e0b;
-      --accent-hover: #d97706;
-      --accent-glow: rgba(245, 158, 11, 0.28);
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      height: 100%;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--font);
-      font-size: 14px;
-      overflow: hidden;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* Deep outer-space nebula + live starfield canvas */
-    #spaceBg {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 0;
-      pointer-events: none;
-    }
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      background:
-        radial-gradient(ellipse 60% 45% at 18% 18%, rgba(56, 189, 248, 0.14), transparent 65%),
-        radial-gradient(ellipse 55% 50% at 82% 78%, rgba(99, 102, 241, 0.18), transparent 65%),
-        radial-gradient(ellipse 40% 35% at 74% 22%, rgba(245, 158, 11, 0.08), transparent 60%);
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    .app-shell {
-      position: relative;
-      z-index: 1;
-      display: grid;
-      grid-template-rows: auto 1fr 36px;
-      grid-template-columns: 1fr;
-      height: 100vh;
-    }
-
-    /* Header */
-    .topbar {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 8px 14px;
-      padding: 8px 18px;
-      background: var(--bg-sidebar);
-      backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--border);
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      font-size: 17px;
-      letter-spacing: -0.01em;
-    }
-    .brand-dot {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 14px var(--accent);
-    }
-    .topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    /* Sidebar */
-    .workflow-steps {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .sidebar-sub {
-      font-size: 11.5px;
-      color: var(--muted);
-      white-space: nowrap;
-    }
-    .nav-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 7px 14px;
-      border: 1px solid #22325a;
-      border-radius: 999px;
-      background: #16203a;
-      color: #93a4c4;
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.18s ease;
-      white-space: nowrap;
-    }
-    .nav-btn .step-num {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 19px; height: 19px; border-radius: 50%;
-      background: #22325a; color: #c9d4ea; font-size: 11.5px; font-weight: 800;
-    }
-    .nav-btn.active .step-num { background: var(--gold); color: var(--gold-text); }
-    .nav-btn.nav-small { padding: 6px 11px; font-size: 12px; }
-    .nav-btn:hover {
-      background: var(--card-hover);
-      color: var(--text);
-    }
-    .nav-btn.active {
-      background: var(--accent);
-      color: #fff;
-      box-shadow: 0 6px 20px -4px var(--accent-glow);
-    }
-    .nav-btn svg {
-      width: 15px;
-      height: 15px;
-      flex-shrink: 0;
-      opacity: 0.9;
-    }
-    .sidebar-footer {
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: rgba(233, 196, 106, 0.08);
-      border: 1px solid rgba(233, 196, 106, 0.35);
-      font-size: 12px;
-      color: var(--gold);
-      white-space: nowrap;
-    }
-
-    /* Main Content */
-    .main {
-      overflow-y: auto;
-      padding: 18px 20px;
-    }
-    .page { display: none; max-width: 1280px; margin: 0 auto; animation: fadeIn 0.18s ease; }
-    #page-board { max-width: none; }
-    .page.active { display: block; }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-
-    .page-header { margin-bottom: 18px; }
-    .page-title { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
-    .page-sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
-
-    /* Cards */
-    .card {
-      background: var(--card);
-      backdrop-filter: blur(14px);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      margin-bottom: 16px;
-    }
-    .card-title {
-      font-size: 15px;
-      font-weight: 700;
-      margin-bottom: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    /* Grids */
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .grid-board { display: grid; grid-template-columns: 300px minmax(400px, 1fr) 350px; gap: 14px; align-items: start; }
-    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
-    .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
-    .lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-    .lbl-row label { margin-bottom: 0; }
-    .apply-all-btn {
-      background: rgba(56, 189, 248, 0.12); color: #38BDF8; border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .apply-all-btn:hover { background: rgba(56, 189, 248, 0.28); color: #FFFFFF; }
-
-    /* Inputs */
-    input[type="text"], input[type="number"], select, textarea {
-      width: 100%;
-      background: var(--input);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 12px;
-      font-family: inherit;
-      font-size: 13.5px;
-      outline: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
-    }
-    input:focus, select:focus, textarea:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-glow);
-    }
-    textarea { resize: vertical; line-height: 1.6; }
-    select option { background: #0f172a; color: #f1f5f9; }
-
-    /* Buttons */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      padding: 9px 16px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 13.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.16s ease;
-      white-space: nowrap;
-    }
-    .btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); border-color: var(--border-strong); }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary {
-      background: var(--gold);
-      border-color: transparent;
-      color: var(--gold-text);
-      font-weight: 800;
-      box-shadow: 0 6px 20px -4px var(--accent-glow);
-    }
-    .btn-primary:hover:not(:disabled) { background: #f2d488; }
-    .btn-green {
-      background: var(--green);
-      border-color: transparent;
-      color: #fff;
-      box-shadow: 0 6px 20px -4px rgba(16, 185, 129, 0.35);
-    }
-    .btn-green:hover:not(:disabled) { background: var(--green-hover); }
-    .btn-sm { padding: 6px 12px; font-size: 12.5px; border-radius: 8px; }
-    .btn-lg { padding: 12px 22px; font-size: 14.5px; }
-    .btn-icon { width: 38px; height: 38px; padding: 0; flex-shrink: 0; }
-
-    /* Toggle Switch */
-    .toggle-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.025);
-      border: 1px solid var(--border);
-      cursor: pointer;
-      user-select: none;
-    }
-    .toggle-item span { font-size: 13px; }
-    .switch {
-      position: relative;
-      width: 38px;
-      height: 22px;
-      flex-shrink: 0;
-    }
-    .switch input { opacity: 0; width: 0; height: 0; }
-    .slider {
-      position: absolute;
-      inset: 0;
-      background: #334155;
-      border-radius: 999px;
-      transition: 0.2s;
-    }
-    .slider::before {
-      content: "";
-      position: absolute;
-      width: 16px;
-      height: 16px;
-      left: 3px;
-      top: 3px;
-      background: #fff;
-      border-radius: 50%;
-      transition: 0.2s;
-    }
-    .switch input:checked + .slider { background: var(--accent); }
-    .switch input:checked + .slider::before { transform: translateX(16px); }
-
-    /* Scene List */
-    .scene-list {
-      max-height: 560px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding-inline-end: 4px;
-    }
-    .scene-item {
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: rgba(8, 12, 22, 0.55);
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .scene-item:hover { background: var(--card-hover); }
-    .scene-item.active {
-      border-color: var(--gold);
-      background: var(--accent-glow);
-    }
-    .scene-meta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 11.5px;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-    .scene-badge {
-      padding: 2px 7px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--text);
-      font-weight: 600;
-    }
-    .scene-text {
-      font-size: 12.5px;
-      color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    /* Inner Tabs */
-    .subtabs {
-      display: flex;
-      gap: 6px;
-      padding: 4px;
-      border-radius: 10px;
-      background: var(--input);
-      border: 1px solid var(--border);
-      margin-bottom: 14px;
-    }
-    .subtab {
-      flex: 1;
-      padding: 7px 10px;
-      border: none;
-      border-radius: 7px;
-      background: transparent;
-      color: var(--muted);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .subtab.active { background: var(--accent); color: #fff; box-shadow: inset 0 -2px 0 var(--gold); }
-    .subpanel { display: none; }
-    .subpanel.active { display: block; }
-
-    /* Live Preview Frame */
-    .preview-box {
-      margin-bottom: 14px;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid var(--border-strong);
-      background: #05080f;
-      aspect-ratio: 16 / 9;
-    }
-    .preview-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-    /* Progress & Terminal Log */
-    .progress-track {
-      width: 100%;
-      height: 10px;
-      border-radius: 999px;
-      background: var(--input);
-      border: 1px solid var(--border);
-      overflow: hidden;
-    }
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent), var(--green));
-      transition: width 0.25s ease;
-    }
-    .console-log {
-      background: #060911;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
-      height: 220px;
-      overflow-y: auto;
-      font-family: "Consolas", "Cascadia Mono", monospace;
-      font-size: 12px;
-      line-height: 1.55;
-      color: #cbd5e1;
-      direction: ltr;
-      text-align: left;
-      white-space: pre-wrap;
-    }
-
-    /* Footer Telemetry */
-    .footer {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 20px;
-      background: rgba(8, 11, 20, 0.95);
-      border-top: 1px solid var(--border);
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .dot-ok { width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 8px #10b981; }
-    .dot-off { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
-
-    /* Toast */
-    .toast {
-      position: fixed;
-      bottom: 50px;
-      left: 50%;
-      transform: translateX(-50%) translateY(20px);
-      background: #1e293b;
-      color: #fff;
-      border: 1px solid var(--border-strong);
-      padding: 10px 18px;
-      border-radius: 10px;
-      font-size: 13px;
-      font-weight: 600;
-      opacity: 0;
-      pointer-events: none;
-      transition: all 0.22s ease;
-      z-index: 99;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-    }
-    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-
-    /* Editor preview + transport */
-    .preview-box { display: block; position: relative; margin-bottom: 10px; }
-    .preview-placeholder {
-      position: absolute; inset: 0; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 8px; text-align: center;
-      background: radial-gradient(ellipse at 50% 120%, #24406e 0%, #101c33 55%, #0a1120 100%);
-      color: #93a4c4; font-size: 13px; padding: 16px;
-    }
-    .preview-placeholder .ph-title { color: var(--gold); font-weight: 800; font-size: 16px; }
-    .preview-box.visible .preview-placeholder { display: none; }
-    .transport {
-      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-      padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px;
-      background: rgba(13, 20, 36, 0.7);
-    }
-    .transport .track { flex: 1; min-width: 120px; height: 6px; border-radius: 3px; background: #22325a; position: relative; }
-    .transport .track i { position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 34%; background: var(--gold); border-radius: 3px; }
-    .transport-label { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-
-    /* Episode timeline */
-    .timeline-card { margin-top: 14px; }
-    .timeline-track { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 4px; }
-    .tl-clip {
-      height: 48px; min-width: 54px; border-radius: 8px; padding: 5px 7px;
-      font-size: 10.5px; line-height: 1.35; overflow: hidden; cursor: pointer;
-      background: #1a2a4d; border: 1px solid #2a3c66; color: #c9d4ea;
-    }
-    .tl-clip.guest { background: #2c2145; border-color: #4a3f6b; }
-    .tl-clip.board { background: #14332e; border-color: #1f5c50; }
-    .tl-clip.active { outline: 2px solid var(--gold); outline-offset: -2px; }
-    .tl-empty { color: var(--muted); font-size: 12.5px; padding: 8px 2px; }
-
-    @media (max-width: 1280px) {
-      .grid-board { grid-template-columns: 270px minmax(340px, 1fr) 320px; }
-    }
-    @media (max-width: 1050px) {
-      .grid-board { grid-template-columns: 1fr; }
-      .scene-list { max-height: 300px; }
-      .grid-2 { grid-template-columns: 1fr; }
-    }
-
-    /* Custom Scrollbar */
-    ::-webkit-scrollbar { width: 7px; height: 7px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 99px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.38); }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <canvas id="spaceBg"></canvas>
   <div class="app-shell">
-    <!-- TOP HEADER -->
+    <!-- Top Command Bar -->
     <header class="topbar">
-      <div class="brand">
-        <img src="/static/favicon.png" alt="AstroLab" style="width:28px;height:28px;border-radius:7px;box-shadow:0 0 12px var(--accent-glow);" />
-        <span>AstroLab Studio</span>
-        <span class="sidebar-sub" data-i18n="brand_sub">مختبر وثائقيات الفيزياء الفلكية</span>
+      <div class="topbar-group">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="8"/>
+              <ellipse cx="12" cy="12" rx="11" ry="4" transform="rotate(-24 12 12)"/>
+              <circle cx="12" cy="12" r="2.5" fill="currentColor"/>
+            </svg>
+          </div>
+          <span>AstroLab</span>
+          <span class="brand-sub">v2</span>
+        </div>
+
+        <div class="divider-v"></div>
+
+        <select id="project-select" class="select select-compact ltr" aria-label="Project selector"></select>
+        <button id="btn-save" class="btn btn-sm" title="Ctrl+S" data-i18n="save">حفظ</button>
+        <button id="btn-import-sb" class="btn btn-sm btn-ghost" data-i18n="import_json">استيراد JSON</button>
+        <button id="btn-open-folder" class="btn btn-sm btn-ghost" data-i18n="open_output">مجلد الإخراج</button>
       </div>
-      <nav class="workflow-steps">
-      <button class="nav-btn active" data-page="script">
-        <span class="step-num">١</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-        <span data-i18n="nav_script">السكريبت والإخراج</span>
-      </button>
-      <button class="nav-btn" data-page="board">
-        <span class="step-num">٢</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-        <span data-i18n="nav_board">المشاهد والتعديل</span>
-      </button>
-      <button class="nav-btn" data-page="audio">
-        <span class="step-num">٣</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
-        <span data-i18n="nav_audio">الصوت والموسيقى</span>
-      </button>
-      <button class="nav-btn" data-page="render">
-        <span class="step-num">٤</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-        <span data-i18n="nav_render">التصدير والرندر</span>
-      </button>
-      <button class="nav-btn nav-small" data-page="youtube">
-        <span class="step-num">٥</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"/><polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02"/></svg>
-        <span data-i18n="nav_youtube">YouTube Growth</span>
-      </button>
+
+      <nav class="ws-nav" role="tablist" aria-label="Workspaces">
+        <button class="ws-tab active" data-ws="studio" role="tab" aria-selected="true" data-i18n="ws_studio">استوديو المونتاج</button>
+        <button class="ws-tab" data-ws="director" role="tab" aria-selected="false" data-i18n="ws_director">مختبر الإخراج</button>
+        <button class="ws-tab" data-ws="shorts" role="tab" aria-selected="false" data-i18n="ws_shorts">الشورتس والنشر</button>
+        <button class="ws-tab" data-ws="queue" role="tab" aria-selected="false" data-i18n="ws_queue">الطابور والتحليلات</button>
       </nav>
-      <div class="sidebar-footer" id="sidebarStatus">0 scenes • Auto-Save</div>
-      <div class="topbar-right">
-        <select id="projectsSelect" style="width:150px; padding:6px 10px; font-size:12.5px;"></select>
-        <button class="btn btn-sm" id="btnSaveTop" data-i18n="save">حفظ</button>
-        <button class="btn btn-sm" id="btnLangToggle">English</button>
-        <button class="btn btn-primary" id="btnRenderTop">▶ رندر الحلقة</button>
+
+      <div class="topbar-group">
+        <div class="telemetry-strip">
+          <span class="pill" id="pill-ram"><span class="dot online"></span><span class="mono" id="tel-ram">-- GB</span></span>
+          <span class="pill" id="pill-vs"><span class="dot" id="dot-vs"></span><span>VoiceStudio</span></span>
+          <span class="pill" id="pill-keys"><span class="mono" id="tel-keys">0</span> <span data-i18n="keys_lbl">مفاتيح</span></span>
+        </div>
+
+        <button id="btn-lang" class="btn btn-sm btn-ghost mono" aria-label="Switch language">EN</button>
+        <button id="btn-cmd" class="btn btn-sm btn-ghost" aria-label="Command Palette" title="Ctrl+K"><span class="kbd">Ctrl+K</span></button>
+        <button id="btn-merge" class="btn btn-sm btn-cyan" data-i18n="merge_btn">دمج</button>
+        <button id="btn-render-all" class="btn btn-sm btn-primary" data-i18n="render_all">رندر ذكي</button>
       </div>
     </header>
 
-
-    <!-- MAIN STAGE -->
-    <main class="main">
-      <!-- PAGE 1: SCRIPT -->
-      <section class="page active" id="page-script">
-        <div class="page-header">
-          <div class="page-title" data-i18n="p1_title">السكريبت والمخرج الذكي</div>
-          <div class="page-sub" data-i18n="p1_sub">الصق حوار الحلقة بالإنجليزي واضغط تشغيل المخرج الذكي لتقسيم المشاهد تلقائياً.</div>
-        </div>
-
-        <!-- AI Script Generator Card -->
-        <div class="card" style="border-color: var(--accent-glow);">
-          <div class="card-title" style="margin-bottom:10px;">
-            <span data-i18n="gen_script_hdr">AI Script Generator (From Topic)</span>
-          </div>
-          <div class="row">
-            <input type="text" id="topicInput" placeholder="Enter any space/physics topic (English or Arabic)... e.g. Hawking Radiation or الثقوب السوداء" style="flex:1;" />
-            <select id="scriptLevel" style="width:190px;">
-              <option value="general">General (Simple & Fun)</option>
-              <option value="university" selected>University (Equations + Citations)</option>
-              <option value="advanced">Advanced Physics (Deep Math)</option>
-            </select>
-            <select id="scriptDuration" style="width:135px;">
-              <option value="1">1 min (Shorts)</option>
-              <option value="3" selected>3 min</option>
-              <option value="5">5 min (Doc)</option>
-              <option value="8">8 min (Deep)</option>
-            </select>
-            <button class="btn btn-primary" id="btnGenScript" data-i18n="gen_script_btn">Generate Script</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div style="display:grid; grid-template-columns:1fr 1fr 1.15fr; gap:14px;">
-            <div class="field" style="margin-bottom:0">
-              <label data-i18n="project_name">اسم المشروع</label>
-              <input type="text" id="projectName" placeholder="astro_demo" />
+    <!-- Main Workspace Host -->
+    <main class="workspace-host">
+      <!-- WORKSPACE 1: STUDIO EDITOR (3-Pane NLE) -->
+      <section id="ws-studio" class="workspace active" aria-label="Studio Editor">
+        <div class="studio-shell">
+          <aside class="rail">
+            <div class="rail-head">
+              <div class="row" style="justify-content:space-between">
+                <strong style="font-size:13px">
+                  <span data-i18n="scenes_lbl">المشاهد</span>
+                  <span class="mono" style="color:var(--gold)" id="clip-count-lbl">(0)</span>
+                </strong>
+                <span class="mono" style="font-size:11.5px;color:var(--text-secondary)" id="total-dur-lbl">00:00</span>
+              </div>
+              <div class="row-nowrap">
+                <input id="clip-filter" class="input" placeholder="تصفية المشاهد..." data-i18n-ph="filter_clips" />
+                <button id="btn-add-clip" class="btn btn-sm btn-primary" title="Add Clip">+</button>
+                <button id="btn-refresh-cache" class="btn btn-sm btn-icon" title="Check Cache Status" aria-label="Refresh cache">⟳</button>
+              </div>
             </div>
-            <div class="field" style="margin-bottom:0">
-              <label data-i18n="episode_title">عنوان الحلقة</label>
-              <input type="text" id="episodeTitle" placeholder="Event Horizons & Relativity" />
+            <div id="clip-list" class="rail-list"></div>
+          </aside>
+
+          <section class="stage-col">
+            <div class="stage-bar">
+              <div class="row">
+                <span class="badge badge-mode mono" id="stage-clip-badge">#01</span>
+                <span id="stage-cache-badge" class="badge badge-new">NEW</span>
+                <label class="toggle-chip" style="padding:4px 9px">
+                  <input type="checkbox" id="chk-auto-preview" />
+                  <span data-i18n="auto_preview">معاينة تلقائية</span>
+                </label>
+                <button id="btn-toggle-shorts-guide" class="btn btn-sm" data-i18n="guide_9x16">إطار 9:16</button>
+              </div>
+              <div class="row">
+                <button id="btn-preview-frame" class="btn btn-sm btn-cyan" data-i18n="preview_frame">معاينة الإطار</button>
+                <button id="btn-play-clip-audio" class="btn btn-sm" data-i18n="play_audio">استماع للصوت</button>
+                <button id="btn-render-one" class="btn btn-sm btn-emerald" data-i18n="render_clip">رندر المشهد</button>
+              </div>
             </div>
-            <div class="field" style="margin-bottom:0">
-              <label data-i18n="ep_guest">ضيف الحلقة (Episode Guest)</label>
-              <select id="episodeGuestTop"></select>
+
+            <div class="stage-viewport">
+              <div id="monitor-frame" class="monitor-frame">
+                <img id="preview-img" alt="Live stage preview" style="display:none" />
+                <div id="monitor-empty" class="monitor-empty">
+                  <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <rect x="2" y="4" width="20" height="14" rx="2"/>
+                    <path d="M8 21h8M12 18v3"/>
+                    <polygon points="10,8 16,11 10,14" fill="currentColor"/>
+                  </svg>
+                  <div data-i18n="empty_stage">اضغط "معاينة الإطار" لعرض المشهد المحدد بدقة 1080p</div>
+                </div>
+                <div id="monitor-loading" class="monitor-loading">
+                  <span class="spinner"></span>
+                  <span data-i18n="rendering_preview">جاري رندر المعاينة...</span>
+                </div>
+                <div class="shorts-guide">
+                  <div class="shorts-safe-label">9:16 SHORTS SAFE ZONE</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="timeline-dock">
+              <div class="timeline-head">
+                <div class="row">
+                  <strong data-i18n="timeline_lbl">الشريط الزمني</strong>
+                  <span class="badge badge-hook" id="tl-hook-info">★ Hook #1</span>
+                </div>
+                <div class="row">
+                  <button id="btn-dup-clip" class="btn btn-sm btn-ghost" data-i18n="dup_clip">تكرار</button>
+                  <button id="btn-del-clip" class="btn btn-sm btn-danger" data-i18n="del_clip">حذف</button>
+                </div>
+              </div>
+              <div id="timeline-track" class="timeline-track"></div>
+            </div>
+          </section>
+
+          <aside class="inspector">
+            <div class="insp-tabs" role="tablist">
+              <button class="insp-tab active" data-insp="script" data-i18n="tab_script">الحوار والشخصية</button>
+              <button class="insp-tab" data-insp="board" data-i18n="tab_board">السبورة والمحاكاة</button>
+              <button class="insp-tab" data-insp="audio" data-i18n="tab_audio">الصوت والـ QC</button>
+            </div>
+
+            <div class="insp-body">
+              <div id="insp-script" class="insp-pane active">
+                <div class="grid-2">
+                  <div class="field">
+                    <label class="field-label" data-i18n="speaker_lbl">المتحدث</label>
+                    <select id="f-speaker" class="select">
+                      <option value="doc">Astro (Host)</option>
+                      <option value="friend">Guest (الضيف)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" data-i18n="mode_lbl">وضع المشهد</label>
+                    <select id="f-mode" class="select ltr">
+                      <option value="two_shot">two_shot</option>
+                      <option value="whiteboard_ref">whiteboard_ref</option>
+                      <option value="whiteboard_sketch">whiteboard_sketch</option>
+                      <option value="solo_focus">solo_focus</option>
+                      <option value="chapter_card">chapter_card</option>
+                      <option value="floating_overlay">floating_overlay</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field">
+                    <label class="field-label" data-i18n="bg_lbl">الخلفية</label>
+                    <select id="f-background" class="select ltr">
+                      <option value="observatory_lounge">observatory_lounge</option>
+                      <option value="astro_whiteboard">astro_whiteboard</option>
+                      <option value="physics_chalkboard">physics_chalkboard</option>
+                      <option value="star_map_board">star_map_board</option>
+                      <option value="deep_space_stage">deep_space_stage</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" data-i18n="chapter_lbl">الفصل (Chapter)</label>
+                    <input id="f-chapter" class="input ltr" placeholder="01. Event Horizon" />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label class="field-label">
+                    <span data-i18n="dialogue_lbl">النص المنطوق</span>
+                    <span class="mono" style="color:var(--text-muted)" id="f-word-count">0w</span>
+                  </label>
+                  <textarea id="f-text" class="textarea ltr" rows="4" placeholder="Spoken English dialogue..."></textarea>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field">
+                    <label class="field-label" data-i18n="doc_emo_lbl">تعبير Astro</label>
+                    <select id="f-doc-emotion" class="select ltr"></select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" data-i18n="fr_emo_lbl">تعبير الضيف</label>
+                    <select id="f-friend-emotion" class="select ltr"></select>
+                  </div>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field">
+                    <label class="field-label" data-i18n="doc_arm_lbl">إيماءة Astro</label>
+                    <select id="f-doc-arm" class="select ltr"></select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" data-i18n="fr_arm_lbl">إيماءة الضيف</label>
+                    <select id="f-friend-arm" class="select ltr"></select>
+                  </div>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field">
+                    <label class="field-label" data-i18n="camera_lbl">الكاميرا</label>
+                    <select id="f-camera" class="select ltr">
+                      <option value="auto_speaker_focus">auto_speaker_focus</option>
+                      <option value="dramatic_punch_in">dramatic_punch_in</option>
+                      <option value="slow_zoom_in">slow_zoom_in</option>
+                      <option value="focus_speaker">focus_speaker</option>
+                      <option value="zoom_to_board">zoom_to_board</option>
+                      <option value="none">none</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" data-i18n="move_lbl">الحركة</label>
+                    <select id="f-move-action" class="select ltr">
+                      <option value="none">none</option>
+                      <option value="walk_to_board">walk_to_board</option>
+                      <option value="step_forward">step_forward</option>
+                      <option value="step_back">step_back</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field">
+                    <label class="field-label" data-i18n="sfx_lbl">مؤثر صوتي (SFX)</label>
+                    <select id="f-sfx" class="select ltr"></select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" data-i18n="prop_lbl">أيقونة عائمة</label>
+                    <select id="f-prop-icon" class="select ltr"></select>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" data-i18n="citation_lbl">مرجع علمي (Citation)</label>
+                  <input id="f-citation" class="input ltr" placeholder="Ref: Einstein (1915), General Relativity" />
+                </div>
+
+                <div class="field">
+                  <label class="field-label" data-i18n="quiz_lbl">بطاقة اختبار سريعة (Quiz Card)</label>
+                  <input id="f-quiz-card" class="input ltr" placeholder="Question | Option A | Option B | A" />
+                </div>
+              </div>
+
+              <div id="insp-board" class="insp-pane">
+                <div class="field">
+                  <label class="field-label" data-i18n="formula_bank">بنك المعادلات الفيزيائية (إدراج بضغطة)</label>
+                  <div class="row-nowrap">
+                    <select id="formula-select" class="select ltr"></select>
+                    <button id="btn-insert-formula" class="btn btn-sm btn-cyan" data-i18n="insert_btn">إدراج</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" data-i18n="wb_text_lbl">نص السبورة (يدعم [[تظليل]] و $$LaTeX$$)</label>
+                  <textarea id="f-wb-text" class="textarea ltr mono" rows="4" placeholder="[[EVENT HORIZON]]&#10;$$r_s = \frac{2GM}{c^2}$$"></textarea>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" data-i18n="board_sim_lbl">محاكاة علمية حية (Board Sim)</label>
+                  <select id="f-board-sim" class="select ltr"></select>
+                </div>
+
+                <div id="sim-sliders-box" class="sim-sliders"></div>
+
+                <div class="field">
+                  <label class="field-label" data-i18n="ai_sim_lbl">توليد محاكاة مخصصة بالذكاء الاصطناعي</label>
+                  <div class="row-nowrap">
+                    <input id="ai-sim-topic" class="input" placeholder="مثال: اندماج ثقبين أسودين" />
+                    <button id="btn-gen-sim" class="btn btn-sm btn-cyan" data-i18n="gen_btn">توليد</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" data-i18n="chart_data_lbl">بيانات رسم بياني مقارن</label>
+                  <input id="f-chart-data" class="input ltr" placeholder="Earth: 11.2 km/s | Sun: 618 km/s | Neutron Star: 150000 km/s" />
+                </div>
+
+                <div class="field">
+                  <label class="field-label" data-i18n="wb_media_lbl">صورة أو فيديو للسبورة / Sketch</label>
+                  <div class="row-nowrap">
+                    <input id="f-wb-image" class="input ltr" placeholder="Path to image/video..." />
+                    <button id="btn-browse-media" class="btn btn-sm">...</button>
+                  </div>
+                  <div class="row" style="margin-top:4px">
+                    <button id="btn-gen-sketch" class="btn btn-sm btn-cyan" data-i18n="gen_sketch_btn">رسم بالذكاء الاصطناعي</button>
+                    <button id="btn-clear-media" class="btn btn-sm btn-ghost" data-i18n="clear_btn">مسح</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" data-i18n="nasa_search_lbl">بحث صور NASA المجانية</label>
+                  <div class="row-nowrap">
+                    <input id="nasa-query" class="input ltr" placeholder="black hole, nebula, jwst..." />
+                    <button id="btn-nasa-search" class="btn btn-sm" data-i18n="search_btn">بحث</button>
+                  </div>
+                  <div id="nasa-results" class="nasa-grid" style="margin-top:6px"></div>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field">
+                    <label class="field-label" data-i18n="reveal_delay_lbl">تأخير الظهور (ث)</label>
+                    <input id="f-reveal-delay" type="number" step="0.1" min="0" max="30" class="input mono" />
+                  </div>
+                  <div class="field">
+                    <label class="field-label" data-i18n="sketch_hand_lbl">يد الرسم (Sketch)</label>
+                    <label class="toggle-chip" style="min-height:36px">
+                      <input type="checkbox" id="f-show-hand" />
+                      <span data-i18n="show_hand">إظهار اليد</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div id="insp-audio" class="insp-pane">
+                <div class="field">
+                  <label class="field-label" data-i18n="custom_audio_lbl">ملف صوتي مخصص لهذا المشهد (اختياري)</label>
+                  <div class="row-nowrap">
+                    <input id="f-custom-audio" class="input ltr" placeholder="Override TTS with WAV/MP3..." />
+                    <button id="btn-browse-audio" class="btn btn-sm">...</button>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <button id="btn-insp-play-audio" class="btn btn-cyan" style="flex:1" data-i18n="play_audio">استماع لصوت المشهد</button>
+                  <button id="btn-run-qc" class="btn" style="flex:1" data-i18n="run_qc">فحص جودة الصوت QC</button>
+                </div>
+
+                <div id="qc-results" class="list-stack"></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 2: DIRECTOR LAB & PROJECT SETTINGS -->
+      <section id="ws-director" class="workspace" aria-label="Director Lab">
+        <div class="two-col-grid">
+          <div class="list-stack" style="gap:16px">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title" data-i18n="dir_title">مختبر السيناريو والإخراج الذكي</h2>
+                <span class="badge badge-hook" id="dir-word-badge">0 words</span>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" data-i18n="proj_name_lbl">اسم المشروع (Slug)</label>
+                  <input id="s-project-name" class="input ltr" />
+                </div>
+                <div class="field">
+                  <label class="field-label" data-i18n="ep_title_lbl">عنوان الحلقة</label>
+                  <input id="s-episode-title" class="input ltr" />
+                </div>
+              </div>
+
+              <div class="grid-3">
+                <div class="field">
+                  <label class="field-label" data-i18n="topic_lbl">فكرة أو موضوع الحلقة</label>
+                  <input id="dir-topic" class="input" placeholder="مثال: ماذا يحدث داخل الثقب الأسود؟" />
+                </div>
+                <div class="field">
+                  <label class="field-label" data-i18n="dur_min_lbl">المدة المستهدفة (دقائق)</label>
+                  <input id="dir-duration" type="number" min="1" max="20" step="0.5" value="3" class="input mono" />
+                </div>
+                <div class="field">
+                  <label class="field-label" data-i18n="acad_lbl">المستوى العلمي</label>
+                  <select id="s-academic-level" class="select">
+                    <option value="university">University Documentary</option>
+                    <option value="advanced">Advanced Seminar</option>
+                    <option value="general">General Edutainment</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="row">
+                <button id="btn-gen-script" class="btn btn-cyan" data-i18n="gen_script_btn">توليد سكربت حواري بالـ AI</button>
+                <button id="btn-run-director" class="btn btn-primary" data-i18n="build_sb_btn">تحويل السكربت إلى Storyboard (AI)</button>
+                <button id="btn-run-director-offline" class="btn" data-i18n="build_sb_fast">تقسيم محلي سريع</button>
+                <button id="btn-oneclick-pipeline" class="btn btn-emerald" data-i18n="oneclick_pipe">إنتاج حلقة كاملة بضغطة</button>
+              </div>
+
+              <div class="field">
+                <label class="field-label" data-i18n="raw_script_lbl">السكربت الخام</label>
+                <textarea id="s-script-text" class="textarea ltr" rows="10"></textarea>
+              </div>
+
+              <div class="field">
+                <label class="field-label" data-i18n="dir_inst_lbl">توجيهات المخرج (اختياري)</label>
+                <textarea id="s-instructions" class="textarea" rows="3" placeholder="مثال: ركز على معادلات النسبية، واجعل المشهد الأول صادماً..."></textarea>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title" data-i18n="ret_feedback_title">ذاكرة الاحتفاظ المحقونة تلقائياً في المخرج</h2>
+                <button id="btn-refresh-ret" class="btn btn-sm btn-ghost">⟳</button>
+              </div>
+              <div id="dir-retention-box" class="list-stack"></div>
+            </div>
+          </div>
+
+          <div class="list-stack" style="gap:16px">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title" data-i18n="cast_voice_title">الطاقم، الأصوات، والموسيقى</h2>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" data-i18n="guest_lbl">ضيف الحلقة</label>
+                  <select id="s-episode-guest" class="select"></select>
+                </div>
+                <div class="field">
+                  <label class="field-label" data-i18n="gemini_model_lbl">نموذج Gemini</label>
+                  <select id="s-gemini-model" class="select ltr"></select>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" data-i18n="voice_eng_lbl">محرك الصوت</label>
+                  <select id="s-voice-engine" class="select ltr">
+                    <option value="kokoro">kokoro (Offline CPU)</option>
+                    <option value="voicestudio">voicestudio (Local :3900)</option>
+                    <option value="gemini_tts">gemini_tts (Expressive)</option>
+                    <option value="edge_tts">edge_tts (Fast Fallback)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" data-i18n="export_mode_lbl">وضع التصدير</label>
+                  <select id="s-export-mode" class="select ltr">
+                    <option value="both">both (Clips + Full Video)</option>
+                    <option value="full_only">full_only</option>
+                    <option value="separate">separate</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" data-i18n="host_voice_lbl">صوت المقدم (Astro)</label>
+                <div class="row-nowrap">
+                  <select id="s-host-voice" class="select ltr"></select>
+                  <button id="btn-audition-host" class="btn btn-sm">▶</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" data-i18n="guest_voice_lbl">صوت الضيف</label>
+                <div class="row-nowrap">
+                  <select id="s-guest-voice" class="select ltr"></select>
+                  <button id="btn-audition-guest" class="btn btn-sm">▶</button>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" data-i18n="music_style_lbl">الموسيقى الخلفية</label>
+                  <div class="row-nowrap">
+                    <select id="s-music-style" class="select ltr">
+                      <option value="interstellar_organ">interstellar_organ</option>
+                      <option value="deep_space_pad">deep_space_pad</option>
+                      <option value="curious_marimba">curious_marimba</option>
+                      <option value="custom">custom</option>
+                    </select>
+                    <button id="btn-preview-music" class="btn btn-sm">▶</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label">
+                    <span data-i18n="music_vol_lbl">مستوى الموسيقى</span>
+                    <span class="mono" id="music-vol-val">0.18</span>
+                  </label>
+                  <input id="s-music-volume" type="range" min="0.02" max="0.60" step="0.02" value="0.18" style="accent-color:var(--gold)" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" data-i18n="end_hook_lbl">جملة تشويق شاشة النهاية (End Screen Hook)</label>
+                <input id="s-end-hook" class="input ltr" placeholder="WAIT... WHAT HAPPENS BEYOND THE HORIZON?" />
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title" data-i18n="prod_flags_title">خيارات الإنتاج والمؤثرات</h2>
+              </div>
+              <div class="toggle-grid">
+                <label class="toggle-chip"><input type="checkbox" id="s-smart-cache" checked /> <span data-i18n="opt_smart_cache">كاش رندر ذكي</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="s-lock-guest" /> <span data-i18n="opt_lock_guest">ضيف واحد للحلقة</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="s-show-captions" /> <span data-i18n="opt_captions">الترجمة الحركية</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="s-show-chapter-bar" /> <span data-i18n="opt_chapbar">شريط الفصول</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="s-title-card" /> <span data-i18n="opt_title">بطاقة افتتاحية</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="s-summary-card" /> <span data-i18n="opt_summary">بطاقة ملخص</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="s-end-screen" /> <span data-i18n="opt_end">شاشة النهاية</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="s-bg-music" /> <span data-i18n="opt_music">موسيقى خلفية</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="s-smooth-trans" /> <span data-i18n="opt_xfade">انتقالات ناعمة</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="s-lively-mode" /> <span data-i18n="opt_lively">حركة حيوية</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="s-nameplates" /> <span data-i18n="opt_nameplates">بطاقات الأسماء</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="fx-rim" /> <span data-i18n="opt_rim">إضاءة حواف كونية</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="fx-mics" /> <span data-i18n="opt_mics">ميكروفونات بودكاست</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="fx-react" /> <span data-i18n="opt_react">تفاعل المستمع</span></label>
+              </div>
             </div>
           </div>
         </div>
+      </section>
 
-        <div class="card">
-          <div class="card-title">
-            <span data-i18n="script_lbl">نص السكريبت (إنجليزي)</span>
+      <!-- WORKSPACE 3: SHORTS FACTORY & CREATOR PACK -->
+      <section id="ws-shorts" class="workspace" aria-label="Shorts and Creator Pack">
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title" data-i18n="shorts_title">مصنع الشورتس الذكي (9:16)</h2>
+              <button id="btn-auto-hook" class="btn btn-sm btn-cyan" data-i18n="pick_hook_btn">اختيار أقوى Hook تلقائياً</button>
+            </div>
+
+            <div class="layout-cards" id="short-layouts">
+              <button class="layout-card active" data-layout="auto">
+                <strong>Auto Smart</strong>
+                <small data-i18n="lay_auto">يختار Split-Screen للسبورة أو متتبع المتحدث تلقائياً</small>
+              </button>
+              <button class="layout-card" data-layout="split_board">
+                <strong>Split-Screen Board</strong>
+                <small data-i18n="lay_split">السبورة في النصف العلوي + المتحدث في السفلي</small>
+              </button>
+              <button class="layout-card" data-layout="speaker">
+                <strong>Active Speaker</strong>
+                <small data-i18n="lay_speaker">قص عمودي مركز على المتحدث النشط</small>
+              </button>
+              <button class="layout-card" data-layout="blur_fit">
+                <strong>Blur Cosmic Fit</strong>
+                <small data-i18n="lay_blur">الكادر الكامل 16:9 فوق خلفية كونية مموهة</small>
+              </button>
+            </div>
+
+            <div class="grid-3">
+              <div class="field">
+                <label class="field-label" data-i18n="hook_clip_lbl">مشهد البداية</label>
+                <select id="sh-clip-idx" class="select"></select>
+              </div>
+              <div class="field">
+                <label class="field-label" data-i18n="start_sec_lbl">بداية القص (ث - فارغ=تلقائي)</label>
+                <input id="sh-start" type="number" step="0.5" min="0" class="input mono" placeholder="Auto" />
+              </div>
+              <div class="field">
+                <label class="field-label" data-i18n="dur_sec_lbl">المدة (ث)</label>
+                <input id="sh-duration" type="number" min="5" max="60" value="40" class="input mono" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" data-i18n="hook_banner_lbl">عنوان الـ Hook العلوي (اختياري)</label>
+              <input id="sh-hook-text" class="input ltr" placeholder="WHY TIME STOPS AT THE EVENT HORIZON?" />
+            </div>
+
+            <button id="btn-make-short" class="btn btn-primary" data-i18n="cut_short_btn">قص وتصدير Short (9:16)</button>
+
+            <div id="short-player-wrap" class="short-player-wrap" style="display:none">
+              <video id="short-video" controls playsinline></video>
+            </div>
+          </div>
+
+          <div class="list-stack" style="gap:16px">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title" data-i18n="thumb_lab_title">معمل الصور المصغرة (A/B/C CTR)</h2>
+                <button id="btn-gen-thumbs-ab" class="btn btn-sm btn-primary" data-i18n="gen_ab_btn">توليد 3 نسخ A/B/C</button>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" data-i18n="thumb_hook_lbl">العنوان الضخم</label>
+                  <input id="th-hook" class="input ltr" value="TIME STOPS?" />
+                </div>
+                <div class="field">
+                  <label class="field-label" data-i18n="thumb_sub_lbl">العنوان الفرعي</label>
+                  <input id="th-sub" class="input ltr" value="The Physics Nobody Explains" />
+                </div>
+              </div>
+              <div id="thumb-variants-grid" class="thumb-variants"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title" data-i18n="seo_pack_title">حزمة YouTube SEO</h2>
+                <button id="btn-gen-seo" class="btn btn-sm btn-cyan" data-i18n="gen_seo_btn">توليد SEO Pack</button>
+              </div>
+              <div id="seo-output" class="list-stack"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 4: OVERNIGHT QUEUE & RETENTION ANALYTICS -->
+      <section id="ws-queue" class="workspace" aria-label="Queue and Analytics">
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title" data-i18n="queue_title">طابور الرندر الليلي (Safe Queue)</h2>
+              <div class="row">
+                <button id="btn-queue-run" class="btn btn-sm btn-primary" data-i18n="run_queue_btn">تشغيل الطابور</button>
+                <button id="btn-queue-clear" class="btn btn-sm btn-ghost" data-i18n="clear_done_btn">تنظيف المكتمل</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label" data-i18n="q_topic_lbl">موضوع الحلقة</label>
+                <input id="q-topic" class="input" placeholder="Neutron Stars & Magnetars" />
+              </div>
+              <div class="field">
+                <label class="field-label" data-i18n="q_slug_lbl">اسم المشروع</label>
+                <input id="q-project" class="input ltr" placeholder="neutron_stars_ep" />
+              </div>
+            </div>
             <div class="row">
-              <select id="academicLevel" style="width:175px; padding:6px 10px; font-size:12.5px;">
-                <option value="university">University Documentary</option>
-                <option value="general">General Edutainment</option>
+              <select id="q-voice" class="select select-compact ltr">
+                <option value="kokoro">kokoro</option>
+                <option value="gemini_tts">gemini_tts</option>
+                <option value="voicestudio">voicestudio</option>
+                <option value="edge_tts">edge_tts</option>
               </select>
-              <select id="directorBackend" style="width:95px; padding:6px 10px; font-size:12.5px;">
-                <option value="gemini">Gemini</option>
-                <option value="ollama">Ollama</option>
-                <option value="offline">Offline</option>
-              </select>
-              <select id="geminiModel" style="width:170px; padding:6px 10px; font-size:12.5px;"></select>
-            </div>
-          </div>
-          <textarea id="scriptText" rows="11" dir="ltr" placeholder="Astro: Welcome back to AstroLab!..."></textarea>
-          <div class="field" style="margin-top:12px; margin-bottom:0;">
-            <label data-i18n="inst_lbl">توجيهات إضافية للمخرج (اختياري)</label>
-            <input type="text" id="directorInst" dir="ltr" placeholder="e.g., physics_chalkboard + black_hole_sim..." />
-          </div>
-        </div>
-
-        <div class="row" style="justify-content:space-between;">
-          <button class="btn btn-primary btn-lg" id="btnRunDirector" style="flex:1;" data-i18n="run_dir">تشغيل المخرج الذكي</button>
-          <label class="toggle-item" style="min-width:210px;">
-            <span data-i18n="offline_fast">تقسيم أوفلاين سريع</span>
-            <div class="switch"><input type="checkbox" id="chkOfflineFast" /><span class="slider"></span></div>
-          </label>
-        </div>
-      </section>
-
-      <!-- PAGE 2: STORYBOARD -->
-      <section class="page" id="page-board">
-        <div class="grid-board">
-          <div class="card" style="padding:14px;">
-            <div class="card-title" style="flex-direction:column;align-items:stretch;gap:10px;">
-              <span data-i18n="scenes_lbl">مشاهد الحلقة</span>
-              <div class="row" style="gap:6px;flex-wrap:wrap;">
-                <button class="btn btn-sm" id="btnAutoSims" style="flex:1;white-space:nowrap;" title="Auto-assign the best matching physics simulation to all board scenes">⚡ Auto Sims</button>
-                <button class="btn btn-sm" id="btnImportStoryboard" style="flex:1;white-space:nowrap;" data-i18n="import_storyboard" title="Import a storyboard JSON file">استيراد ستوري بورد</button>
-                <button class="btn btn-sm btn-primary" id="btnAddScene" style="flex:1;white-space:nowrap;" data-i18n="add_scene">+ مشهد</button>
-              </div>
-              <input type="file" id="storyboardFileInput" accept=".json,application/json" style="display:none;" />
-            </div>
-            <div class="scene-list" id="sceneList"></div>
-          </div>
-
-          <div class="card">
-            <div class="preview-box" id="previewBox">
-              <img id="previewImg" alt="Live Scene Preview" />
-              <div class="preview-placeholder" id="previewPlaceholder">
-                <div class="ph-title">AstroLab</div>
-                <div>معاينة المشهد المحدد تظهر هنا — اضغط معاينة المشهد</div>
-              </div>
-            </div>
-            <div class="transport">
-              <button class="btn btn-primary" id="btnLivePreview" data-i18n="live_preview">معاينة المشهد</button>
-              <div class="track"><i></i></div>
-              <span class="transport-label" id="transportLabel">—</span>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="subtabs">
-              <button class="subtab active" data-subtab="basic" data-i18n="tab_basic">الأساسي</button>
-              <button class="subtab" data-subtab="science" data-i18n="tab_science">السبورة والعلم</button>
-              <button class="subtab" data-subtab="adv" data-i18n="tab_adv">متقدم</button>
-            </div>
-
-            <!-- Subtab Basic -->
-            <div class="subpanel active" id="sub-basic">
-              <div class="field">
-                <label data-i18n="dlg_lbl">نص الحوار (إنجليزي)</label>
-                <textarea id="clipText" rows="4" dir="ltr"></textarea>
-              </div>
-              <div class="grid-2">
-                <div class="field">
-                  <label data-i18n="f_speaker">المتحدث</label>
-                  <select id="clipSpeaker">
-                    <option value="doc">Astro (Host)</option>
-                    <option value="friend">Guest</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <div class="lbl-row">
-                    <label data-i18n="f_mode">نمط المشهد</label>
-                    <button type="button" class="apply-all-btn" data-apply-all="mode" data-src="clipMode">Apply to All</button>
-                  </div>
-                  <select id="clipMode">
-                    <option value="two_shot">two_shot</option>
-                    <option value="whiteboard_ref">whiteboard_ref</option>
-                    <option value="whiteboard_sketch">whiteboard_sketch</option>
-                    <option value="solo_focus">solo_focus</option>
-                    <option value="chapter_card">chapter_card</option>
-                    <option value="floating_overlay">floating_overlay</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <div class="lbl-row">
-                    <label data-i18n="f_bg">الخلفية</label>
-                    <button type="button" class="apply-all-btn" data-apply-all="background" data-src="clipBg">Apply to All</button>
-                  </div>
-                  <select id="clipBg">
-                    <option value="observatory_lounge">observatory_lounge</option>
-                    <option value="astro_whiteboard">astro_whiteboard</option>
-                    <option value="physics_chalkboard">physics_chalkboard</option>
-                    <option value="star_map_board">star_map_board</option>
-                    <option value="deep_space_stage">deep_space_stage</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <div class="lbl-row">
-                    <label data-i18n="f_sfx">المؤثر الصوتي</label>
-                    <button type="button" class="apply-all-btn" data-apply-all="sfx" data-src="clipSfx">Apply to All</button>
-                  </div>
-                  <select id="clipSfx">
-                    <option value="">(None)</option>
-                    <option value="pop">pop</option>
-                    <option value="whoosh">whoosh</option>
-                    <option value="ding">ding</option>
-                    <option value="cosmic_boom">cosmic_boom</option>
-                    <option value="sparkle">sparkle</option>
-                    <option value="sci_fi_blip">sci_fi_blip</option>
-                    <option value="chalk">chalk</option>
-                    <option value="boing">boing</option>
-                    <option value="wow_shimmer">wow_shimmer</option>
-                    <option value="gasp_whoosh">gasp_whoosh</option>
-                    <option value="comic_pop">comic_pop</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <div class="lbl-row">
-                    <label data-i18n="f_hem">تعبير المحاور</label>
-                    <button type="button" class="apply-all-btn" data-apply-all="doc_emotion" data-src="clipDocEm">Apply to All</button>
-                  </div>
-                  <select id="clipDocEm"></select>
-                </div>
-                <div class="field">
-                  <div class="lbl-row">
-                    <label data-i18n="f_gem">تعبير الضيف</label>
-                    <button type="button" class="apply-all-btn" data-apply-all="friend_emotion" data-src="clipFrEm">Apply to All</button>
-                  </div>
-                  <select id="clipFrEm"></select>
-                </div>
-              </div>
-            </div>
-
-            <!-- Subtab Science -->
-            <div class="subpanel" id="sub-science">
-              <div class="field">
-                <label data-i18n="formula_bank">مكتبة المعادلات الجاهزة</label>
-                <select id="formulaBank"></select>
-              </div>
-              <div class="field">
-                <label data-i18n="wb_eq">نص السبورة / معادلات LaTeX</label>
-                <textarea id="clipWb" rows="2" dir="ltr" placeholder="[[TITLE]]&#10;$$r_s = \frac{2GM}{c^2}$$"></textarea>
-              </div>
-              <div class="grid-2">
-                <div class="field">
-                  <label data-i18n="f_sim">محاكاة السبورة الحية (15 Built-in + AI)</label>
-                  <select id="clipSim"></select>
-                </div>
-                <div class="field">
-                  <label>✨ AI Live Sim (Generate for ANY Topic)</label>
-                  <div class="row">
-                    <input type="text" id="customSimPrompt" dir="ltr" placeholder="e.g., Dyson Sphere, Warp Drive, Solar Flare..." />
-                    <button class="btn btn-sm btn-primary" id="btnGenSim">✨ Generate</button>
-                  </div>
-                </div>
-                <div class="field">
-                  <label data-i18n="chart_lbl">رسم بياني مقارن</label>
-                  <input type="text" id="clipChart" dir="ltr" placeholder="Earth: 11.2 km/s | Sun: 618 km/s" />
-                </div>
-                <div class="field">
-                  <label data-i18n="f_chapter">الفصل (Chapter)</label>
-                  <input type="text" id="clipChapter" dir="ltr" placeholder="01. Event Horizon" />
-                </div>
-                <div class="field">
-                  <label data-i18n="f_citation">المرجع العلمي</label>
-                  <input type="text" id="clipCitation" dir="ltr" placeholder="Ref: Einstein (1915)" />
-                </div>
-              </div>
-              <div class="field">
-                <label>⚡ Myth vs. Reality / Quick Quiz Card (Question | Option A | Option B | A or B)</label>
-                <div class="row">
-                  <input type="text" id="clipQuiz" dir="ltr" placeholder="Does time stop at an event horizon? | Yes, for outside observers | No, never | A" />
-                  <button class="btn btn-sm" id="btnSampleQuiz" title="Insert a sample astrophysics quiz">Sample</button>
-                </div>
-              </div>
-              <div class="field">
-                <label data-i18n="board_media">وسائط السبورة (صورة / فيديو)</label>
-                <div class="row">
-                  <input type="text" id="clipMedia" dir="ltr" />
-                  <button class="btn btn-sm" id="btnBrowseMedia" data-i18n="browse">اختيار</button>
-                  <button class="btn btn-sm btn-primary" id="btnGenSketch" data-i18n="gen_sketch">توليد رسم</button>
-                </div>
-              </div>
-              <div class="field" style="margin-bottom:0; padding-top:8px; border-top:1px solid var(--border);">
-                <label data-i18n="nasa_search_lbl">NASA & James Webb Real Photos (Public Domain)</label>
-                <div class="row">
-                  <input type="text" id="nasaQuery" dir="ltr" placeholder="e.g., black hole, james webb nebula, saturn, galaxy..." />
-                  <button class="btn btn-sm btn-primary" id="btnSearchNasa" data-i18n="nasa_search_btn">Search NASA</button>
-                </div>
-                <div id="nasaGrid" style="display:none; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:10px;"></div>
-              </div>
-            </div>
-
-            <!-- Subtab Advanced -->
-            <div class="subpanel" id="sub-adv">
-              <div class="grid-2">
-                <div class="field">
-                  <div class="lbl-row">
-                    <label data-i18n="f_cam">حركة الكاميرا</label>
-                    <button type="button" class="apply-all-btn" data-apply-all="camera" data-src="clipCam">Apply to All</button>
-                  </div>
-                  <select id="clipCam">
-                    <option value="auto_speaker_focus">auto_speaker_focus</option>
-                    <option value="dramatic_punch_in">dramatic_punch_in</option>
-                    <option value="none">none</option>
-                    <option value="slow_zoom_in">slow_zoom_in</option>
-                    <option value="focus_speaker">focus_speaker</option>
-                    <option value="zoom_to_board">zoom_to_board</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label data-i18n="f_move">حركة الشخصية</label>
-                  <select id="clipMove">
-                    <option value="none">none</option>
-                    <option value="walk_to_board">walk_to_board</option>
-                    <option value="step_forward">step_forward</option>
-                    <option value="step_back">step_back</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <div class="lbl-row">
-                    <label data-i18n="f_prop">أيقونة منبثقة</label>
-                    <button type="button" class="apply-all-btn" data-apply-all="prop_icon" data-src="clipProp">Apply to All</button>
-                  </div>
-                  <select id="clipProp"></select>
-                </div>
-                <div class="field">
-                  <label data-i18n="delay_lbl">تأخير السبورة (ثانية)</label>
-                  <input type="number" step="0.1" id="clipDelay" value="0.0" />
-                </div>
-              </div>
-              <div class="field">
-                <label data-i18n="cust_aud">ملف صوت مخصص للمشهد</label>
-                <div class="row">
-                  <input type="text" id="clipCustomAudio" dir="ltr" />
-                  <button class="btn btn-sm" id="btnBrowseAudio" data-i18n="browse">اختيار</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="row" style="margin-top:14px;">
-              <button class="btn btn-green" id="btnApplyClip" style="flex:1;" data-i18n="apply_clip">حفظ تعديلات المشهد</button>
-            </div>
-          </div>
-        </div>
-        <div class="card timeline-card">
-          <div class="card-title" style="margin-bottom:10px;">
-            <span>الخط الزمني للحلقة</span>
-            <span style="font-size:11.5px;color:var(--muted);font-weight:600;">مضيف · ضيف · سبورة — اضغط أي كليب لتحديد المشهد</span>
-          </div>
-          <div class="timeline-track" id="sceneTimeline"></div>
-        </div>
-      </section>
-
-      <!-- PAGE 3: AUDIO & MUSIC -->
-      <section class="page" id="page-audio">
-        <div class="page-header">
-          <div class="page-title" data-i18n="p3_title">الصوت والموسيقى والإخراج البصري</div>
-          <div class="page-sub" data-i18n="p3_sub">اختر ضيف الحلقة، محرك الصوت (Kokoro أو VoiceStudio)، وموسيقى الخلفية.</div>
-        </div>
-
-        <div class="grid-2">
-          <!-- Cast & Voice -->
-          <div class="card">
-            <div class="card-title" data-i18n="cast_hdr">الشخصيات والأصوات</div>
-
-            <div class="field">
-              <label data-i18n="ep_guest">ضيف الحلقة</label>
-              <select id="episodeGuest"></select>
-            </div>
-
-            <label class="toggle-item" style="margin-bottom:14px;">
-              <span data-i18n="lock_guest">تثبيت ضيف واحد فقط للحلقة</span>
-              <div class="switch"><input type="checkbox" id="chkLockGuest" checked /><span class="slider"></span></div>
-            </label>
-
-            <div class="field">
-              <label data-i18n="voice_eng">محرك الصوت</label>
-              <div class="row">
-                <select id="voiceEngine">
-                  <option value="kokoro">Kokoro Local (Offline)</option>
-                  <option value="voicestudio">VoiceStudio Local (Port 3900)</option>
-                  <option value="edge_tts">Edge TTS (Fast)</option>
-                  <option value="gemini_tts">Gemini Voices</option>
-                </select>
-                <button class="btn btn-icon" id="btnRefreshVS" title="Refresh VoiceStudio Voices">↻</button>
-              </div>
-            </div>
-
-            <div class="field">
-              <label data-i18n="host_voice">صوت المحاور (Astro)</label>
-              <div class="row">
-                <select id="hostVoice"></select>
-                <button class="btn btn-icon btn-green" id="btnTestHost">▶</button>
-              </div>
-            </div>
-
-            <div class="field" style="margin-bottom:0;">
-              <label data-i18n="guest_voice">صوت الضيف</label>
-              <div class="row">
-                <select id="guestVoice"></select>
-                <button class="btn btn-icon btn-green" id="btnTestGuest">▶</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Music & Visuals -->
-          <div class="card">
-            <div class="card-title" data-i18n="music_hdr">الموسيقى والعناصر البصرية</div>
-
-            <div class="field">
-              <label data-i18n="music_style">نوع موسيقى الخلفية</label>
-              <div class="row">
-                <select id="musicStyle">
-                  <option value="interstellar_organ">Interstellar-Style Organ (Copyright-Free)</option>
-                  <option value="space_ambient">Ambient Space Pad</option>
-                  <option value="custom">Custom File</option>
-                </select>
-                <button class="btn btn-icon btn-primary" id="btnTestMusic">▶</button>
-              </div>
-            </div>
-
-            <div class="field">
-              <label><span data-i18n="music_vol">مستوى الموسيقى</span>: <strong id="musicVolVal">18%</strong></label>
-              <input type="range" id="musicVol" min="5" max="60" value="18" style="width:100%; accent-color:var(--accent);" />
-            </div>
-
-            <div class="field">
-              <label data-i18n="custom_music">ملف موسيقى مخصص (اختياري)</label>
-              <div class="row">
-                <input type="text" id="customMusicPath" dir="ltr" placeholder="Optional .mp3 / .wav" />
-                <button class="btn btn-sm" id="btnBrowseMusic" data-i18n="browse">اختيار</button>
-              </div>
-            </div>
-
-            <div class="grid-2" style="gap:8px; margin-top:14px;">
-              <label class="toggle-item"><span data-i18n="captions">ترجمة متحركة</span><div class="switch"><input type="checkbox" id="chkCaptions" checked /><span class="slider"></span></div></label>
-              <label class="toggle-item"><span data-i18n="bg_music">موسيقى الخلفية</span><div class="switch"><input type="checkbox" id="chkBgMusic" checked /><span class="slider"></span></div></label>
-              <label class="toggle-item"><span data-i18n="chapter_bar">شريط الفصول</span><div class="switch"><input type="checkbox" id="chkChapterBar" checked /><span class="slider"></span></div></label>
-              <label class="toggle-item"><span data-i18n="crossfades">انتقالات ناعمة</span><div class="switch"><input type="checkbox" id="chkCrossfades" checked /><span class="slider"></span></div></label>
-              <label class="toggle-item"><span data-i18n="title_card">مقدمة الحلقة</span><div class="switch"><input type="checkbox" id="chkTitleCard" checked /><span class="slider"></span></div></label>
-              <label class="toggle-item"><span data-i18n="lively_mode">حيوية عالية</span><div class="switch"><input type="checkbox" id="chkLively" checked /><span class="slider"></span></div></label>
-              <label class="toggle-item"><span data-i18n="recap_card">ملخص النهاية</span><div class="switch"><input type="checkbox" id="chkSummaryCard" checked /><span class="slider"></span></div></label>
-              <label class="toggle-item"><span data-i18n="nameplates">شريط الاسم</span><div class="switch"><input type="checkbox" id="chkNameplates" /><span class="slider"></span></div></label>
-            </div>
-            <div style="display:grid; grid-template-columns:1.2fr 1fr 0.9fr; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
-              <div class="field" style="margin-bottom:0;">
-                <label>Caption Style</label>
-                <select id="capStyle">
-                  <option value="cosmic_gold">Cosmic Gold</option>
-                  <option value="capcut_pop">CapCut Pop Box</option>
-                  <option value="neon_cyan">Neon Cyan</option>
-                  <option value="minimal_clean">Minimal Clean</option>
-                </select>
-              </div>
-              <div class="field" style="margin-bottom:0;">
-                <label>Position</label>
-                <select id="capPos">
-                  <option value="bottom">Bottom</option>
-                  <option value="center">Center (Shorts)</option>
-                  <option value="top">Top</option>
-                </select>
-              </div>
-              <div class="field" style="margin-bottom:0;">
-                <label>Size</label>
-                <select id="capSize">
-                  <option value="small">Small</option>
-                  <option value="medium" selected>Medium</option>
-                  <option value="large">Large</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Character FX Switches & Customizer Card -->
-        <div class="card" style="margin-top:16px;">
-          <div class="card-title" data-i18n="char_fx_hdr">Character FX & Customizer (Toggle Per Video)</div>
-          <div class="grid-2" style="gap:10px; margin-bottom:14px;">
-            <label class="toggle-item"><span data-i18n="fx_rim">Cosmic Rim Lighting</span><div class="switch"><input type="checkbox" id="chkFxRim" checked /><span class="slider"></span></div></label>
-            <label class="toggle-item"><span data-i18n="fx_props">Held Props & Laser Pointer</span><div class="switch"><input type="checkbox" id="chkFxProps" checked /><span class="slider"></span></div></label>
-            <label class="toggle-item"><span data-i18n="fx_react">Active Listener Reactions</span><div class="switch"><input type="checkbox" id="chkFxReact" checked /><span class="slider"></span></div></label>
-            <label class="toggle-item"><span data-i18n="fx_sec">Secondary Hair & Gear Motion</span><div class="switch"><input type="checkbox" id="chkFxSec" checked /><span class="slider"></span></div></label>
-            <label class="toggle-item"><span data-i18n="fx_mics">Studio Podcast Microphones</span><div class="switch"><input type="checkbox" id="chkFxMics" checked /><span class="slider"></span></div></label>
-            <label class="toggle-item"><span data-i18n="fx_custom">Enable Custom Character Colors</span><div class="switch"><input type="checkbox" id="chkFxCustom" /><span class="slider"></span></div></label>
-          </div>
-          <div class="row" style="flex-wrap:wrap; gap:14px; padding-top:8px; border-top:1px solid var(--border);">
-            <div class="row" style="gap:6px;"><label style="font-size:12px;color:var(--muted);" data-i18n="c_host_outfit">Host Hoodie</label><input type="color" id="colHostOutfit" value="#344B75" style="width:36px;height:28px;border:none;background:none;cursor:pointer;" /></div>
-            <div class="row" style="gap:6px;"><label style="font-size:12px;color:var(--muted);" data-i18n="c_host_hair">Host Hair</label><input type="color" id="colHostHair" value="#2B2A33" style="width:36px;height:28px;border:none;background:none;cursor:pointer;" /></div>
-            <div class="row" style="gap:6px;"><label style="font-size:12px;color:var(--muted);" data-i18n="c_guest_outfit">Guest Outfit</label><input type="color" id="colGuestOutfit" value="#4A3F6B" style="width:36px;height:28px;border:none;background:none;cursor:pointer;" /></div>
-            <div class="row" style="gap:6px;"><label style="font-size:12px;color:var(--muted);" data-i18n="c_guest_hair">Guest Hair</label><input type="color" id="colGuestHair" value="#3A2A24" style="width:36px;height:28px;border:none;background:none;cursor:pointer;" /></div>
-            <label class="toggle-item" style="padding:6px 12px; gap:10px;"><span data-i18n="c_host_glasses">Host Glasses</span><div class="switch"><input type="checkbox" id="chkHostGlasses" /><span class="slider"></span></div></label>
-          </div>
-        </div>
-        <audio id="audioPlayer" style="display:none"></audio>
-      </section>
-
-      <!-- PAGE 4: RENDER & EXPORT -->
-      <section class="page" id="page-render">
-        <div class="page-header">
-          <div class="page-title" data-i18n="p4_title">التصدير والرندر</div>
-          <div class="page-sub" data-i18n="p4_sub">يتم تلقائياً تصدير الفيديو الكامل + ملف الترجمة SRT + فصول اليوتيوب + الصورة المصغرة.</div>
-        </div>
-
-        <div class="card" id="renderSummaryCard" style="font-weight:600; color:var(--text);"></div>
-
-        <div class="card">
-          <div class="grid-2" style="margin-bottom:14px;">
-            <div class="field" style="margin-bottom:0;">
-              <label data-i18n="export_mode">وضع التصدير</label>
-              <select id="exportMode">
-                <option value="both">Clips + Full Merged Video</option>
-                <option value="full_only">Full Merged Video Only</option>
-                <option value="separate">Separate Clips Only</option>
-              </select>
-            </div>
-            <div class="row" style="align-items:flex-end;">
-              <label class="toggle-item" style="flex:1;">
-                <span data-i18n="resume_render">استكمال الرندر</span>
-                <div class="switch"><input type="checkbox" id="chkResume" /><span class="slider"></span></div>
+              <label class="toggle-chip" style="padding:5px 10px">
+                <input type="checkbox" id="q-shorts" checked />
+                <span data-i18n="q_shorts_lbl">توليد Short تلقائي</span>
               </label>
-              <label class="toggle-item" style="flex:1;">
-                <span data-i18n="shorts_9x16">شورتس 9:16</span>
-                <div class="switch"><input type="checkbox" id="chkShorts" /><span class="slider"></span></div>
-              </label>
+              <button id="btn-queue-add" class="btn btn-sm btn-cyan" data-i18n="add_queue_btn">+ إضافة للطابور</button>
             </div>
+
+            <div id="queue-list" class="list-stack"></div>
           </div>
 
-          <div class="row" style="margin-bottom:16px;">
-            <button class="btn btn-green btn-lg" id="btnRenderAll" style="flex:2;" data-i18n="render_all">رندر كل المشاهد</button>
-            <button class="btn btn-lg" id="btnRenderOne" style="flex:1;" data-i18n="render_one">رندر المشهد المحدد</button>
-            <button class="btn btn-lg" id="btnMergeNow" style="flex:1;" data-i18n="merge_now">دمج الكليبات</button>
-            <button class="btn btn-lg" id="btnOpenFolder" style="flex:1;" data-i18n="open_folder">فتح المجلد</button>
-          </div>
-
-          <div class="row">
-            <div class="progress-track" style="flex:1;"><div class="progress-fill" id="progressFill"></div></div>
-            <strong id="progressPct" style="min-width:44px; text-align:center;">0%</strong>
-          </div>
-          <div id="progressStatus" style="font-size:12.5px; color:var(--muted); margin-top:8px;">Ready</div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">🎬 Episode Pipeline &amp; Render Queue</div>
-          <div class="grid-2" style="margin-bottom:12px;">
-            <div class="field" style="margin-bottom:0;">
-              <label>Topic</label>
-              <input id="pipeTopic" type="text" placeholder="e.g. What is inside a black hole?" />
-            </div>
-            <div class="field" style="margin-bottom:0;">
-              <label>Project name</label>
-              <input id="pipeProject" type="text" placeholder="black_hole_episode" />
-            </div>
-          </div>
-          <div class="row" style="margin-bottom:12px;">
-            <button class="btn btn-green btn-lg" id="btnRunPipeline" style="flex:2;">Run full episode</button>
-            <button class="btn btn-lg" id="btnQueueAdd" style="flex:1;">Add to queue</button>
-            <button class="btn btn-lg" id="btnQueueRun" style="flex:1;">Run queue</button>
-            <label class="toggle-item" style="flex:1;">
-              <span>Make Short</span>
-              <div class="switch"><input type="checkbox" id="chkPipeShorts" checked /><span class="slider"></span></div>
-            </label>
-          </div>
-          <div id="pipelineStatus" style="font-size:12.5px; color:var(--muted);">Idle</div>
-          <div id="queueList" style="font-size:12.5px; margin-top:8px;"></div>
-          <div class="row" style="margin-top:14px;">
-            <button class="btn" id="btnVoiceQc" style="flex:1;">🎙 Voice QC (project above)</button>
-            <input id="analyticsCsv" type="text" placeholder="retention.csv inside project folder" style="flex:2;" />
-            <button class="btn" id="btnAnalytics" style="flex:1;">📉 Retention</button>
-          </div>
-          <div id="pipelineReport" style="font-size:12.5px; color:var(--muted); margin-top:8px; white-space:pre-wrap;"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-title" data-i18n="live_log">السجل المباشر</div>
-          <div class="console-log" id="consoleLog"></div>
-        </div>
-      </section>
-
-      <!-- PAGE 5: YOUTUBE GROWTH STUDIO -->
-      <section class="page" id="page-youtube">
-        <div class="page-header">
-          <div class="page-title">🚀 YouTube Growth Studio</div>
-          <div class="page-sub">High-CTR Thumbnail Studio, Auto YouTube SEO Pack, and Built-in End Screen Outro.</div>
-        </div>
-
-        <div class="grid-2" style="align-items:start;">
-          <!-- High-CTR Thumbnail Studio -->
           <div class="card">
-            <div class="card-title">🎨 High-CTR Thumbnail Studio (1280×720)</div>
-            <div class="grid-2">
-              <div class="field">
-                <label>Hook Text (2–4 Bold Words)</label>
-                <input type="text" id="thumbHook" dir="ltr" value="TIME STOPS?" placeholder="TIME STOPS?" />
-              </div>
-              <div class="field">
-                <label>Top Badge</label>
-                <input type="text" id="thumbBadge" dir="ltr" value="ASTROLAB" placeholder="ASTROLAB" />
-              </div>
+            <div class="card-head">
+              <h2 class="card-title" data-i18n="analytics_title">تحليل احتفاظ الجمهور (YouTube CSV)</h2>
             </div>
-            <div class="field">
-              <label>Bottom Subtitle (Optional)</label>
-              <input type="text" id="thumbSub" dir="ltr" value="The Physics Nobody Explains" placeholder="The Physics Nobody Explains" />
-            </div>
-            <div class="grid-2">
-              <div class="field">
-                <label>Character</label>
-                <select id="thumbChar">
-                  <option value="doc">Astro (Host)</option>
-                  <option value="guest">Current Episode Guest</option>
-                </select>
-              </div>
-              <div class="field">
-                <label>Expression</label>
-                <select id="thumbEmotion">
-                  <option value="shocked">Shocked</option>
-                  <option value="amazed">Amazed</option>
-                  <option value="mind_blown">Mind Blown</option>
-                  <option value="excited">Excited</option>
-                  <option value="laughing">Laughing</option>
-                </select>
-              </div>
-            </div>
-            <div class="field">
-              <label>Background Photo (Optional NASA / Local Image)</label>
-              <div class="row">
-                <input type="text" id="thumbBgPath" dir="ltr" placeholder="Leave empty for dramatic deep-space gradient..." />
-                <button class="btn btn-sm" id="btnBrowseThumbBg">Browse</button>
-              </div>
-            </div>
-            <button class="btn btn-primary" id="btnGenThumb" style="width:100%; margin-bottom:12px;">✨ Generate High-CTR Thumbnail</button>
-            <div style="border-radius:12px; overflow:hidden; border:1px solid var(--border); background:#040712; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center;">
-              <img id="thumbPreviewImg" style="width:100%; height:100%; object-fit:cover; display:none;" />
-              <span id="thumbPreviewHint" style="color:var(--muted); font-size:13px;">Click Generate to preview your 1280×720 thumbnail</span>
-            </div>
-          </div>
 
-          <!-- End Screen Outro + Viral SEO Pack -->
-          <div style="display:flex; flex-direction:column; gap:16px;">
-            <div class="card">
-              <div class="card-title">🎬 YouTube End Screen Outro (Last 6.5s)</div>
-              <label class="toggle-item" style="margin-bottom:12px;">
-                <span>Append YouTube End Screen (2 Video Slots + Subscribe Ring)</span>
-                <div class="switch"><input type="checkbox" id="chkEndScreen" checked /><span class="slider"></span></div>
-              </label>
-              <div class="field" style="margin-bottom:0;">
-                <label>Next-Video Teaser Hook</label>
-                <input type="text" id="endScreenHook" dir="ltr" placeholder="WAIT... WHAT HAPPENS WHEN TWO BLACK HOLES COLLIDE?" />
+            <div class="field">
+              <label class="field-label" data-i18n="csv_path_lbl">ملف CSV داخل مجلد المشروع</label>
+              <div class="row-nowrap">
+                <input id="an-csv-path" class="input ltr" placeholder="output/astro_demo/retention.csv" />
+                <button id="btn-browse-csv" class="btn btn-sm">...</button>
+                <button id="btn-run-analytics" class="btn btn-sm btn-primary" data-i18n="analyze_btn">تحليل وحفظ للمخرج</button>
               </div>
             </div>
 
-            <div class="card">
-              <div class="row" style="justify-content:space-between; margin-bottom:12px;">
-                <div class="card-title" style="margin-bottom:0;">📈 Auto YouTube SEO Pack</div>
-                <button class="btn btn-primary btn-sm" id="btnGenSeo">⚡ Generate SEO Pack</button>
-              </div>
-              <div class="field">
-                <label>3 High-CTR Titles (Click to Copy)</label>
-                <div id="seoTitlesBox" style="display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--muted);">
-                  Click "Generate SEO Pack" to create viral titles, description, tags &amp; pinned comment.
-                </div>
-              </div>
-              <div class="field">
-                <div class="row" style="justify-content:space-between;">
-                  <label>YouTube Description</label>
-                  <button class="btn btn-sm" id="btnCopySeoDesc">Copy</button>
-                </div>
-                <textarea id="seoDesc" dir="ltr" rows="4" placeholder="Ready-to-paste description with chapters & hashtags..."></textarea>
-              </div>
-              <div class="field">
-                <div class="row" style="justify-content:space-between;">
-                  <label>YouTube Tags</label>
-                  <button class="btn btn-sm" id="btnCopySeoTags">Copy</button>
-                </div>
-                <input type="text" id="seoTags" dir="ltr" placeholder="astrophysics, black holes, space documentary..." />
-              </div>
-              <div class="field" style="margin-bottom:0;">
-                <div class="row" style="justify-content:space-between;">
-                  <label>Pinned Comment (Boosts Engagement)</label>
-                  <button class="btn btn-sm" id="btnCopySeoComment">Copy</button>
-                </div>
-                <input type="text" id="seoComment" dir="ltr" placeholder="Engaging question to pin in comments..." />
-              </div>
+            <div class="kpi-strip">
+              <div class="kpi-box"><span data-i18n="kpi_hook">احتفاظ أول 30ث</span><strong id="kpi-hook-val">--</strong></div>
+              <div class="kpi-box"><span data-i18n="kpi_avg">متوسط الاحتفاظ</span><strong id="kpi-avg-val">--</strong></div>
+              <div class="kpi-box"><span data-i18n="kpi_dur">المدة</span><strong id="kpi-dur-val">--</strong></div>
             </div>
+
+            <div id="retention-chart-box" class="chart-box">
+              <span style="color:var(--text-muted);font-size:12.5px" data-i18n="chart_placeholder">ارفع ملف CSV من YouTube Studio لعرض منحنى الاحتفاظ ونقاط الهبوط</span>
+            </div>
+
+            <div id="analytics-recs" class="list-stack"></div>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- FOOTER TELEMETRY -->
-    <footer class="footer">
-      <div class="row" style="gap:18px;">
-        <span class="status-pill"><span class="dot-off" id="vsDot"></span><span id="vsStatusTxt">VoiceStudio: Offline</span></span>
-        <span id="ramStatusTxt">RAM: --</span>
-        <span id="estDurTxt">Est. Video: 00:00</span>
+    <!-- Bottom Live Console Drawer -->
+    <footer id="console-drawer" class="console-drawer">
+      <div id="console-bar" class="console-bar">
+        <span class="dot" id="dot-job"></span>
+        <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
+        <span class="mono" style="font-size:11.5px;color:var(--gold)" id="progress-pct">0%</span>
+        <span class="console-status" id="console-status">Ready</span>
+        <span class="kbd" id="console-toggle-lbl">▲ Logs</span>
       </div>
-      <div class="row" style="gap:8px;">
-        <select id="themeSelect" style="width:145px; padding:3px 8px; font-size:11.5px;">
-          <option value="blue">Observatory Blue</option>
-          <option value="cyan">Mission Control Cyan</option>
-          <option value="gold">Event Horizon Gold</option>
-        </select>
-      </div>
+      <div id="console-logs" class="console-logs"></div>
     </footer>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <!-- Command Palette Modal (Ctrl+K) -->
+  <div id="cmd-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="cmd-palette">
+      <input id="cmd-input" class="cmd-input" placeholder="اكتب أمراً... (رندر، معاينة، شورتس، حفظ)" />
+      <div id="cmd-list" class="cmd-list"></div>
+    </div>
+  </div>
 
-  <script>
-    const EMOTIONS = ["neutral","playful","excited","amazed","laughing","shocked","confused","skeptical","sarcastic","angry","facepalm"];
-    const I18N = {
-      ar: {
-        save:"حفظ", brand_sub:"مختبر وثائقيات الفيزياء الفلكية",
-        nav_script:"السكريبت والإخراج", nav_board:"المشاهد والتعديل", nav_audio:"الصوت والموسيقى", nav_render:"التصدير والرندر",
-        p1_title:"السكريبت والمخرج الذكي", p1_sub:"اكتب موضوع الحلقة ليولّد السكريبت تلقائياً، أو الصق سكريبتك وشغّل المخرج الذكي.",
-        gen_script_hdr:"توليد السكريبت بالذكاء الاصطناعي (اكتب الموضوع بس)", gen_script_btn:"توليد السكريبت",
-        project_name:"اسم المشروع", episode_title:"عنوان الحلقة", script_lbl:"نص السكريبت (إنجليزي)", inst_lbl:"توجيهات إضافية للمخرج (اختياري)",
-        run_dir:"تشغيل المخرج الذكي", offline_fast:"تقسيم أوفلاين سريع",
-        scenes_lbl:"مشاهد الحلقة", add_scene:"+ مشهد", import_storyboard:"استيراد ستوري بورد", tab_basic:"الأساسي", tab_science:"السبورة والعلم", tab_adv:"متقدم",
-        dlg_lbl:"نص الحوار (إنجليزي)", f_speaker:"المتحدث", f_mode:"نمط المشهد", f_bg:"الخلفية", f_sfx:"المؤثر الصوتي",
-        f_hem:"تعبير المحاور", f_gem:"تعبير الضيف", formula_bank:"مكتبة المعادلات الجاهزة", wb_eq:"نص السبورة / معادلات LaTeX",
-        f_sim:"محاكاة السبورة الحية", chart_lbl:"رسم بياني مقارن", f_chapter:"الفصل", f_citation:"المرجع العلمي",
-        board_media:"وسائط السبورة (صورة / فيديو)", browse:"اختيار", gen_sketch:"توليد رسم",
-        nasa_search_lbl:"صور حقيقية من مكتبة NASA / جيمس ويب (بدون حقوق طبع)", nasa_search_btn:"بحث NASA",
-        f_cam:"حركة الكاميرا", f_move:"حركة الشخصية", f_prop:"أيقونة منبثقة", delay_lbl:"تأخير السبورة (ثانية)", cust_aud:"ملف صوت مخصص للمشهد",
-        apply_clip:"حفظ تعديلات المشهد", live_preview:"معاينة المشهد",
-        p3_title:"الصوت والموسيقى والإخراج البصري", p3_sub:"اختر ضيف الحلقة، محرك الصوت (Kokoro أو VoiceStudio)، وموسيقى الخلفية.",
-        cast_hdr:"الشخصيات والأصوات", ep_guest:"ضيف الحلقة", lock_guest:"تثبيت ضيف واحد فقط للحلقة", voice_eng:"محرك الصوت",
-        host_voice:"صوت المحاور (Astro)", guest_voice:"صوت الضيف", music_hdr:"الموسيقى والعناصر البصرية",
-        music_style:"نوع موسيقى الخلفية", music_vol:"مستوى الموسيقى", custom_music:"ملف موسيقى مخصص (اختياري)",
-        captions:"ترجمة متحركة", bg_music:"موسيقى الخلفية", chapter_bar:"شريط الفصول", crossfades:"انتقالات ناعمة",
-        title_card:"مقدمة الحلقة", lively_mode:"حيوية عالية", recap_card:"ملخص النهاية", nameplates:"شريط الاسم",
-        char_fx_hdr:"مميزات الشخصيات والتخصيص (تقدر تقفل أي ميزة لكل فيديو)",
-        fx_rim:"إضاءة وتظليل كوني (Rim Lighting)", fx_props:"أدوات حية ومؤشر ليزر", fx_react:"تفاعل المستمع الذكي",
-        fx_sec:"حركة ثانوية للشعر والسماعة", fx_mics:"مايك بودكاست استوديو", fx_custom:"تفعيل تخصيص ألوان الشخصيات",
-        c_host_outfit:"لبس المحاور", c_host_hair:"شعر المحاور", c_guest_outfit:"لبس الضيف", c_guest_hair:"شعر الضيف", c_host_glasses:"نظارة للمحاور",
-        p4_title:"التصدير والرندر", p4_sub:"يتم تلقائياً تصدير الفيديو الكامل + ملف الترجمة SRT + فصول اليوتيوب + الصورة المصغرة.",
-        export_mode:"وضع التصدير", resume_render:"استكمال الرندر", shorts_9x16:"شورتس 9:16",
-        render_all:"رندر كل المشاهد", render_one:"رندر المشهد المحدد", merge_now:"دمج الكليبات", open_folder:"فتح المجلد", live_log:"السجل المباشر"
-      },
-      en: {
-        save:"Save", brand_sub:"Astrophysics Documentary Lab",
-        nav_script:"Script & AI", nav_board:"Storyboard", nav_audio:"Audio & Music", nav_render:"Render & Export",
-        p1_title:"Script & AI Director", p1_sub:"Enter a topic to generate a full documentary script, or paste your own and run the AI Director.",
-        gen_script_hdr:"AI Script Generator (From Topic)", gen_script_btn:"Generate Script",
-        project_name:"Project Name", episode_title:"Episode Title", script_lbl:"Dialogue Script (English)", inst_lbl:"Director Instructions (Optional)",
-        run_dir:"Run AI Director", offline_fast:"Fast Offline Split",
-        scenes_lbl:"Storyboard Scenes", add_scene:"+ Scene", import_storyboard:"Import Storyboard", tab_basic:"Basic", tab_science:"Board & Science", tab_adv:"Advanced",
-        dlg_lbl:"Dialogue Text", f_speaker:"Speaker", f_mode:"Scene Mode", f_bg:"Background", f_sfx:"SFX",
-        f_hem:"Host Emotion", f_gem:"Guest Emotion", formula_bank:"Astrophysics Formula Bank", wb_eq:"Whiteboard / LaTeX Equations",
-        f_sim:"Live Board Simulation", chart_lbl:"Data Comparison Chart", f_chapter:"Chapter", f_citation:"Citation",
-        board_media:"Board Media (Image / Video)", browse:"Browse", gen_sketch:"AI Sketch",
-        nasa_search_lbl:"NASA & James Webb Real Photos (Public Domain)", nasa_search_btn:"Search NASA",
-        f_cam:"Camera", f_move:"Movement", f_prop:"Pop-up Icon", delay_lbl:"Board Reveal Delay (s)", cust_aud:"Custom Scene Audio",
-        apply_clip:"Save Scene Changes", live_preview:"Preview Scene",
-        p3_title:"Audio, Cast & Visual Polish", p3_sub:"Choose your episode guest, voice engine (Kokoro or VoiceStudio), and background soundtrack.",
-        cast_hdr:"Cast & Voices", ep_guest:"Episode Guest", lock_guest:"Lock 1 Guest per Episode", voice_eng:"Voice Engine",
-        host_voice:"Host Voice (Astro)", guest_voice:"Guest Voice", music_hdr:"Music & Visuals",
-        music_style:"Background Music Style", music_vol:"Music Volume", custom_music:"Custom Music File (Optional)",
-        captions:"Animated Captions", bg_music:"Background Music", chapter_bar:"Chapter Bar", crossfades:"Smooth Crossfades",
-        title_card:"Episode Title Card", lively_mode:"Lively Energy", recap_card:"Closing Recap Card", nameplates:"Nameplates",
-        char_fx_hdr:"Character FX & Customizer (Toggle Per Video)",
-        fx_rim:"Cosmic Rim Lighting", fx_props:"Held Props & Laser Pointer", fx_react:"Active Listener Reactions",
-        fx_sec:"Secondary Hair & Gear Motion", fx_mics:"Studio Podcast Microphones", fx_custom:"Enable Custom Character Colors",
-        c_host_outfit:"Host Hoodie", c_host_hair:"Host Hair", c_guest_outfit:"Guest Outfit", c_guest_hair:"Guest Hair", c_host_glasses:"Host Glasses",
-        p4_title:"Render & Export", p4_sub:"Automatically exports full video, SRT subtitles, YouTube chapters, and 1280x720 thumbnail.",
-        export_mode:"Export Mode", resume_render:"Resume Render", shorts_9x16:"Export 9:16 Shorts",
-        render_all:"Render All Scenes", render_one:"Render Selected", merge_now:"Merge Clips", open_folder:"Open Folder", live_log:"Live Output Log"
-      }
-    };
+  <div id="toast-host" class="toast-host" aria-live="polite"></div>
+  <audio id="studio-audio" style="display:none"></audio>
 
-    let lang = "ar";
-    let appState = {};
-    let meta = {};
-    let selectedIdx = 0;
-    let musicPlaying = false;
-
-    const $ = (id) => document.getElementById(id);
-
-    function showToast(msg) {
-      const t = $("toast");
-      t.textContent = msg;
-      t.classList.add("show");
-      clearTimeout(t._timer);
-      t._timer = setTimeout(() => t.classList.remove("show"), 2600);
-    }
-
-    function applyLang(l) {
-      lang = l;
-      document.documentElement.lang = l;
-      document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
-      $("btnLangToggle").textContent = l === "ar" ? "English" : "العربية";
-      document.querySelectorAll("[data-i18n]").forEach(el => {
-        const k = el.getAttribute("data-i18n");
-        if (I18N[l][k]) el.textContent = I18N[l][k];
-      });
-    }
-
-    function fillSelect(el, items, getVal = x => x, getLbl = x => x) {
-      el.innerHTML = "";
-      items.forEach(item => {
-        const opt = document.createElement("option");
-        opt.value = getVal(item);
-        opt.textContent = getLbl(item);
-        el.appendChild(opt);
-      });
-    }
-
-    function escHtml(v) {
-      return String(v ?? "").replace(/[&<>"']/g, ch => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-      }[ch]));
-    }
-
-    async function api(url, opts = {}) {
-      const res = await fetch(url, {
-        headers: { "Content-Type": "application/json" },
-        ...opts,
-      });
-      let data = null;
-      try { data = await res.json(); } catch (_) { /* non-JSON response */ }
-      if (!res.ok) {
-        throw new Error((data && data.error) || `Request failed (${res.status})`);
-      }
-      return data;
-    }
-
-    function collectStateFromUI() {
-      applyCurrentClipEdits(false);
-      appState.project_name = $("projectName").value.trim() || "astro_demo";
-      appState.episode_title = $("episodeTitle").value.trim();
-      appState.script_text = $("scriptText").value;
-      appState.instructions = $("directorInst").value.trim();
-      appState.academic_level = $("academicLevel").value;
-      appState.backend = $("directorBackend").value;
-      appState.gemini_model = $("geminiModel").value;
-      appState.episode_guest = $("episodeGuest").value;
-      appState.lock_guest = $("chkLockGuest").checked;
-      appState.voice_engine = $("voiceEngine").value;
-      appState.host_voice = $("hostVoice").value;
-      appState.guest_voice = $("guestVoice").value;
-      appState.music_style = $("musicStyle").value;
-      appState.music_volume = Number($("musicVol").value) / 100.0;
-      appState.custom_music_path = $("customMusicPath").value.trim();
-      appState.show_captions = $("chkCaptions").checked;
-      appState.bg_music_enabled = $("chkBgMusic").checked;
-      appState.show_chapter_bar = $("chkChapterBar").checked;
-      appState.smooth_transitions = $("chkCrossfades").checked;
-      appState.include_title_card = $("chkTitleCard").checked;
-      appState.lively_mode = $("chkLively").checked;
-      appState.include_summary_card = $("chkSummaryCard").checked;
-      appState.include_end_screen = $("chkEndScreen").checked;
-      appState.end_screen_hook = $("endScreenHook").value.trim();
-      appState.show_nameplates = $("chkNameplates").checked;
-      appState.export_mode = $("exportMode").value;
-      appState.resume_render = $("chkResume").checked;
-      appState.export_shorts_9x16 = $("chkShorts").checked;
-      appState.char_fx = {
-        rim_lighting: $("chkFxRim").checked,
-        held_props: $("chkFxProps").checked,
-        listener_react: $("chkFxReact").checked,
-        secondary_motion: $("chkFxSec").checked,
-        podcast_mics: $("chkFxMics").checked,
-        custom_colors: $("chkFxCustom").checked,
-        host_outfit: $("colHostOutfit").value,
-        host_hair: $("colHostHair").value,
-        host_glasses: $("chkHostGlasses").checked,
-        guest_outfit: $("colGuestOutfit").value,
-        guest_hair: $("colGuestHair").value,
-        caption_style: $("capStyle").value || "cosmic_gold",
-        caption_pos: $("capPos").value || "bottom",
-        caption_size: $("capSize").value || "medium",
-      };
-      return appState;
-    }
-
-    function applyStateToUI(st) {
-      appState = st;
-      $("projectName").value = st.project_name || "astro_demo";
-      $("episodeTitle").value = st.episode_title || "";
-      $("scriptText").value = st.script_text || "";
-      $("directorInst").value = st.instructions || "";
-      $("academicLevel").value = st.academic_level || "university";
-      $("directorBackend").value = st.backend || "gemini";
-      if (st.gemini_model) $("geminiModel").value = st.gemini_model;
-      $("episodeGuest").value = st.episode_guest || "dr_nova";
-      if ($("episodeGuestTop")) $("episodeGuestTop").value = st.episode_guest || "dr_nova";
-      $("chkLockGuest").checked = st.lock_guest !== false;
-      $("voiceEngine").value = st.voice_engine || "kokoro";
-      if (st.host_voice) $("hostVoice").value = st.host_voice;
-      if (st.guest_voice) $("guestVoice").value = st.guest_voice;
-      $("musicStyle").value = st.music_style || "interstellar_organ";
-      const mv = Math.round((st.music_volume ?? 0.18) * 100);
-      $("musicVol").value = mv;
-      $("musicVolVal").textContent = mv + "%";
-      $("customMusicPath").value = st.custom_music_path || "";
-      $("chkCaptions").checked = st.show_captions !== false;
-      $("chkBgMusic").checked = st.bg_music_enabled !== false;
-      $("chkChapterBar").checked = st.show_chapter_bar !== false;
-      $("chkCrossfades").checked = st.smooth_transitions !== false;
-      $("chkTitleCard").checked = st.include_title_card !== false;
-      $("chkLively").checked = st.lively_mode !== false;
-      $("chkSummaryCard").checked = st.include_summary_card !== false;
-      $("chkEndScreen").checked = st.include_end_screen !== false;
-      $("endScreenHook").value = st.end_screen_hook || "";
-      $("chkNameplates").checked = !!st.show_nameplates;
-      $("exportMode").value = st.export_mode || "both";
-      $("chkResume").checked = !!st.resume_render;
-      $("chkShorts").checked = !!st.export_shorts_9x16;
-      const fx = st.char_fx || {};
-      $("chkFxRim").checked = fx.rim_lighting !== false;
-      $("chkFxProps").checked = fx.held_props !== false;
-      $("chkFxReact").checked = fx.listener_react !== false;
-      $("chkFxSec").checked = fx.secondary_motion !== false;
-      $("chkFxMics").checked = fx.podcast_mics !== false;
-      $("chkFxCustom").checked = !!fx.custom_colors;
-      $("colHostOutfit").value = fx.host_outfit || "#344B75";
-      $("colHostHair").value = fx.host_hair || "#2B2A33";
-      $("chkHostGlasses").checked = !!fx.host_glasses;
-      $("colGuestOutfit").value = fx.guest_outfit || "#4A3F6B";
-      $("colGuestHair").value = fx.guest_hair || "#3A2A24";
-      $("capStyle").value = fx.caption_style || "cosmic_gold";
-      $("capPos").value = fx.caption_pos || "bottom";
-      $("capSize").value = fx.caption_size || "medium";
-      selectedIdx = 0;
-      renderSceneList();
-      if ((appState.clips || []).length) loadClipToInspector(0);
-      updateSummaries();
-    }
-
-    function renderTimeline() {
-      const track = $("sceneTimeline");
-      if (!track) return;
-      track.innerHTML = "";
-      const clips = appState.clips || [];
-      if (!clips.length) {
-        track.innerHTML = `<div class="tl-empty">${lang === "ar" ? "لا مشاهد بعد — ولّد سكريبت أو استورد ستوري بورد" : "No scenes yet — generate a script or import a storyboard"}</div>`;
-        return;
-      }
-      clips.forEach((c, i) => {
-        const mode = c.mode || "two_shot";
-        const kind = (mode.includes("whiteboard") || mode === "chapter_card")
-          ? "board" : ((c.speaker || "doc") === "friend" ? "guest" : "host");
-        const words = Math.max(3, String(c.text || "").trim().split(/\s+/).filter(Boolean).length);
-        const label = (c.chapter || "").trim() || mode;
-        const div = document.createElement("div");
-        div.className = "tl-clip " + kind + (i === selectedIdx ? " active" : "");
-        div.style.flex = `${words} 1 0`;
-        div.title = String(c.text || "");
-        div.innerHTML = `<strong>${i + 1}</strong> ${escHtml(label)}<br>${escHtml(String(c.text || "").slice(0, 42))}`;
-        div.onclick = () => {
-          applyCurrentClipEdits(false);
-          selectedIdx = i;
-          renderSceneList();
-          loadClipToInspector(i);
-          const item = $("sceneList").children[i];
-          if (item) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        };
-        track.appendChild(div);
-      });
-      const active = track.children[selectedIdx];
-      if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-
-    function renderSceneList() {
-      const box = $("sceneList");
-      box.innerHTML = "";
-      (appState.clips || []).forEach((c, i) => {
-        const div = document.createElement("div");
-        div.className = "scene-item" + (i === selectedIdx ? " active" : "");
-        const spk = (c.speaker || "doc") === "doc" ? "Astro" : "Guest";
-        div.innerHTML = `
-          <div class="scene-meta">
-            <span>#${String(i + 1).padStart(2, "0")} • ${spk}</span>
-            <span class="scene-badge">${escHtml(c.mode || "two_shot")}</span>
-          </div>
-          <div class="scene-text" dir="ltr">${escHtml((c.text || "").slice(0, 60))}</div>
-        `;
-        div.onclick = () => {
-          applyCurrentClipEdits(false);
-          selectedIdx = i;
-          renderSceneList();
-          loadClipToInspector(i);
-        };
-        box.appendChild(div);
-      });
-      renderTimeline();
-      updateSummaries();
-    }
-
-    function loadClipToInspector(idx) {
-      const c = (appState.clips || [])[idx];
-      if (!c) return;
-      $("clipText").value = c.text || "";
-      $("clipSpeaker").value = c.speaker || "doc";
-      $("clipMode").value = c.mode || "two_shot";
-      $("clipBg").value = c.background || "observatory_lounge";
-      $("clipSfx").value = c.sfx || "";
-      $("clipDocEm").value = c.doc_emotion || "neutral";
-      $("clipFrEm").value = c.friend_emotion || "neutral";
-      $("clipWb").value = c.whiteboard_text || "";
-      $("clipSim").value = c.board_sim || "";
-      $("clipChart").value = c.chart_data || "";
-      $("clipChapter").value = c.chapter || "";
-      $("clipCitation").value = c.citation || "";
-      $("clipQuiz").value = c.quiz_card || "";
-      $("clipMedia").value = c.whiteboard_image || "";
-      $("clipCam").value = c.camera || "auto_speaker_focus";
-      $("clipMove").value = c.move_action || "none";
-      $("clipProp").value = c.prop_icon || "";
-      $("clipDelay").value = c.board_reveal_delay ?? 0.0;
-      $("clipCustomAudio").value = c.custom_audio || "";
-      const tl = $("transportLabel");
-      if (tl) tl.textContent = `${lang === "ar" ? "مشهد" : "Scene"} ${idx + 1} / ${(appState.clips || []).length} • ${c.mode || "two_shot"}`;
-      renderTimeline();
-    }
-
-    function applyCurrentClipEdits(notify = true) {
-      const c = (appState.clips || [])[selectedIdx];
-      if (!c) return;
-      c.text = $("clipText").value.trim();
-      c.speaker = $("clipSpeaker").value;
-      c.mode = $("clipMode").value;
-      c.background = $("clipBg").value;
-      c.sfx = $("clipSfx").value;
-      c.doc_emotion = $("clipDocEm").value;
-      c.friend_emotion = $("clipFrEm").value;
-      c.whiteboard_text = $("clipWb").value;
-      c.board_sim = $("clipSim").value;
-      c.chart_data = $("clipChart").value.trim();
-      c.chapter = $("clipChapter").value.trim();
-      c.citation = $("clipCitation").value.trim();
-      c.quiz_card = $("clipQuiz").value.trim();
-      c.whiteboard_image = $("clipMedia").value.trim();
-      c.camera = $("clipCam").value;
-      c.move_action = $("clipMove").value;
-      c.prop_icon = $("clipProp").value;
-      c.board_reveal_delay = parseFloat($("clipDelay").value || "0") || 0.0;
-      c.custom_audio = $("clipCustomAudio").value.trim();
-      if (notify) {
-        renderSceneList();
-        saveSession(false);
-        showToast(lang === "ar" ? "تم حفظ تعديلات المشهد" : "Scene saved");
-      }
-    }
-
-    function estimateDurationSec() {
-      let s = $("chkTitleCard").checked ? 2.6 : 0;
-      (appState.clips || []).forEach(c => {
-        if (c.mode === "chapter_card") s += 1.8;
-        else s += Math.max(2.2, ((c.text || "").trim().split(/\s+/).filter(Boolean).length / 2.45) + 0.5);
-      });
-      if ($("chkSummaryCard").checked && (appState.clips || []).length) s += 3.8;
-      return Math.round(s);
-    }
-
-    function fmtMMSS(sec) {
-      const m = Math.floor(sec / 60), s = sec % 60;
-      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-    }
-
-    function updateSummaries() {
-      const n = (appState.clips || []).length;
-      const dur = fmtMMSS(estimateDurationSec());
-      $("sidebarStatus").textContent = `${n} scenes • ~${dur} • Auto-Save`;
-      $("estDurTxt").textContent = `Est. Video: ~${dur}`;
-      const proj = $("projectName").value.trim() || "astro_demo";
-      const eng = $("voiceEngine").value;
-      const ms = $("musicStyle").value;
-      const mv = $("musicVol").value;
-      $("renderSummaryCard").textContent = `${proj}   •   ${n} Scenes   •   ~${dur}   •   Voice: ${eng}   •   Music: ${ms} (${mv}%)`;
-    }
-
-    async function saveSession(toast = true) {
-      const st = collectStateFromUI();
-      const r = await api("/api/save", { method: "POST", body: JSON.stringify(st) });
-      if (r.projects) {
-        fillSelect($("projectsSelect"), r.projects);
-        $("projectsSelect").value = st.project_name;
-      }
-      if (toast) showToast(lang === "ar" ? "تم حفظ المشروع بنجاح" : "Project saved");
-    }
-
-    function switchPage(pid) {
-      document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + pid));
-      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.page === pid));
-      if (pid === "render") updateSummaries();
-    }
-
-    async function refreshVoiceStudioVoices() {
-      $("btnRefreshVS").disabled = true;
-      const r = await api("/api/voicestudio/voices");
-      $("btnRefreshVS").disabled = false;
-      if (r.ok && r.voices.length) {
-        fillSelect($("hostVoice"), r.voices);
-        fillSelect($("guestVoice"), r.voices);
-        if (r.voices.length > 1) $("guestVoice").value = r.voices[1];
-        $("voiceEngine").value = "voicestudio";
-        showToast(lang === "ar" ? `تم تحميل ${r.voices.length} صوت من VoiceStudio` : `Loaded ${r.voices.length} VoiceStudio voices`);
-      } else {
-        showToast(lang === "ar" ? "تأكد إن برنامج VoiceStudio مفتوح" : (r.error || "VoiceStudio offline"));
-      }
-    }
-
-    async function previewVoiceSpeaker(speaker) {
-      const btn = speaker === "doc" ? $("btnTestHost") : $("btnTestGuest");
-      const voice = speaker === "doc" ? $("hostVoice").value : $("guestVoice").value;
-      const engine = $("voiceEngine").value === "voicestudio" ? "voicestudio" : "kokoro";
-      btn.disabled = true;
-      btn.textContent = "…";
-      const r = await api("/api/voice/preview", { method: "POST", body: JSON.stringify({ voice, speaker, engine }) });
-      btn.disabled = false;
-      btn.textContent = "▶";
-      if (r.ok) {
-        const player = $("audioPlayer");
-        player.src = r.url;
-        player.play();
-      } else {
-        alert(r.error || "Preview failed");
-      }
-    }
-
-    async function pollTelemetry() {
-      try {
-        const r = await api("/api/telemetry");
-        if (r.telemetry) {
-          const on = r.telemetry.voicestudio_online;
-          $("vsDot").className = on ? "dot-ok" : "dot-off";
-          $("vsStatusTxt").textContent = on ? "VoiceStudio: Online" : "VoiceStudio: Offline";
-          $("ramStatusTxt").textContent = `Free RAM: ${r.telemetry.free_gb.toFixed(1)} / ${r.telemetry.total_gb.toFixed(1)} GB`;
-        }
-        if (r.job) {
-          const pct = Math.round((r.job.progress || 0) * 100);
-          $("progressFill").style.width = pct + "%";
-          $("progressPct").textContent = pct + "%";
-          $("progressStatus").textContent = r.job.status || "Ready";
-          const busy = !!(r.job.rendering || r.job.pipeline_running || r.job.queue_running);
-          $("btnRunPipeline").disabled = busy;
-          $("btnQueueRun").disabled = busy;
-          $("pipelineStatus").textContent = r.job.pipeline_running ? "Pipeline running…"
-            : r.job.queue_running ? "Queue running…" : (r.job.status || "Idle");
-          refreshQueue();
-          $("btnRenderAll").disabled = !!r.job.rendering;
-          $("btnRenderOne").disabled = !!r.job.rendering;
-          const logEl = $("consoleLog");
-          const txt = (r.job.logs || []).join("\n");
-          if (logEl.textContent !== txt) {
-            logEl.textContent = txt;
-            logEl.scrollTop = logEl.scrollHeight;
-          }
-        }
-      } catch (e) {}
-    }
-
-    async function init() {
-      fillSelect($("clipDocEm"), EMOTIONS);
-      fillSelect($("clipFrEm"), EMOTIONS);
-
-      const data = await api("/api/bootstrap");
-      meta = data;
-      fillSelect($("projectsSelect"), data.projects || ["astro_demo"]);
-      function syncVoiceToSelectedGuest(gid, notify = true) {
-        if ($("voiceEngine").value !== "kokoro") return;
-        const g = (meta.guests || []).find(x => x.id === gid);
-        if (!g || !g.kokoro_voice) return;
-        const match = (meta.kokoro_voices || []).find(v => v.startsWith(g.kokoro_voice + " ") || v === g.kokoro_voice);
-        if (match) {
-          $("guestVoice").value = match;
-          appState.guest_voice = match;
-          if (notify) {
-            showToast(lang === "ar"
-              ? `تم ربط صوت ${g.name} تلقائياً (${g.kokoro_voice})`
-              : `Auto-bound voice for ${g.name} (${g.kokoro_voice})`);
-          }
-        }
-      }
-      fillSelect($("episodeGuest"), data.guests || [], g => g.id, g => g.label);
-      fillSelect($("episodeGuestTop"), data.guests || [], g => g.id, g => g.label);
-      $("episodeGuestTop").addEventListener("change", () => {
-        $("episodeGuest").value = $("episodeGuestTop").value;
-        syncVoiceToSelectedGuest($("episodeGuest").value, true);
-        saveSession(false);
-      });
-      $("episodeGuest").addEventListener("change", () => {
-        if ($("episodeGuestTop")) $("episodeGuestTop").value = $("episodeGuest").value;
-        syncVoiceToSelectedGuest($("episodeGuest").value, true);
-        saveSession(false);
-      });
-      fillSelect($("hostVoice"), data.kokoro_voices || []);
-      fillSelect($("guestVoice"), data.kokoro_voices || []);
-      fillSelect($("geminiModel"), data.gemini_models || ["Auto (Latest Flash)"]);
-      fillSelect($("clipSim"), data.board_sims || [""], x => x, x => x || "(None)");
-      fillSelect($("clipProp"), data.prop_icons || [""], x => x, x => x || "(None)");
-      fillSelect(
-        $("formulaBank"),
-        [{ label: "-- Choose Physics Formula --", wb: "", sim: "" }, ...(data.formulas || [])],
-        f => f.label,
-        f => f.label
-      );
-
-      applyStateToUI(data.session || {});
-      $("projectsSelect").value = appState.project_name || "astro_demo";
-      applyLang("ar");
-
-      // Events
-      document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchPage(b.dataset.page));
-      $("btnRenderTop").onclick = () => switchPage("render");
-      document.querySelectorAll(".subtab").forEach(t => {
-        t.onclick = () => {
-          document.querySelectorAll(".subtab").forEach(x => x.classList.toggle("active", x === t));
-          document.querySelectorAll(".subpanel").forEach(p => p.classList.toggle("active", p.id === "sub-" + t.dataset.subtab));
-        };
-      });
-
-      $("btnLangToggle").onclick = () => applyLang(lang === "ar" ? "en" : "ar");
-      $("btnSaveTop").onclick = () => saveSession(true);
-      $("themeSelect").onchange = (e) => document.documentElement.setAttribute("data-theme", e.target.value);
-      $("projectsSelect").onchange = async (e) => {
-        const r = await api("/api/project?name=" + encodeURIComponent(e.target.value));
-        if (r.session) { applyStateToUI(r.session); showToast("Loaded " + e.target.value); }
-      };
-
-      $("formulaBank").onchange = (e) => {
-        const found = (meta.formulas || []).find(f => f.label === e.target.value);
-        if (!found) return;
-        $("clipWb").value = found.wb;
-        if (found.sim) $("clipSim").value = found.sim;
-        $("clipMode").value = "whiteboard_ref";
-        if (!["astro_whiteboard","physics_chalkboard","star_map_board"].includes($("clipBg").value)) $("clipBg").value = "astro_whiteboard";
-        applyCurrentClipEdits(false);
-        showToast("Inserted: " + found.label);
-      };
-
-      $("btnAddScene").onclick = () => {
-        applyCurrentClipEdits(false);
-        appState.clips = appState.clips || [];
-        appState.clips.push({
-          mode: "two_shot", background: "observatory_lounge", speaker: "doc", guest: "",
-          text: "New dialogue line.", doc_emotion: "neutral", friend_emotion: "neutral", sfx: "", camera: "auto_speaker_focus"
-        });
-        selectedIdx = appState.clips.length - 1;
-        renderSceneList();
-        loadClipToInspector(selectedIdx);
-        saveSession(false);
-      };
-
-      $("btnImportStoryboard").onclick = () => $("storyboardFileInput").click();
-
-      $("storyboardFileInput").onchange = async (ev) => {
-        const btn = $("btnImportStoryboard");
-        const file = ev.target.files && ev.target.files[0];
-        ev.target.value = ""; // allow re-importing the same file later
-        if (!file) return;
-        btn.disabled = true;
-        try {
-          const parsed = JSON.parse(await file.text());
-          if (!Array.isArray(parsed)) throw new Error(lang === "ar" ? "الملف ليس قائمة مشاهد JSON" : "File is not a JSON list of scenes");
-          let clips = [];
-          try {
-            const r = await api("/api/storyboard/import", {
-              method: "POST", body: JSON.stringify({ clips: parsed }),
-            });
-            clips = r.clips || [];
-          } catch (serverErr) {
-            // Older server without the import endpoint: normalize locally
-            // with safe defaults so importing still works.
-            clips = parsed.filter(c => c && typeof c === "object" && String(c.text || "").trim()).map(c => ({
-              mode: c.mode || "two_shot",
-              background: c.background || "observatory_lounge",
-              speaker: c.speaker === "friend" ? "friend" : "doc",
-              guest: c.guest || "", chapter: c.chapter || "",
-              citation: c.citation || "", chart_data: c.chart_data || "",
-              show_nameplate: !!c.show_nameplate, text: String(c.text),
-              doc_emotion: c.doc_emotion || "neutral",
-              friend_emotion: c.friend_emotion || "neutral",
-              doc_arm: c.doc_arm || "explain_open", friend_arm: c.friend_arm || "rest",
-              sfx: c.sfx || "", prop_icon: c.prop_icon || "",
-              camera: c.camera || "auto_speaker_focus",
-              move_action: c.move_action || "none",
-              board_reveal_delay: Number(c.board_reveal_delay) || 0,
-              overlay_format: c.overlay_format || "green_screen",
-              board_sim: c.board_sim || "", whiteboard_text: c.whiteboard_text || "",
-            }));
-            if (!clips.length) throw serverErr;
-          }
-          if (!clips.length) throw new Error(lang === "ar" ? "الملف لا يحتوي مشاهد صالحة" : "No usable scenes in that file");
-          const existing = (appState.clips || []).length;
-          if (existing && !confirm(lang === "ar"
-              ? `استبدال ${existing} مشهد حالي بـ ${clips.length} مشهد من الملف؟`
-              : `Replace the current ${existing} scenes with ${clips.length} imported scenes?`)) {
-            return;
-          }
-          appState.clips = clips;
-          selectedIdx = 0;
-          renderSceneList();
-          loadClipToInspector(0);
-          updateSummaries();
-          await saveSession(false);
-          showToast(lang === "ar" ? `تم استيراد ${clips.length} مشهد` : `Imported ${clips.length} scenes`);
-        } catch (err) {
-          alert((lang === "ar" ? "فشل الاستيراد: " : "Import failed: ") + err.message);
-        } finally {
-          btn.disabled = false;
-        }
-      };
-
-      $("btnApplyClip").onclick = () => applyCurrentClipEdits(true);
-
-      $("btnLivePreview").onclick = async () => {
-        applyCurrentClipEdits(false);
-        const clip = (appState.clips || [])[selectedIdx];
-        if (!clip) return;
-        const btn = $("btnLivePreview");
-        btn.disabled = true;
-        btn.textContent = "…";
-        const chapters = [...new Set((appState.clips || []).map(c => (c.chapter || "").trim()).filter(Boolean))];
-        const r = await api("/api/preview_frame", {
-          method: "POST",
-          body: JSON.stringify({
-            clip,
-            default_guest: $("episodeGuest").value,
-            lock_guest: $("chkLockGuest").checked,
-            show_captions: $("chkCaptions").checked,
-            show_chapter_bar: $("chkChapterBar").checked,
-            chapters,
-            char_fx: collectStateFromUI().char_fx,
-          }),
-        });
-        btn.disabled = false;
-        btn.textContent = I18N[lang].live_preview;
-        if (r.ok) {
-          $("previewImg").src = r.url;
-          $("previewBox").classList.add("visible");
-        } else {
-          showToast(r.error || "Preview failed");
-        }
-      };
-
-      $("voiceEngine").onchange = () => {
-        if ($("voiceEngine").value === "voicestudio") {
-          refreshVoiceStudioVoices();
-        } else {
-          fillSelect($("hostVoice"), meta.kokoro_voices || []);
-          fillSelect($("guestVoice"), meta.kokoro_voices || []);
-        }
-        updateSummaries();
-      };
-      $("btnRefreshVS").onclick = refreshVoiceStudioVoices;
-      $("btnTestHost").onclick = () => previewVoiceSpeaker("doc");
-      $("btnTestGuest").onclick = () => previewVoiceSpeaker("friend");
-
-      $("musicVol").oninput = () => { $("musicVolVal").textContent = $("musicVol").value + "%"; updateSummaries(); };
-      $("btnTestMusic").onclick = () => {
-        const player = $("audioPlayer");
-        if (musicPlaying) {
-          player.pause();
-          musicPlaying = false;
-          $("btnTestMusic").textContent = "▶";
-          return;
-        }
-        const preset = $("musicStyle").value;
-        const path = $("customMusicPath").value.trim();
-        player.src = `/api/audio/music_preview?preset=${encodeURIComponent(preset)}&path=${encodeURIComponent(path)}&t=${Date.now()}`;
-        player.loop = true;
-        player.volume = Math.min(1, Number($("musicVol").value) / 60);
-        player.play();
-        musicPlaying = true;
-        $("btnTestMusic").textContent = "■";
-      };
-
-      $("btnBrowseMusic").onclick = async () => {
-        const r = await api("/api/browse", { method: "POST", body: JSON.stringify({ kind: "music" }) });
-        if (r.path) { $("customMusicPath").value = r.path; $("musicStyle").value = "custom"; }
-      };
-      $("btnBrowseMedia").onclick = async () => {
-        const r = await api("/api/browse", { method: "POST", body: JSON.stringify({ kind: "media" }) });
-        if (r.path) { $("clipMedia").value = r.path; }
-      };
-      async function runNasaSearch() {
-        const q = $("nasaQuery").value.trim() || "black hole";
-        const btn = $("btnSearchNasa");
-        const grid = $("nasaGrid");
-        btn.disabled = true; btn.textContent = "…";
-        const r = await api("/api/nasa/search?q=" + encodeURIComponent(q));
-        btn.disabled = false; btn.textContent = I18N[lang].nasa_search_btn;
-        grid.innerHTML = "";
-        if (!r.ok || !(r.items || []).length) {
-          grid.style.display = "none";
-          return showToast(r.error || "No NASA images found");
-        }
-        grid.style.display = "grid";
-        r.items.forEach(item => {
-          const tile = document.createElement("div");
-          tile.style.cssText = "cursor:pointer;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:#05080f;transition:transform 0.15s;";
-          tile.title = item.title;
-          tile.innerHTML = `<img src="${escHtml(item.thumb)}" style="width:100%;height:74px;object-fit:cover;display:block;" /><div style="padding:4px 6px;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(item.title)}</div>`;
-          tile.onmouseenter = () => tile.style.borderColor = "var(--accent)";
-          tile.onmouseleave = () => tile.style.borderColor = "var(--border)";
-          tile.onclick = async () => {
-            showToast(lang === "ar" ? "جاري تحميل صورة NASA..." : "Downloading NASA photo...");
-            const dl = await api("/api/nasa/download", {
-              method: "POST",
-              body: JSON.stringify({ url: item.thumb, nasa_id: item.nasa_id, project_name: $("projectName").value.trim() || "astro_demo" }),
-            });
-            if (dl.ok) {
-              $("clipMedia").value = dl.path;
-              $("clipMode").value = "whiteboard_ref";
-              if (!["astro_whiteboard","physics_chalkboard","star_map_board"].includes($("clipBg").value)) $("clipBg").value = "astro_whiteboard";
-              if (!$("clipCitation").value.trim()) $("clipCitation").value = `Ref: ${item.center || "NASA"}${item.year ? " (" + item.year + ")" : ""}`;
-              applyCurrentClipEdits(false);
-              saveSession(false);
-              showToast(lang === "ar" ? "تم ربط صورة NASA بالسبورة!" : "Attached NASA photo to board!");
-            } else {
-              showToast(dl.error || "Download failed");
-            }
-          };
-          grid.appendChild(tile);
-        });
-      }
-      $("btnSearchNasa").onclick = runNasaSearch;
-      $("nasaQuery").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runNasaSearch(); } };
-      $("btnBrowseAudio").onclick = async () => {
-        const r = await api("/api/browse", { method: "POST", body: JSON.stringify({ kind: "audio" }) });
-        if (r.path) { $("clipCustomAudio").value = r.path; }
-      };
-      $("btnGenSketch").onclick = async () => {
-        applyCurrentClipEdits(false);
-        const btn = $("btnGenSketch");
-        btn.disabled = true; btn.textContent = "…";
-        const r = await api("/api/sketch", {
-          method: "POST",
-          body: JSON.stringify({
-            project_name: $("projectName").value.trim() || "astro_demo",
-            text: $("clipText").value,
-            whiteboard_text: $("clipWb").value,
-            instructions: $("directorInst").value,
-          }),
-        });
-        btn.disabled = false; btn.textContent = I18N[lang].gen_sketch;
-        if (r.ok) { $("clipMedia").value = r.path; applyCurrentClipEdits(false); showToast("Sketch generated!"); }
-        else showToast(r.error || "Sketch failed");
-      };
-
-      async function runGenerateScript() {
-        const topic = $("topicInput").value.trim();
-        if (!topic) return showToast(lang === "ar" ? "اكتب موضوع الحلقة أولاً" : "Enter a topic first");
-        const btn = $("btnGenScript");
-        btn.disabled = true; btn.textContent = lang === "ar" ? "جاري الكتابة..." : "Writing...";
-        const r = await api("/api/generate_script", {
-          method: "POST",
-          body: JSON.stringify({
-            topic,
-            duration_min: Number($("scriptDuration").value || 3),
-            academic_level: $("scriptLevel").value,
-            episode_guest: $("episodeGuest").value,
-            gemini_model: $("geminiModel").value,
-          }),
-        });
-        btn.disabled = false; btn.textContent = I18N[lang].gen_script_btn;
-        if (r.ok) {
-          $("scriptText").value = r.script || "";
-          $("academicLevel").value = $("scriptLevel").value === "general" ? "general" : "university";
-          if (r.title) $("episodeTitle").value = r.title;
-          if (r.slug && ($("projectName").value.trim() === "astro_demo" || !$("projectName").value.trim())) {
-            $("projectName").value = r.slug;
-          }
-          await saveSession(false);
-          showToast(lang === "ar" ? `تم توليد سكريبت كامل (${r.word_count} كلمة)!` : `Generated ${r.word_count}-word script!`);
-        } else {
-          alert(r.error || "Script generation failed");
-        }
-      }
-      $("btnGenScript").onclick = runGenerateScript;
-      $("topicInput").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runGenerateScript(); } };
-
-      $("btnRunDirector").onclick = async () => {
-        const st = collectStateFromUI();
-        if (!st.script_text.trim()) return showToast(lang === "ar" ? "الصق السكريبت أولاً" : "Paste script first");
-        const btn = $("btnRunDirector");
-        btn.disabled = true; btn.textContent = "…";
-        const r = await api("/api/director", {
-          method: "POST",
-          body: JSON.stringify({
-            script_text: st.script_text,
-            instructions: st.instructions,
-            backend: st.backend,
-            offline_fast: $("chkOfflineFast").checked,
-            gemini_model: st.gemini_model,
-            academic_level: st.academic_level,
-            lock_guest: st.lock_guest,
-          }),
-        });
-        btn.disabled = false; btn.textContent = I18N[lang].run_dir;
-        if (r.ok) {
-          appState.clips = r.clips || [];
-          selectedIdx = 0;
-          renderSceneList();
-          if (appState.clips.length) loadClipToInspector(0);
-          await saveSession(false);
-          switchPage("board");
-          showToast(r.message || "Storyboard ready!");
-        } else {
-          alert(r.error || "Director error");
-        }
-      };
-
-      async function startRender(selectedOnly) {
-        const st = collectStateFromUI();
-        if (!(st.clips || []).length) return showToast(lang === "ar" ? "لا توجد مشاهد للرندر" : "No scenes to render");
-        switchPage("render");
-        const r = await api("/api/render", {
-          method: "POST",
-          body: JSON.stringify({ state: st, selected_only: selectedOnly, selected_idx: selectedIdx }),
-        });
-        if (!r.ok) showToast(r.error || "Render busy");
-        else showToast(lang === "ar" ? "بدأ الرندر..." : "Render started...");
-      }
-
-      $("btnRenderAll").onclick = () => startRender(false);
-      $("btnRenderOne").onclick = () => startRender(true);
-      $("btnMergeNow").onclick = async () => {
-        const st = collectStateFromUI();
-        const r = await api("/api/merge", { method: "POST", body: JSON.stringify(st) });
-        if (r.ok) showToast(lang === "ar" ? "تم الدمج بنجاح" : "Merged successfully!");
-        else alert(r.error || "Merge failed");
-      };
-      $("btnOpenFolder").onclick = () => api("/api/open_folder", { method: "POST", body: JSON.stringify({ project_name: $("projectName").value.trim() || "astro_demo" }) });
-
-      // --- Episode pipeline / queue / voice QC / analytics ---
-      let queueBusy = false;
-      async function refreshQueue() {
-        if (queueBusy) return;
-        queueBusy = true;
-        try {
-          const r = await api("/api/queue");
-          const jobs = (r && r.jobs) || [];
-          $("queueList").innerHTML = jobs.length
-            ? jobs.map(j => `<div>${escHtml(j.status)} — <strong>${escHtml(j.project_name)}</strong>: ${escHtml(j.topic)}${j.error ? " ⚠ " + escHtml(j.error) : ""}</div>`).join("")
-            : "<div style=\"color:var(--muted)\">Queue is empty.</div>";
-        } catch (e) { /* server busy; next poll retries */ }
-        queueBusy = false;
-      }
-      function pipeBody() {
-        return {
-          topic: $("pipeTopic").value.trim(),
-          project_name: $("pipeProject").value.trim() || $("projectName").value.trim() || "astro_demo",
-          make_shorts: $("chkPipeShorts").checked,
-        };
-      }
-      $("btnRunPipeline").onclick = async () => {
-        const body = pipeBody();
-        if (!body.topic) return showToast("Enter a topic first");
-        try {
-          await api("/api/pipeline", { method: "POST", body: JSON.stringify(body) });
-          showToast("Pipeline started…");
-        } catch (e) { showToast(e.message); }
-      };
-      $("btnQueueAdd").onclick = async () => {
-        const body = pipeBody();
-        if (!body.topic) return showToast("Enter a topic first");
-        try {
-          await api("/api/queue/add", { method: "POST", body: JSON.stringify(body) });
-          showToast("Added to queue");
-          refreshQueue();
-        } catch (e) { showToast(e.message); }
-      };
-      $("btnQueueRun").onclick = async () => {
-        try {
-          await api("/api/queue/run", { method: "POST", body: "{}" });
-          showToast("Queue started…");
-        } catch (e) { showToast(e.message); }
-      };
-      $("btnVoiceQc").onclick = async () => {
-        try {
-          const r = await api("/api/voice_qc", { method: "POST", body: JSON.stringify({ project_name: pipeBody().project_name }) });
-          const recs = (r.report && r.report.recommendations) || [];
-          $("pipelineReport").textContent = `Voice QC: ${r.files} files, ${(r.report.outliers || []).length} outliers.\n` + recs.join("\n");
-        } catch (e) { $("pipelineReport").textContent = e.message; }
-      };
-      $("btnAnalytics").onclick = async () => {
-        try {
-          const r = await api("/api/analytics", { method: "POST", body: JSON.stringify({ csv_path: $("analyticsCsv").value.trim() }) });
-          const recs = (r.report && r.report.recommendations) || [];
-          $("pipelineReport").textContent = recs.join("\n") || JSON.stringify(r.report, null, 2);
-        } catch (e) { $("pipelineReport").textContent = e.message; }
-      };
-
-      // --- YouTube Growth Studio Handlers ---
-      $("btnSampleQuiz").onclick = () => {
-        $("clipQuiz").value = "Does time actually stop at an event horizon? | Yes, for outside observers | No, never | A";
-        applyCurrentClipEdits(false);
-        showToast(lang === "ar" ? "تم إدراج سؤال تفاعلي" : "Sample Quiz Card inserted!");
-      };
-
-      $("btnBrowseThumbBg").onclick = async () => {
-        const r = await api("/api/browse", { method: "POST", body: JSON.stringify({ kind: "image" }) });
-        if (r.ok && r.path) $("thumbBgPath").value = r.path;
-      };
-
-      $("btnGenThumb").onclick = async () => {
-        const btn = $("btnGenThumb");
-        btn.disabled = true;
-        btn.textContent = "⏳ Rendering 1280×720 Thumbnail...";
-        try {
-          const st = collectStateFromUI();
-          const charSel = $("thumbChar").value === "guest" ? (st.episode_guest || "dr_nova") : "doc";
-          const r = await api("/api/youtube/thumbnail", {
-            method: "POST",
-            body: JSON.stringify({
-              project_name: st.project_name || "astro_demo",
-              hook_text: $("thumbHook").value.trim() || "TIME STOPS?",
-              subtitle: $("thumbSub").value.trim(),
-              badge: $("thumbBadge").value.trim() || "ASTROLAB",
-              character: charSel,
-              guest_id: st.episode_guest || "dr_nova",
-              emotion: $("thumbEmotion").value || "shocked",
-              bg_image_path: $("thumbBgPath").value.trim(),
-              char_fx: st.char_fx || {},
-            }),
-          });
-          if (r.ok && r.url) {
-            const img = $("thumbPreviewImg");
-            img.src = r.url;
-            img.style.display = "block";
-            $("thumbPreviewHint").style.display = "none";
-            showToast(lang === "ar" ? "تم توليد الصورة المصغرة وحفظها!" : "High-CTR Thumbnail generated & saved!");
-          } else {
-            alert(r.error || "Thumbnail generation failed");
-          }
-        } finally {
-          btn.disabled = false;
-          btn.textContent = "✨ Generate High-CTR Thumbnail";
-        }
-      };
-
-      $("btnGenSeo").onclick = async () => {
-        const btn = $("btnGenSeo");
-        btn.disabled = true;
-        btn.textContent = "⏳ Generating...";
-        try {
-          const st = collectStateFromUI();
-          const r = await api("/api/youtube/seo", {
-            method: "POST",
-            body: JSON.stringify({
-              episode_title: st.episode_title || "Exploring the Cosmos",
-              episode_guest: st.episode_guest || "dr_nova",
-              script_text: st.script_text || "",
-              clips: st.clips || [],
-            }),
-          });
-          if (r.ok && r.seo) {
-            const seo = r.seo;
-            const box = $("seoTitlesBox");
-            box.innerHTML = "";
-            (seo.titles || []).forEach((t, i) => {
-              const row = document.createElement("div");
-              row.style.cssText = "padding:8px 12px; border-radius:8px; background:rgba(255,255,255,0.05); border:1px solid var(--border); cursor:pointer; color:var(--text); font-weight:600;";
-              row.textContent = `${i + 1}. ${t}`;
-              row.title = "Click to copy title";
-              row.onclick = () => {
-                navigator.clipboard.writeText(t);
-                showToast("Title copied!");
-              };
-              box.appendChild(row);
-            });
-            $("seoDesc").value = seo.description || "";
-            $("seoTags").value = seo.tags || "";
-            $("seoComment").value = seo.pinned_comment || "";
-            if (seo.next_video_hook && !$("endScreenHook").value.trim()) {
-              $("endScreenHook").value = seo.next_video_hook;
-            }
-            showToast(lang === "ar" ? "تم توليد حزمة SEO لليوتيوب!" : "YouTube SEO Pack ready!");
-          } else {
-            alert(r.error || "SEO generation failed");
-          }
-        } finally {
-          btn.disabled = false;
-          btn.textContent = "⚡ Generate SEO Pack";
-        }
-      };
-
-      $("btnCopySeoDesc").onclick = () => { navigator.clipboard.writeText($("seoDesc").value || ""); showToast("Description copied!"); };
-      $("btnCopySeoTags").onclick = () => { navigator.clipboard.writeText($("seoTags").value || ""); showToast("Tags copied!"); };
-      $("btnCopySeoComment").onclick = () => { navigator.clipboard.writeText($("seoComment").value || ""); showToast("Pinned comment copied!"); };
-
-      // --- Apply Any Scene Field to ALL Scenes in One Click ---
-      document.querySelectorAll(".apply-all-btn").forEach((btn) => {
-        btn.onclick = () => {
-          const field = btn.dataset.applyAll;
-          const srcId = btn.dataset.src;
-          const clips = appState.clips || [];
-          if (!field || !srcId || !clips.length) return;
-          const val = $(srcId).value;
-          clips.forEach((c) => { c[field] = val; });
-          renderSceneList();
-          saveSession(false);
-          const displayVal = val || "(None)";
-          showToast(lang === "ar"
-            ? `تم تطبيق (${displayVal}) على كل المشاهد (${clips.length})!`
-            : `Applied ${field} = "${displayVal}" to all ${clips.length} scenes!`);
-        };
-      });
-
-      // Auto-sync scene edits when changing any inspector dropdown (no need to spam Save)
-      ["clipSpeaker", "clipMode", "clipBg", "clipSfx", "clipDocEm", "clipFrEm", "clipSim", "clipCam", "clipMove", "clipProp"].forEach((id) => {
-        const el = $(id);
-        if (el) el.addEventListener("change", () => { applyCurrentClipEdits(false); renderSceneList(); saveSession(false); });
-      });
-
-      // --- 1-Click Auto-Match Best Physics Simulations to All Board Scenes ---
-      $("btnAutoSims").onclick = () => {
-        const clips = appState.clips || [];
-        if (!clips.length) return;
-        const rules = [
-          [/wormhole|bridge|tunnel|shortcut/i, "wormhole_bridge"],
-          [/gravitational wave|ligo|ripple|merger|collide/i, "gravitational_waves"],
-          [/time dilation|clock|slower|time travel|freeze|stop/i, "time_dilation_clocks"],
-          [/entangle|spooky|spin|quantum/i, "quantum_entanglement"],
-          [/double slit|interference|wave.?particle|slit/i, "double_slit"],
-          [/pulsar|neutron star|lighthouse|jet/i, "pulsar_beam"],
-          [/supernova|explode|explosion|collapse/i, "supernova_collapse"],
-          [/big bang|inflation|expand|hubble/i, "big_bang_inflation"],
-          [/dark matter|halo|rotation curve|galaxy/i, "dark_matter_halo"],
-          [/hawking|evaporat|virtual particle/i, "hawking_radiation"],
-          [/doppler|redshift|blueshift|wavelength|spectrum/i, "doppler_wave"],
-          [/orbit|kepler|ellipse|planet|solar system/i, "kepler_orbit"],
-          [/black hole|event horizon|schwarzschild|singularity/i, "black_hole_sim"],
-          [/gravity|relativity|spacetime|curvature|einstein|mass/i, "spacetime_well"],
-        ];
-        let matched = 0;
-        clips.forEach((c) => {
-          if (c.mode !== "whiteboard_ref") return;
-          const hay = `${c.text || ""} ${c.whiteboard_text || ""} ${c.chapter || ""}`;
-          for (const [rx, sim] of rules) {
-            if (rx.test(hay)) {
-              c.board_sim = sim;
-              matched++;
-              return;
-            }
-          }
-          c.board_sim = "cosmic_scale";
-          matched++;
-        });
-        loadClipToInspector(selectedIdx);
-        renderSceneList();
-        saveSession(false);
-        showToast(lang === "ar"
-          ? `تم اختيار أفضل محاكاة تلقائياً لـ ${matched} مشهد!`
-          : `Auto-matched physics simulations for ${matched} board scenes!`);
-      };
-
-      // --- AI Custom Live Board Simulation Generator ---
-      $("btnGenSim").onclick = async () => {
-        const c = (appState.clips || [])[selectedIdx];
-        if (!c) return showToast("Select a scene first");
-        const topic = ($("customSimPrompt").value || "").trim() || ($("episodeTitle").value || "").trim() || (c.text || "").slice(0, 60);
-        if (!topic) return showToast("Enter a topic for the Live Simulation!");
-        const btn = $("btnGenSim");
-        btn.disabled = true;
-        btn.textContent = "⏳...";
-        try {
-          const r = await api("/api/generate_sim", { method: "POST", body: JSON.stringify({ topic }) });
-          if (r.ok && r.code) {
-            c.custom_sim_code = r.code;
-            c.board_sim = "custom_ai";
-            $("clipSim").value = "custom_ai";
-            if (c.mode !== "whiteboard_ref") {
-              c.mode = "whiteboard_ref";
-              $("clipMode").value = "whiteboard_ref";
-            }
-            if (!["astro_whiteboard", "physics_chalkboard", "star_map_board"].includes(c.background)) {
-              c.background = "astro_whiteboard";
-              $("clipBg").value = "astro_whiteboard";
-            }
-            renderSceneList();
-            await saveSession(false);
-            showToast(lang === "ar" ? `تم توليد محاكاة حية لـ "${topic}"!` : `Live 30fps Simulation ready for "${topic}"!`);
-            $("btnLivePreview").click();
-          } else {
-            alert(r.error || "Could not generate simulation");
-          }
-        } finally {
-          btn.disabled = false;
-          btn.textContent = "✨ Generate";
-        }
-      };
-
-      pollTelemetry();
-      setInterval(pollTelemetry, 2000);
-    }
-
-    init();
-
-    // --- Lightweight Deep-Space Starfield + Distant Planet + Shooting Stars ---
-    (function initSpaceCanvas() {
-      const canvas = document.getElementById("spaceBg");
-      if (!canvas) return;
-      const ctx = canvas.getContext("2d");
-      let w = 0, h = 0;
-      const stars = [];
-      let meteor = null;
-      let nextMeteorAt = performance.now() + 4500;
-
-      function resize() {
-        w = canvas.width = window.innerWidth;
-        h = canvas.height = window.innerHeight;
-      }
-      window.addEventListener("resize", resize);
-      resize();
-
-      const colors = ["#ffffff", "#dbeafe", "#bae6fd", "#fef3c7", "#c7d2fe"];
-      for (let i = 0; i < 165; i++) {
-        stars.push({
-          x: Math.random() * w,
-          y: Math.random() * h,
-          r: Math.random() * 1.55 + 0.35,
-          a: Math.random() * 0.75 + 0.2,
-          tw: Math.random() * 0.02 + 0.006,
-          ph: Math.random() * Math.PI * 2,
-          vx: -(Math.random() * 0.09 + 0.02),
-          vy: (Math.random() - 0.5) * 0.03,
-          col: colors[i % colors.length],
-        });
-      }
-
-      function draw(now) {
-        ctx.clearRect(0, 0, w, h);
-
-        // Distant soft glowing ringed planet silhouette in top-right space
-        const px = w * 0.86, py = h * 0.22, pr = 56;
-        const pg = ctx.createRadialGradient(px - 18, py - 18, 6, px, py, pr);
-        pg.addColorStop(0, "rgba(147, 197, 253, 0.26)");
-        pg.addColorStop(0.65, "rgba(37, 99, 235, 0.12)");
-        pg.addColorStop(1, "rgba(15, 23, 42, 0.0)");
-        ctx.fillStyle = pg;
-        ctx.beginPath();
-        ctx.arc(px, py, pr, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(-0.36);
-        ctx.strokeStyle = "rgba(251, 191, 36, 0.18)";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, pr * 1.85, pr * 0.42, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-
-        // Twinkling drifting stars
-        for (const s of stars) {
-          s.x += s.vx;
-          s.y += s.vy;
-          if (s.x < -2) s.x = w + 2;
-          if (s.y < -2) s.y = h + 2;
-          if (s.y > h + 2) s.y = -2;
-          const alpha = s.a * (0.62 + 0.38 * Math.sin(now * 0.002 * (s.tw * 40) + s.ph));
-          ctx.globalAlpha = Math.max(0.08, Math.min(1, alpha));
-          ctx.fillStyle = s.col;
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-
-        // Occasional gentle shooting star
-        if (!meteor && now > nextMeteorAt) {
-          meteor = {
-            x: Math.random() * w * 0.7 + w * 0.25,
-            y: Math.random() * h * 0.35 + 20,
-            vx: -11,
-            vy: 4.2,
-            life: 1.0,
-          };
-          nextMeteorAt = now + 7000 + Math.random() * 6000;
-        }
-        if (meteor) {
-          const grad = ctx.createLinearGradient(meteor.x, meteor.y, meteor.x - meteor.vx * 8, meteor.y - meteor.vy * 8);
-          grad.addColorStop(0, `rgba(255,255,255,${meteor.life * 0.85})`);
-          grad.addColorStop(1, "rgba(56,189,248,0)");
-          ctx.strokeStyle = grad;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(meteor.x, meteor.y);
-          ctx.lineTo(meteor.x - meteor.vx * 8, meteor.y - meteor.vy * 8);
-          ctx.stroke();
-          meteor.x += meteor.vx;
-          meteor.y += meteor.vy;
-          meteor.life -= 0.032;
-          if (meteor.life <= 0) meteor = null;
-        }
-
-        requestAnimationFrame(draw);
-      }
-      requestAnimationFrame(draw);
-    })();
-  </script>
+  <script src="/static/app.js" defer></script>
 </body>
 </html>

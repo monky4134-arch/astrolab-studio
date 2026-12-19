@@ -1,15 +1,16 @@
-import asyncio
 import bisect
+import hashlib
+import json
 import gc
 import math
 import random
 import re
 import subprocess
 import tempfile
+import wave as _wave
 from pathlib import Path
 from typing import Callable
 
-import edge_tts
 import imageio_ffmpeg
 import numpy as np
 from moviepy.editor import AudioFileClip, CompositeAudioClip
@@ -35,11 +36,7 @@ install_silent_subprocess_patch()
 WIDTH, HEIGHT = 1920, 1080
 FPS = 30
 SAMPLE_RATE = 22050
-
-VOICE_CONFIG = {
-    "doc": {"voice": "en-US-AndrewNeural", "rate": "+0%", "pitch": "+0Hz"},
-    "friend": {"voice": "en-US-GuyNeural", "rate": "+8%", "pitch": "+4Hz"},
-}
+XFADE_DURATION = 0.22
 
 AUDIO_EXTENSIONS = (".mp3", ".wav", ".ogg", ".m4a")
 VIDEO_EXTENSIONS = (".mp4", ".mov", ".webm", ".mkv")
@@ -101,35 +98,6 @@ def _strip_stage_directions(text: str) -> str:
     return re.sub(r"\s{2,}", " ", cleaned).strip()
 
 
-async def _gen_tts(text: str, speaker: str, out_mp3: Path) -> Path:
-    text = _strip_stage_directions(text) or "..."
-    cfg = VOICE_CONFIG.get(speaker, VOICE_CONFIG["doc"])
-    for _ in range(2):
-        try:
-            comm = edge_tts.Communicate(text=text, voice=cfg["voice"], rate=cfg["rate"], pitch=cfg["pitch"])
-            await comm.save(str(out_mp3))
-            return out_mp3
-        except Exception:
-            await asyncio.sleep(0.8)
-
-    wav_tmp = out_mp3.with_suffix(".sapi.wav")
-    safe_text = text.replace("'", "''")
-    rate_val = 1 if speaker == "friend" else 0
-    ps_cmd = (
-        "Add-Type -AssemblyName System.Speech; "
-        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-        f"$s.Rate = {rate_val}; "
-        f"$s.SetOutputToWaveFile('{wav_tmp}'); "
-        f"$s.Speak('{safe_text}'); "
-        "$s.Dispose()"
-    )
-    subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
-    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-    subprocess.run([ffmpeg_exe, "-y", "-i", str(wav_tmp), str(out_mp3)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_popen_kwargs())
-    wav_tmp.unlink(missing_ok=True)
-    return out_mp3
-
-
 def _trim_clip(clip: AudioFileClip) -> AudioFileClip:
     chunks = list(clip.iter_chunks(fps=SAMPLE_RATE, quantize=False, nbytes=2, chunksize=50000))
     if not chunks:
@@ -166,7 +134,7 @@ class LivePuppetTrack:
     V7 Puppet Track:
     - Active Listener Life: randomized blinking (2.5-4.5s + double-blinks), gentle chest breathing,
       subtle slow head sway, and occasional reactive listener nods.
-    - Speech-Driven Hand Gestures for BOTH Doc & Friend: smoothly transitions arms every 1.4-2.0s
+    - Speech-Driven Hand Gestures for BOTH Doc & Friend: smoothly transitions arms every 1.1-1.7s
       while speaking so neither character stands stiffly.
     """
 
@@ -187,7 +155,6 @@ class LivePuppetTrack:
         self.head_start_t = 0.0
         self.head_dur = 0.40
 
-        # Smooth spring-damped motion states (zero sudden hops or snaps!)
         self.cur_lean = 0.0
         self.cur_gaze_x = 0.0
         self.cur_gaze_y = 0.0
@@ -196,24 +163,21 @@ class LivePuppetTrack:
         self.breath_phase = self.rng.uniform(0.0, math.tau)
         self.sway_phase = self.rng.uniform(0.0, math.tau)
 
-        # Irregular natural blink schedule (every 2.8-4.5s, 120ms duration)
         self.blinks: list[tuple[float, float]] = []
         tc = self.rng.uniform(1.8, 3.2)
         while tc < 600.0:
             self.blinks.append((tc, tc + 0.12))
-            if self.rng.random() < 0.22:  # occasional natural double-blink
+            if self.rng.random() < 0.22:
                 self.blinks.append((tc + 0.30, tc + 0.42))
             tc += self.rng.uniform(2.8, 4.5)
         self._blink_starts = [s for s, _ in self.blinks]
 
-        # Occasional subtle reactive listener nods
         self.listener_nods: list[float] = []
         tn = self.rng.uniform(1.8, 3.6)
         while tn < 600.0:
             self.listener_nods.append(tn)
             tn += self.rng.uniform(3.2, 5.8)
 
-        # Pre-build snappier non-repeating speaking gesture schedule every 1.1-1.7s
         self.speak_schedule: list[tuple[float, str]] = []
         ts = 0.0
         prev_g = ""
@@ -226,14 +190,13 @@ class LivePuppetTrack:
         self._speak_starts = [s for s, _ in self.speak_schedule]
         self._nod_starts = list(self.listener_nods)
 
-        # Lively-motion smoothed states (head tilt / weight shift / pulses / saccades)
         self.cur_head = 0.0
         self.cur_body_y = 0.0
         self.cur_pulse = 0.0
         self.cur_sacc_x = 0.0
         self.cur_sacc_y = 0.0
         self._prev_mouth = "closed"
-        # Small eye saccades between gazes: (start, dx, dy), held ~0.8-1.6s
+
         self.saccades: list[tuple[float, float, float]] = []
         tsc = self.rng.uniform(0.4, 1.0)
         while tsc < 600.0:
@@ -250,7 +213,6 @@ class LivePuppetTrack:
         return self.speak_schedule[idx][1] if idx >= 0 else "explain_open"
 
     def _nod_amount(self, t: float) -> float:
-        """0..1 sine pulse of the most recent scheduled listener nod."""
         idx = bisect.bisect_right(self._nod_starts, t) - 1
         if idx < 0:
             return 0.0
@@ -293,13 +255,10 @@ class LivePuppetTrack:
         is_board_bg: bool = False,
         lively_mode: bool = True,
     ) -> dict:
-        # Never lock a speaking character into a static reaction (facepalm/shocked) for the whole clip:
-        # treat dramatic poses as a brief 1.3s beat, then transition to active conversational language.
         active_emotion = emotion
         if is_speaking and emotion in ("facepalm", "shocked") and scene_t > 1.3:
             active_emotion = "excited" if emotion == "shocked" else "neutral"
 
-        # 1. Speech-driven active hand gestures for BOTH Host & Guest
         if gesture and gesture in self.poses and (scene_t < 1.3 or gesture not in ("facepalm", "hands_on_head")):
             desired_pose = gesture
         elif active_emotion == "shocked" and scene_t < 1.3:
@@ -324,10 +283,8 @@ class LivePuppetTrack:
         self.cur_r = _lerp_vec(self.start_r, tgt_r, p_arm)
         front_arm = tgt_front if p_arm > 0.35 else False
 
-        # 2. Gentle continuous chest breathing
         breath_scale = 1.0 + 0.011 * math.sin(t * 2.2 + self.breath_phase)
 
-        # 3. Lively head motion: speech-rhythm tilt, listener nods, curious tilt.
         sign = 1.0 if self.role == "doc" else -1.0
         target_head = 0.0
         if lively_mode:
@@ -337,17 +294,16 @@ class LivePuppetTrack:
                 target_head = math.sin(t * 7.0) * 1.8
             elif is_speaking:
                 amp = 1.5 if active_emotion in ("excited", "amazed") else 1.0
-                target_head = amp * (math.sin(t * 2.6 + self.sway_phase) * 1.35
-                                     + math.sin(t * 5.3 + self.breath_phase) * 0.45)
+                target_head = amp * (
+                    math.sin(t * 2.6 + self.sway_phase) * 1.35
+                    + math.sin(t * 5.3 + self.breath_phase) * 0.45
+                )
             else:
-                # Listener: gentle idle sway + real scheduled nods (head dips forward)
                 target_head = math.sin(t * 0.9 + self.sway_phase) * 0.7 + self._nod_amount(t) * 3.0
         target_head = max(-5.0, min(5.0, target_head))
         self.cur_head += (target_head - self.cur_head) * 0.14
         head_angle = self.cur_head
 
-        # 4. Silky-Smooth Grounded Fluid Motion (ZERO jumping/hopping — smooth continuous sway & lean!)
-        # Weight shift riding the breath cycle (±2px), exponentially smoothed.
         target_body_y = math.sin(t * 2.2 + self.breath_phase) * 1.8 if lively_mode else 0.0
         self.cur_body_y += (target_body_y - self.cur_body_y) * 0.12
         body_y = self.cur_body_y
@@ -356,7 +312,6 @@ class LivePuppetTrack:
         target_lean = math.sin(t * 1.1 + self.sway_phase) * 1.1
         if lively_mode:
             if active_emotion == "laughing":
-                # Smooth gentle shoulder chuckle sway (no vertical jump!)
                 target_lean = -1.6 * sign + math.sin(t * 7.0) * 1.4
                 scale_y = 1.0 + math.sin(t * 7.0) * 0.012
                 scale_x = 1.0 - math.sin(t * 7.0) * 0.010
@@ -371,7 +326,6 @@ class LivePuppetTrack:
                 target_lean = 1.2 * sign + math.sin(t * 1.8 + self.sway_phase) * 0.9
 
         if lively_mode:
-            # Squash anticipation/settle around gesture changes (dip, then recover)
             dt_pose = t - self.pose_start_t
             squash = 0.0
             if 0.0 <= dt_pose < 0.20:
@@ -380,27 +334,25 @@ class LivePuppetTrack:
                 nxt = bisect.bisect_right(self._speak_starts, scene_t)
                 if nxt < len(self._speak_starts):
                     until = self._speak_starts[nxt] - scene_t
-                    if 0.0 < until < 0.12:  # anticipation dip just before the switch
+                    if 0.0 < until < 0.12:
                         squash = max(squash, math.sin(math.pi * (0.12 - until) / 0.12) * 0.7)
             scale_y *= 1.0 - 0.014 * squash
             scale_x *= 1.0 + 0.010 * squash
             body_y += 1.2 * squash
-            # Emphasis micro-pulse when the mouth opens wide (lean-in + tiny scale pop)
+
             open_mouth = is_speaking and mouth_shape in ("wide_open", "open", "round_o", "wide_e")
             if open_mouth and self._prev_mouth not in ("wide_open", "open", "round_o", "wide_e"):
                 self.cur_pulse = 1.0
             self._prev_mouth = mouth_shape if is_speaking else "closed"
-            self.cur_pulse *= 0.82  # ~5-frame decay at 30fps, no snap
+            self.cur_pulse *= 0.82
             if self.cur_pulse > 0.01:
                 target_lean += 0.55 * sign * self.cur_pulse
                 scale_y *= 1.0 + 0.008 * self.cur_pulse
                 scale_x *= 1.0 + 0.006 * self.cur_pulse
 
-        # Exponential smoothing so lean transitions are 100% fluid across frames
         self.cur_lean += (target_lean - self.cur_lean) * 0.14
         body_lean = self.cur_lean
 
-        # 5. Smooth Dynamic Eye-Gaze Choreography (exponentially smoothed — zero sudden pupil snaps!)
         if active_emotion == "confused":
             tgt_gx, tgt_gy = 3.0 * sign, -3.5
         elif mode == "solo_focus":
@@ -417,7 +369,6 @@ class LivePuppetTrack:
 
         self.cur_gaze_x += (tgt_gx - self.cur_gaze_x) * 0.16
         self.cur_gaze_y += (tgt_gy - self.cur_gaze_y) * 0.16
-        # Micro-saccades: quick small eye darts between held gazes
         sacc_x = sacc_y = 0.0
         if lively_mode:
             sidx = bisect.bisect_right(self._sacc_starts, t) - 1
@@ -500,17 +451,22 @@ def _safe_project_root(base_dir: Path, project_name: str) -> Path:
     return out_root
 
 
-def _clip_sort_key(path: Path) -> tuple[list[int], str]:
-    """Numeric clip order (clip_2 before clip_10), name as tie-breaker."""
-    return ([int(n) for n in re.findall(r"\d+", path.stem)], path.name)
+def _clip_sort_key(path: Path) -> tuple[int, list[int], str]:
+    """Deterministic clip order: title_card -> numeric clips (2 before 10, 100+) -> summary_card -> end_screen."""
+    name = path.name.lower()
+    if "title_card" in name:
+        bucket = 0
+    elif "summary_card" in name:
+        bucket = 2
+    elif "end_screen" in name:
+        bucket = 3
+    else:
+        bucket = 1
+    return (bucket, [int(n) for n in re.findall(r"\d+", path.stem)], path.name)
 
 
 def _probe_duration(ffmpeg_exe: str, media_path: Path) -> float:
-    """Get exact media duration in seconds using ffmpeg stderr parsing (no external ffprobe needed).
-
-    Returns 0.0 (with a printed warning) when the duration cannot be read,
-    e.g. a truncated/corrupt clip, instead of silently inventing a duration.
-    """
+    """Get exact media duration in seconds using ffmpeg stderr parsing (no external ffprobe needed)."""
     try:
         proc = subprocess.run(
             [ffmpeg_exe, "-i", str(media_path)],
@@ -529,12 +485,67 @@ def _probe_duration(ffmpeg_exe: str, media_path: Path) -> float:
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
 
 
+def _file_sig(path_str: str | None) -> list:
+    s = (path_str or "").strip()
+    if not s:
+        return []
+    p = Path(s)
+    if not p.exists():
+        return [s, "missing"]
+    st = p.stat()
+    return [str(p.resolve()), st.st_size, int(st.st_mtime)]
+
+
+def _compute_clip_hash(
+    clip_cfg: dict,
+    *,
+    voice_engine: str,
+    voice_override: str | None,
+    guest_id: str,
+    line_boil: bool,
+    director_instructions: str,
+    show_nameplates: bool,
+    show_captions: bool,
+    show_chapter_bar: bool,
+    ordered_chapters: list[str],
+    lively_mode: bool,
+    char_fx: dict | None,
+) -> str:
+    """Deterministic 16-char content hash for smart partial re-rendering."""
+    payload = {
+        "v": 2,
+        "clip": clip_cfg,
+        "voice_engine": voice_engine,
+        "voice_override": voice_override or "",
+        "guest_id": guest_id,
+        "line_boil": bool(line_boil),
+        "director_instructions": director_instructions or "",
+        "show_nameplates": bool(show_nameplates),
+        "show_captions": bool(show_captions),
+        "show_chapter_bar": bool(show_chapter_bar),
+        "ordered_chapters": ordered_chapters if show_chapter_bar else [],
+        "lively_mode": bool(lively_mode),
+        "char_fx": char_fx if isinstance(char_fx, dict) else {},
+        "media_sig": _file_sig(clip_cfg.get("whiteboard_image") or clip_cfg.get("whiteboard_media")),
+        "audio_sig": _file_sig(clip_cfg.get("custom_audio")),
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _write_clip_hash(out_file: Path, digest: str) -> None:
+    try:
+        out_file.with_name(out_file.name + ".hash").write_text(digest, encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _is_resumable_clip(path: Path, ffmpeg_exe: str) -> bool:
     """A clip is resumable only if it is non-trivial in size AND probeable."""
     return path.exists() and path.stat().st_size > 50_000 and _probe_duration(ffmpeg_exe, path) > 0.5
 
 
-def merge_project_clips(
+def _merge_project_clips_impl(
     base_dir: Path,
     project_name: str,
     include_overlays: bool = False,
@@ -543,12 +554,8 @@ def merge_project_clips(
     bg_music_preset: str = "interstellar_organ",
     bg_music_volume: float = 0.18,
     smooth_transitions: bool = True,
-) -> Path:
-    """
-    1-Click Merge: stitches all rendered .mp4 clips in output/<project_name>/clips/
-    (sorted #00 title card, #01, #02, ...) into output/<project_name>/full_video.mp4
-    with optional smooth crossfade transitions + auto-ducked Ambient Space Documentary music bed.
-    """
+) -> tuple[Path, bool]:
+    """Internal merge returning (full_video_path, used_xfade)."""
     out_root = _safe_project_root(base_dir, project_name)
     clips_dir = out_root / "clips"
     temp_dir = out_root / "temp"
@@ -564,12 +571,10 @@ def merge_project_clips(
     stitched_tmp = temp_dir / "stitched_raw.mp4"
     full_out = out_root / "full_video.mp4"
 
-    # Step A: Stitch video + audio (smooth 0.22s crossfade transitions for <=10 clips;
-    # for long videos >10 clips use low-RAM lossless concat so 8GB laptops never OOM!)
     used_xfade = False
     if smooth_transitions and 1 < len(mp4s) <= 10:
         try:
-            fade_d = 0.22
+            fade_d = XFADE_DURATION
             durs = [_probe_duration(ffmpeg_exe, p) for p in mp4s]
             if all(d > fade_d + 0.35 for d in durs):
                 inputs: list[str] = []
@@ -592,7 +597,8 @@ def merge_project_clips(
                     ffmpeg_exe, "-y", *inputs,
                     "-filter_complex", fc,
                     "-map", "[vout]", "-map", "[aout]",
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "superfast",
+                    "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
                     "-c:a", "aac", "-b:a", "192k",
                     str(stitched_tmp),
                 ]
@@ -618,7 +624,6 @@ def merge_project_clips(
             **silent_popen_kwargs(),
         )
 
-    # Step B: Mix continuous auto-ducked Space Documentary Music Bed if enabled
     music_file: Path | None = None
     if bg_music_enabled:
         if bg_music_path and Path(bg_music_path).exists():
@@ -628,7 +633,6 @@ def merge_project_clips(
 
     if music_file and music_file.exists():
         vol = max(0.02, min(0.80, float(bg_music_volume)))
-        # Sidechain-compress music whenever voice speaks so narration stays crystal clear
         fc_music = (
             f"[1:a]volume={vol:.3f}[bgm_raw];"
             f"[0:a]asplit=2[voice_main][voice_sc];"
@@ -654,6 +658,30 @@ def merge_project_clips(
         stitched_tmp.replace(full_out)
 
     print(f"[Studio] Merged {len(mp4s)} clips into {full_out} (xfade={used_xfade}, music={bool(music_file)})")
+    return full_out, used_xfade
+
+
+def merge_project_clips(
+    base_dir: Path,
+    project_name: str,
+    include_overlays: bool = False,
+    bg_music_enabled: bool = True,
+    bg_music_path: str = "",
+    bg_music_preset: str = "interstellar_organ",
+    bg_music_volume: float = 0.18,
+    smooth_transitions: bool = True,
+) -> Path:
+    """1-Click Merge: stitches all rendered .mp4 clips into output/<project_name>/full_video.mp4."""
+    full_out, _ = _merge_project_clips_impl(
+        base_dir=base_dir,
+        project_name=project_name,
+        include_overlays=include_overlays,
+        bg_music_enabled=bg_music_enabled,
+        bg_music_path=bg_music_path,
+        bg_music_preset=bg_music_preset,
+        bg_music_volume=bg_music_volume,
+        smooth_transitions=smooth_transitions,
+    )
     return full_out
 
 
@@ -719,10 +747,9 @@ def _render_summary_card_clip(
     summary_items: list[str],
     duration: float = 3.8,
 ) -> Path:
-    """Render a closing University Concept & Equations Recap Card (clip_99_summary_card.mp4)."""
+    """Render a closing University Concept & Equations Recap Card."""
     n_samples = int(44100 * duration)
     wav_sil = temp_dir / "summary_card_audio.wav"
-    import wave as _wave
     with _wave.open(str(wav_sil), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
@@ -737,7 +764,7 @@ def _render_summary_card_clip(
         open_clips.append(sc)
         layers.append(sc.set_start(0.15))
 
-    wav_mix = temp_dir / "clip_99_summary_mix.wav"
+    wav_mix = temp_dir / "clip_9998_summary_mix.wav"
     CompositeAudioClip(layers).set_duration(duration).write_audiofile(str(wav_mix), fps=44100, logger=None)
     for oc in open_clips:
         oc.close()
@@ -747,7 +774,8 @@ def _render_summary_card_clip(
         ffmpeg_exe, "-y",
         "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(FPS), "-i", "-",
         "-i", str(wav_mix),
-        "-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
+        "-c:v", "libx264", "-preset", "superfast", "-threads", "2",
+        "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", "-shortest", str(out_file),
     ]
@@ -803,10 +831,9 @@ def _render_end_screen_clip(
     hook_text: str,
     duration: float = 6.5,
 ) -> Path:
-    """Render a YouTube End Screen Outro (clip_99b_end_screen.mp4) with 16:9 next-video slots."""
+    """Render a YouTube End Screen Outro with 16:9 next-video slots."""
     n_samples = int(44100 * duration)
     wav_sil = temp_dir / "end_screen_audio.wav"
-    import wave as _wave
     with _wave.open(str(wav_sil), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
@@ -821,7 +848,7 @@ def _render_end_screen_clip(
         open_clips.append(wc)
         layers.append(wc.set_start(0.1))
 
-    wav_mix = temp_dir / "clip_99b_end_screen_mix.wav"
+    wav_mix = temp_dir / "clip_9999_end_screen_mix.wav"
     CompositeAudioClip(layers).set_duration(duration).write_audiofile(str(wav_mix), fps=44100, logger=None)
     for oc in open_clips:
         oc.close()
@@ -831,7 +858,8 @@ def _render_end_screen_clip(
         ffmpeg_exe, "-y",
         "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(FPS), "-i", "-",
         "-i", str(wav_mix),
-        "-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
+        "-c:v", "libx264", "-preset", "superfast", "-threads", "2",
+        "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", "-shortest", str(out_file),
     ]
@@ -890,10 +918,8 @@ def _render_title_card_clip(
     badge_text: str = "ASTROLAB DOCUMENTARIES",
 ) -> Path:
     """Render an animated cosmic documentary title/chapter card clip."""
-    # Build subtle cinematic intro audio (cosmic_boom + sparkle)
     n_samples = int(44100 * duration)
     wav_intro = temp_dir / f"{out_file.stem}_audio.wav"
-    import wave as _wave
     with _wave.open(str(wav_intro), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
@@ -924,7 +950,8 @@ def _render_title_card_clip(
         ffmpeg_exe, "-y",
         "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(FPS), "-i", "-",
         "-i", str(wav_mix),
-        "-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
+        "-c:v", "libx264", "-preset", "superfast", "-threads", "2",
+        "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", "-shortest", str(out_file),
     ]
@@ -1000,6 +1027,7 @@ def render_project_clips(
     smooth_transitions: bool = True,
     lively_mode: bool = True,
     resume_existing: bool = False,
+    smart_cache: bool = True,
     export_shorts_9x16: bool = False,
     char_fx: dict | None = None,
     progress_cb: Callable[[float, str], None] | None = None,
@@ -1023,18 +1051,36 @@ def render_project_clips(
     indices = clip_indices if clip_indices is not None else list(range(len(clips)))
     is_full_render = (clip_indices is None) or (len(indices) == len(clips))
 
-    # AUTO-CLEAN STALE CLIPS so old broken/mismatched clips NEVER pollute full_video.mp4
-    # (Unless resume_existing=True, in which case we keep valid rendered clips and skip them!)
-    if not resume_existing:
+    use_cache = bool(resume_existing or smart_cache)
+    if not use_cache:
         if is_full_render:
-            for old_clip in list(clips_dir.glob("clip_*.mp4")) + list(clips_dir.glob("clip_*.webm")):
+            for old_clip in list(clips_dir.glob("clip_*.mp4")) + list(clips_dir.glob("clip_*.webm")) + list(clips_dir.glob("clip_*.hash")):
                 old_clip.unlink(missing_ok=True)
         else:
             for idx in indices:
-                for old_clip in list(clips_dir.glob(f"clip_{idx + 1:02d}_*.mp4")) + list(clips_dir.glob(f"clip_{idx + 1:02d}_*.webm")):
+                for old_clip in list(clips_dir.glob(f"clip_{idx + 1:02d}_*.mp4")) + list(clips_dir.glob(f"clip_{idx + 1:02d}_*.webm")) + list(clips_dir.glob(f"clip_{idx + 1:02d}_*.hash")):
                     old_clip.unlink(missing_ok=True)
+    elif is_full_render:
+        # Remove trailing clips if the episode became shorter, and optional cards if disabled.
+        for old_clip in list(clips_dir.glob("clip_*.mp4")) + list(clips_dir.glob("clip_*.webm")):
+            nm = old_clip.name.lower()
+            if "title_card" in nm:
+                if not include_title_card:
+                    old_clip.unlink(missing_ok=True)
+                continue
+            if "summary_card" in nm:
+                if not include_summary_card or "clip_99_summary" in nm:
+                    old_clip.unlink(missing_ok=True)
+                continue
+            if "end_screen" in nm:
+                if not include_end_screen or "clip_99b_end" in nm:
+                    old_clip.unlink(missing_ok=True)
+                continue
+            m_num = re.match(r"clip_(\d+)_", old_clip.name)
+            if m_num and int(m_num.group(1)) > len(clips):
+                old_clip.unlink(missing_ok=True)
+                old_clip.with_name(old_clip.name + ".hash").unlink(missing_ok=True)
 
-    # Collect ordered unique chapters across the storyboard for the Top University Chapter Bar
     ordered_chapters: list[str] = []
     for c in clips:
         ch = (c.get("chapter") or "").strip()
@@ -1043,6 +1089,8 @@ def render_project_clips(
 
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     rendered_paths: list[Path] = []
+    all_clip_durs: dict[int, float] = {}
+    actual_title_card_dur = 0.0
 
     # Step 1: Pre-generate TTS, Rhubarb cues, mixed WAVs, and optional board video frames BEFORE sync_playwright
     prepared: list[dict] = []
@@ -1057,17 +1105,49 @@ def render_project_clips(
         ext = "webm" if is_transparent else "mp4"
         out_file = clips_dir / f"clip_{idx + 1:02d}_{mode}.{ext}"
 
-        # Enforce 1-Guest-Per-Video when lock_episode_guest is True
         clip_guest = ep_guest if lock_episode_guest else normalize_guest_id(clip_cfg.get("guest"), fallback=ep_guest)
+        if speaker == "friend" and not lock_episode_guest and clip_guest != ep_guest:
+            spk_voice_override = (clip_cfg.get("guest_voice") or "").strip() or None
+        else:
+            spk_voice_override = (voice_overrides or {}).get(speaker)
 
-        # Resume mode: skip already-rendered valid clips (> 50 KB and probeable duration)
-        if resume_existing and _is_resumable_clip(out_file, ffmpeg_exe):
-            rendered_paths.append(out_file)
-            if progress_cb:
-                progress_cb(0.05 * ((step_i + 1) / max(1, len(indices))), f"Clip {idx + 1}/{len(clips)}: Already rendered — skipping (Resume)")
-            continue
+        clip_hash = _compute_clip_hash(
+            clip_cfg,
+            voice_engine=voice_engine,
+            voice_override=spk_voice_override,
+            guest_id=clip_guest,
+            line_boil=line_boil,
+            director_instructions=clip_cfg.get("director_instructions") or director_instructions,
+            show_nameplates=show_nameplates,
+            show_captions=show_captions,
+            show_chapter_bar=show_chapter_bar,
+            ordered_chapters=ordered_chapters,
+            lively_mode=lively_mode,
+            char_fx=char_fx,
+        )
+        hash_file = out_file.with_name(out_file.name + ".hash")
+
+        # Smart cache / Resume: reuse clip only if valid AND content hash matches (or legacy resume)
+        if use_cache and _is_resumable_clip(out_file, ffmpeg_exe):
+            saved_hash = hash_file.read_text(encoding="utf-8").strip() if hash_file.is_file() else ""
+            hash_matches = (saved_hash == clip_hash) or (resume_existing and not saved_hash)
+            if hash_matches:
+                # Remove any stale sibling with a different mode for this same clip index
+                for sib in list(clips_dir.glob(f"clip_{idx + 1:02d}_*.mp4")) + list(clips_dir.glob(f"clip_{idx + 1:02d}_*.webm")):
+                    if sib != out_file:
+                        sib.unlink(missing_ok=True)
+                rendered_paths.append(out_file)
+                if not is_transparent and mode != "floating_overlay":
+                    all_clip_durs[idx] = _probe_duration(ffmpeg_exe, out_file)
+                if progress_cb:
+                    progress_cb(0.05 * ((step_i + 1) / max(1, len(indices))), f"Clip {idx + 1}/{len(clips)}: Unchanged — cached!")
+                continue
+        # Content changed or cache disabled: clear stale files for this clip index before re-rendering
+        for sib in list(clips_dir.glob(f"clip_{idx + 1:02d}_*.mp4")) + list(clips_dir.glob(f"clip_{idx + 1:02d}_*.webm")):
+            sib.unlink(missing_ok=True)
 
         if mode == "chapter_card":
+            all_clip_durs[idx] = 1.8
             prepared.append({
                 "idx": idx,
                 "cfg": clip_cfg,
@@ -1077,6 +1157,7 @@ def render_project_clips(
                 "overlay_fmt": overlay_fmt,
                 "is_transparent": False,
                 "out_file": out_file,
+            "clip_hash": clip_hash,
                 "duration": 1.8,
                 "cues": [],
                 "wav_mix": None,
@@ -1116,7 +1197,6 @@ def render_project_clips(
             raw_cues = analyze_phonemes(mastered_wav, text, base_dir, fps=FPS)
             cues = smooth_phoneme_cues(raw_cues, min_hold_sec=2.0 / FPS)
 
-        # Board media (image OR video playback inside large whiteboard!)
         media_str = (clip_cfg.get("whiteboard_image") or clip_cfg.get("whiteboard_media") or "").strip()
         media_path = Path(media_str) if media_str and Path(media_str).exists() else None
         video_frames: list[Path] = []
@@ -1148,6 +1228,9 @@ def render_project_clips(
         for oc in open_clips:
             oc.close()
 
+        if mode != "floating_overlay":
+            all_clip_durs[idx] = float(duration)
+
         prepared.append({
             "idx": idx,
             "cfg": clip_cfg,
@@ -1157,6 +1240,7 @@ def render_project_clips(
             "overlay_fmt": overlay_fmt,
             "is_transparent": is_transparent,
             "out_file": out_file,
+            "clip_hash": clip_hash,
             "duration": duration,
             "cues": cues,
             "wav_mix": wav_mix,
@@ -1165,8 +1249,13 @@ def render_project_clips(
             "reveal_delay": reveal_delay,
         })
 
-    # Step 2: Render frames (whiteboard_sketch runs natively; other modes via Headless Chromium -> ffmpeg)
-    needs_browser = include_title_card or include_summary_card or include_end_screen or any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
+    # Step 2: Render frames
+    needs_browser = (
+        include_title_card
+        or include_summary_card
+        or include_end_screen
+        or any(prep["mode"] != "whiteboard_sketch" for prep in prepared)
+    )
     chromium_args = [
         "--disable-gpu",
         "--disable-dev-shm-usage",
@@ -1180,8 +1269,6 @@ def render_project_clips(
         pw_cm = sync_playwright() if needs_browser else None
         p = None
 
-        # Cinematic photo background currently injected into the stage page.
-        # One image at a time, swapped only when a clip's background changes.
         stage_bg_state: dict = {"name": None}
 
         def _open_browser():
@@ -1198,12 +1285,9 @@ def render_project_clips(
             page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
             page.goto(stage_path.resolve().as_uri())
             page.wait_for_timeout(150)
-            stage_bg_state["name"] = None  # fresh page: no photo injected yet
+            stage_bg_state["name"] = None
 
         def _ensure_stage_background(bg_name: str) -> None:
-            """Inject this clip's photographic background into the stage page
-            (base64 data URI, decoded before the first frame is captured).
-            A missing photo injects "" and the stage uses its SVG fallback."""
             if page is None or stage_bg_state["name"] == bg_name:
                 return
             page.evaluate(
@@ -1223,6 +1307,7 @@ def render_project_clips(
                 tc_out = clips_dir / "clip_00_title_card.mp4"
                 if resume_existing and _is_resumable_clip(tc_out, ffmpeg_exe):
                     rendered_paths.append(tc_out)
+                    actual_title_card_dur = _probe_duration(ffmpeg_exe, tc_out) or 2.6
                 else:
                     if progress_cb:
                         progress_cb(0.08, f"Rendering Documentary Title Card ({tc_title})...")
@@ -1236,16 +1321,19 @@ def render_project_clips(
                         subtitle_text=episode_subtitle or "Astrophysics & Astronomy Explained",
                     )
                     rendered_paths.append(tc_out)
+                    actual_title_card_dur = _probe_duration(ffmpeg_exe, tc_out) or 2.6
                     print(f"[Studio] Rendered title card {tc_out}")
+
             clips_since_recycle = 0
+            total_to_render = max(1, len(prepared))
             for step_i, prep in enumerate(prepared):
-                # Recycle Chromium every 3 clips on long videos so RAM stays flat on 8GB laptops!
                 if needs_browser and prep["mode"] != "whiteboard_sketch" and clips_since_recycle >= 3:
                     if progress_cb:
-                        progress_cb(step_i / max(1, len(prepared)), "Refreshing Chromium memory for stability...")
+                        progress_cb(step_i / total_to_render, "Refreshing Chromium memory for stability...")
                     _open_browser()
                     clips_since_recycle = 0
                 clips_since_recycle += 1
+
                 idx = prep["idx"]
                 clip_cfg = prep["cfg"]
                 mode = prep["mode"]
@@ -1279,6 +1367,8 @@ def render_project_clips(
                         card_mode="chapter_card",
                         badge_text="CHAPTER",
                     )
+                    all_clip_durs[idx] = _probe_duration(ffmpeg_exe, out_file) or 1.8
+                    _write_clip_hash(out_file, prep["clip_hash"])
                     rendered_paths.append(out_file)
                     print(f"[Studio] Rendered chapter card {out_file}")
                     continue
@@ -1300,13 +1390,15 @@ def render_project_clips(
                         cache_dir=sketch_cache_dir,
                         base_dir=base_dir,
                         progress_cb=(
-                            (lambda p, m: progress_cb((step_i + p) / max(1, len(indices)), m))
+                            (lambda p, m: progress_cb((step_i + p) / total_to_render, m))
                             if progress_cb
                             else None
                         ),
                     )
                     if resolved_img is not None and not (clip_cfg.get("whiteboard_image") or "").strip():
                         clip_cfg["whiteboard_image"] = str(resolved_img)
+                    all_clip_durs[idx] = _probe_duration(ffmpeg_exe, out_file) or float(duration)
+                    _write_clip_hash(out_file, prep["clip_hash"])
                     rendered_paths.append(out_file)
                     print(f"[Studio] Rendered sketch {out_file}")
                     continue
@@ -1328,7 +1420,8 @@ def render_project_clips(
                         ffmpeg_exe, "-y",
                         "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", str(FPS), "-i", "-",
                         "-i", str(wav_mix),
-                        "-c:v", "libx264", "-preset", "superfast", "-threads", "2", "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
+                        "-c:v", "libx264", "-preset", "superfast", "-threads", "2",
+                        "-x264-params", "rc-lookahead=4:bframes=0", "-crf", "19",
                         "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", "-shortest", str(out_file),
                     ]
@@ -1342,16 +1435,11 @@ def render_project_clips(
                     stderr=err_f,
                     **silent_popen_kwargs(),
                 )
-                # Canonical background (aliases + whiteboard/observatory
-                # defaults), shared with the stage JS via normalize_background
                 bg = normalize_background(clip_cfg.get("background"), mode)
                 is_board_bg = bg in ("astro_whiteboard", "star_map_board", "physics_chalkboard")
-                # Swap in this clip's cinematic photo background (overlay
-                # clips keep their green/transparent backdrop untouched)
                 if mode != "floating_overlay":
                     _ensure_stage_background(bg)
 
-                # Never leave a board blank: auto-derive a clean key fact from spoken text if empty
                 raw_wb_text = (clip_cfg.get("whiteboard_text") or clip_cfg.get("key_fact") or "").strip()
                 if is_board_bg and not raw_wb_text and not media_path:
                     words = _strip_stage_directions(clip_cfg.get("text") or "").split()
@@ -1384,7 +1472,6 @@ def render_project_clips(
                         doc_em = clip_cfg.get("doc_emotion", "neutral")
                         fr_em = clip_cfg.get("friend_emotion", "neutral")
                         fx_cfg = char_fx if isinstance(char_fx, dict) else {}
-                        # Active Listener Reactions (when enabled, silent listener mirrors wonder/amusement smoothly!)
                         if fx_cfg.get("listener_react", True) and t > 0.65:
                             if speaker == "friend" and doc_em == "neutral":
                                 if fr_em in ("amazed", "shocked"):
@@ -1410,7 +1497,6 @@ def render_project_clips(
                             elif media_path and media_path.suffix.lower() not in VIDEO_EXTENSIONS:
                                 wb_media_uri = media_path.resolve().as_uri()
 
-                        # Walking / stepping movement (move_action: none, walk_to_board, step_forward, step_back)
                         move_action = clip_cfg.get("move_action", "none")
                         doc_dx, fr_dx = 0.0, 0.0
                         doc_leg, fr_leg = 0.0, 0.0
@@ -1444,7 +1530,6 @@ def render_project_clips(
                         cam_zoom = 1.0
                         cam_ox, cam_oy = WIDTH * 0.5, HEIGHT * 0.5
                         cam_shake_x, cam_shake_y = 0.0, 0.0
-                        # Keep board scenes steady & crisp (NO zoom-in on the board!)
                         if is_board_bg or mode == "whiteboard_ref":
                             cam_zoom = 1.0
                         elif cam == "dramatic_punch_in" and mode != "floating_overlay":
@@ -1466,19 +1551,16 @@ def render_project_clips(
                                 cam_ox = 600.0 if speaker == "doc" else 1320.0
                             cam_oy = 510.0
                             if lively_mode and mode == "two_shot":
-                                # Slow Ken Burns drift layered on the speaker focus
                                 kb = _ease_in_out_cubic(t / max(0.1, duration))
                                 cam_zoom += 0.022 * kb
                                 cam_ox += (kb - 0.5) * 36.0
                                 cam_oy += (0.5 - kb) * 16.0
                         elif lively_mode and mode == "two_shot" and cam in ("none", ""):
-                            # Pure Ken Burns: very slow push-in + diagonal drift, no explicit camera move
                             kb = _ease_in_out_cubic(t / max(0.1, duration))
                             cam_zoom = 1.0 + 0.04 * kb
                             cam_ox = WIDTH * 0.5 + (kb - 0.5) * 64.0
                             cam_oy = 520.0 + (0.5 - kb) * 28.0
 
-                        # Subtle smooth impact micro-shake only on non-board cosmic_boom reveals
                         clip_sfx = (clip_cfg.get("sfx") or "").strip()
                         if lively_mode and not is_board_bg and mode != "floating_overlay" and t < 0.28:
                             if clip_sfx in ("cosmic_boom", "gasp_whoosh"):
@@ -1508,6 +1590,7 @@ def render_project_clips(
                             "citation": citation_txt,
                             "chart_items": chart_items,
                             "board_sim": board_sim,
+                            "trusted_sim_code": (clip_cfg.get("trusted_sim_code") or "").strip(),
                             "custom_sim_code": (clip_cfg.get("custom_sim_code") or "").strip(),
                             "whiteboard_text": wb_text,
                             "whiteboard_media_uri": wb_media_uri,
@@ -1528,7 +1611,6 @@ def render_project_clips(
                             "friend": friend_track.sample(t, speaking_now and speaker == "friend", fr_em, fr_arm, mouth_shape, t, duration, fr_leg, fr_bob, mode=mode, is_board_bg=is_board_bg, lively_mode=lively_mode),
                         }
 
-                        # Self-healing screenshot capture: if Chromium compositor glitches, auto-restart page & retry!
                         frame_bytes = None
                         for attempt in range(3):
                             try:
@@ -1551,7 +1633,7 @@ def render_project_clips(
                             break
 
                         if progress_cb and (f_idx % 15 == 0 or f_idx + 1 == total_frames):
-                            overall = (step_i + (f_idx + 1) / total_frames) / max(1, len(indices))
+                            overall = (step_i + (f_idx + 1) / total_frames) / total_to_render
                             progress_cb(overall, f"Rendering {out_file.name} ({f_idx + 1}/{total_frames})")
 
                     _ffmpeg_done = True
@@ -1571,14 +1653,17 @@ def render_project_clips(
                     err_tail = err_log_path.read_text(encoding="utf-8", errors="replace").strip()[-300:]
                     raise RuntimeError(f"ffmpeg failed on {out_file.name}: {err_tail}")
 
+                if mode != "floating_overlay":
+                    all_clip_durs[idx] = _probe_duration(ffmpeg_exe, out_file) or float(duration)
+                _write_clip_hash(out_file, prep["clip_hash"])
                 rendered_paths.append(out_file)
                 print(f"[Studio] Rendered {out_file}")
 
-            # Optional Closing University Concept & Equations Recap Card (clip_99_summary_card.mp4)
+            # Optional Closing University Concept & Equations Recap Card
             if include_summary_card and is_full_render and page is not None:
                 sum_items = _build_summary_items(clips)
                 if sum_items:
-                    sum_out = clips_dir / "clip_99_summary_card.mp4"
+                    sum_out = clips_dir / "clip_9998_summary_card.mp4"
                     tc_title = (episode_title or project_name.replace("_", " ")).strip() or "KEY TAKEAWAYS"
                     if progress_cb:
                         progress_cb(0.96, "Rendering Closing Concept Recap Card...")
@@ -1594,9 +1679,9 @@ def render_project_clips(
                     rendered_paths.append(sum_out)
                     print(f"[Studio] Rendered summary recap card {sum_out}")
 
-            # Optional YouTube End Screen Outro (clip_99b_end_screen.mp4)
+            # Optional YouTube End Screen Outro
             if include_end_screen and is_full_render and page is not None:
-                es_out = clips_dir / "clip_99b_end_screen.mp4"
+                es_out = clips_dir / "clip_9999_end_screen.mp4"
                 tc_title = (episode_title or project_name.replace("_", " ")).strip() or "THE COSMOS"
                 es_hook = (end_screen_hook or "").strip() or f"WAIT... WHAT HAPPENS BEYOND {tc_title.upper()}?"
                 if progress_cb:
@@ -1623,7 +1708,7 @@ def render_project_clips(
     # Handle Export Mode
     if export_mode in ("full_only", "both"):
         try:
-            full_path = merge_project_clips(
+            full_path, used_xfade = _merge_project_clips_impl(
                 base_dir,
                 project_name,
                 include_overlays=False,
@@ -1637,22 +1722,33 @@ def render_project_clips(
                 for p in rendered_paths:
                     if p != full_path and "floating_overlay" not in p.name:
                         p.unlink(missing_ok=True)
-            # Auto-export YouTube Creator Pack (.srt + chapters.txt + thumbnail.png)
+
+            # Auto-export YouTube Creator Pack (.srt + chapters.txt + thumbnail.png + EDL)
+            # Adjusted for resumed clips AND exact xfade overlap so timings stay 100% synced!
             try:
                 if progress_cb:
                     progress_cb(0.98, "Generating YouTube Pack (.srt, chapters, thumbnail)...")
-                clip_durs = [(pr["idx"], float(pr["duration"])) for pr in prepared]
+                overlap = XFADE_DURATION if used_xfade else 0.0
+                effective_tc_dur = max(0.0, actual_title_card_dur - overlap) if actual_title_card_dur > 0.0 else 0.0
+                ordered_idx = sorted(all_clip_durs.keys())
+                clip_durs: list[tuple[int, float]] = []
+                for pos, c_idx in enumerate(ordered_idx):
+                    raw_d = float(all_clip_durs[c_idx])
+                    is_last = (pos == len(ordered_idx) - 1) and not (include_summary_card or include_end_screen)
+                    eff_d = raw_d if is_last else max(0.2, raw_d - overlap)
+                    clip_durs.append((c_idx, eff_d))
+
                 export_youtube_pack(
                     out_root=out_root,
                     episode_title=(episode_title or project_name.replace("_", " ")).strip(),
                     clips=clips,
                     clip_durations=clip_durs,
-                    title_card_dur=2.6 if include_title_card else 0.0,
+                    title_card_dur=effective_tc_dur,
                     default_guest=ep_guest,
                 )
             except Exception as yt_exc:
                 print(f"[Studio] YouTube pack warning: {yt_exc}")
-            # Optional 9:16 Vertical Shorts / Reels export
+
             if export_shorts_9x16 and full_path.exists():
                 try:
                     if progress_cb:

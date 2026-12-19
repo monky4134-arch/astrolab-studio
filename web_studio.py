@@ -1110,8 +1110,14 @@ def _launch_app_window(url: str) -> None:
 
 
 def main(open_window: bool = True) -> None:
-    server = ThreadingHTTPServer((HOST, PORT), StudioHandler)
     url = f"http://{HOST}:{PORT}"
+    try:
+        server = ThreadingHTTPServer((HOST, PORT), StudioHandler)
+    except OSError:
+        # Server is already running on this port — just open the app window.
+        if open_window:
+            _launch_app_window(url)
+        return
     print(f"[AstroLab Web Studio] Running on {url}")
     if open_window:
         threading.Timer(0.6, lambda: _launch_app_window(url)).start()
